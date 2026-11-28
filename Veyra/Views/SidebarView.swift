@@ -7,6 +7,9 @@ struct SidebarView: View {
     @State private var showingNewTag = false
     @State private var pendingProjectDeletion: ProjectItem?
     @State private var pendingTagDeletion: TagItem?
+    @State private var renamingProject: ProjectItem?
+    @State private var renamingTag: TagItem?
+    @State private var recoloringProject: ProjectItem?
     @FocusState private var sidebarFocused: Bool
 
     var body: some View {
@@ -69,6 +72,34 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .focusable(false)
                     .contextMenu {
+                        Button {
+                            model.showingNewTask = true
+                        } label: {
+                            Label("action.newTask", systemImage: "plus")
+                        }
+
+                        Divider()
+
+                        Button {
+                            renamingProject = project
+                        } label: {
+                            Label(
+                                VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
+                                systemImage: "pencil"
+                            )
+                        }
+
+                        Button {
+                            recoloringProject = project
+                        } label: {
+                            Label(
+                                VeyraL10n.text("sidebar.changeColor", en: "Change Color…", zh: "更改颜色…"),
+                                systemImage: "paintpalette"
+                            )
+                        }
+
+                        Divider()
+
                         Button("sidebar.deleteProject", role: .destructive) {
                             pendingProjectDeletion = project
                         }
@@ -100,6 +131,25 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .focusable(false)
                     .contextMenu {
+                        Button {
+                            model.showingNewTask = true
+                        } label: {
+                            Label("action.newTask", systemImage: "plus")
+                        }
+
+                        Divider()
+
+                        Button {
+                            renamingTag = tag
+                        } label: {
+                            Label(
+                                VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
+                                systemImage: "pencil"
+                            )
+                        }
+
+                        Divider()
+
                         Button("sidebar.deleteTag", role: .destructive) {
                             pendingTagDeletion = tag
                         }
@@ -152,6 +202,31 @@ struct SidebarView: View {
                 model.addTag(name: name)
             }
         }
+        .sheet(item: $renamingProject) { project in
+            RenameSheet(
+                title: VeyraL10n.text("sidebar.renameProject", en: "Rename List", zh: "重命名清单"),
+                placeholder: "sidebar.projectNamePlaceholder",
+                initial: project.name
+            ) { name in
+                rename(project, to: name)
+            }
+        }
+        .sheet(item: $renamingTag) { tag in
+            RenameSheet(
+                title: VeyraL10n.text("sidebar.renameTag", en: "Rename Tag", zh: "重命名标签"),
+                placeholder: "sidebar.tagNamePlaceholder",
+                initial: tag.name
+            ) { name in
+                rename(tag, to: name)
+            }
+        }
+        .sheet(item: $recoloringProject) { project in
+            ColorPickerSheet(project: project) { hex in
+                project.colorHex = hex
+                model.save()
+                model.refresh()
+            }
+        }
         .confirmationDialog(
             "sidebar.deleteProject.confirm.title",
             isPresented: Binding(
@@ -194,6 +269,33 @@ struct SidebarView: View {
         }
     }
 
+    // MARK: - Rename
+
+    private func rename(_ project: ProjectItem, to rawName: String) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != project.name else { return }
+        project.name = trimmed
+        model.save()
+        model.refresh()
+    }
+
+    /// Tags are stored as strings on each task, so renaming rewrites every task too.
+    private func rename(_ tag: TagItem, to rawName: String) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty, trimmed != tag.name else { return }
+
+        for task in model.tasks {
+            guard let index = task.tags.firstIndex(where: {
+                $0.caseInsensitiveCompare(tag.name) == .orderedSame
+            }) else { continue }
+            task.tags[index] = trimmed
+            task.modifiedAt = .now
+        }
+        tag.name = trimmed
+        model.save()
+        model.refresh()
+    }
+
     // MARK: - Building blocks
 
     private func sidebarButton(
@@ -216,6 +318,13 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .contextMenu {
+            Button {
+                model.showingNewTask = true
+            } label: {
+                Label("action.newTask", systemImage: "plus")
+            }
+        }
         .accessibilityLabel(title)
         .accessibilityAddTraits(model.selection == selection ? [.isSelected] : [])
     }
@@ -369,5 +478,123 @@ private struct ItemSheet: View {
         guard !trimmed.isEmpty else { return }
         onCreate(trimmed, color)
         isPresented = false
+    }
+}
+
+// MARK: - Rename sheet
+
+private struct RenameSheet: View {
+    let title: String
+    let placeholder: LocalizedStringKey
+    let initial: String
+    let onCommit: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @FocusState private var focused: Bool
+
+    init(
+        title: String,
+        placeholder: LocalizedStringKey,
+        initial: String,
+        onCommit: @escaping (String) -> Void
+    ) {
+        self.title = title
+        self.placeholder = placeholder
+        self.initial = initial
+        self.onCommit = onCommit
+        _name = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.system(size: 18, weight: .semibold))
+
+            TextField(placeholder, text: $name)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 14))
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityLabel(placeholder)
+
+            HStack {
+                Spacer()
+                Button("action.cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("action.ok", action: commit)
+                    .buttonStyle(.borderedProminent)
+                    .tint(VeyraTheme.accent)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .onAppear { focused = true }
+    }
+
+    private func commit() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onCommit(trimmed)
+        dismiss()
+    }
+}
+
+// MARK: - Color sheet
+
+private struct ColorPickerSheet: View {
+    let project: ProjectItem
+    let onPick: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: String
+
+    init(project: ProjectItem, onPick: @escaping (String) -> Void) {
+        self.project = project
+        self.onPick = onPick
+        _selection = State(initialValue: project.colorHex)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(VeyraL10n.text("sidebar.changeColor", en: "Change Color", zh: "更改颜色"))
+                .font(.system(size: 18, weight: .semibold))
+
+            HStack(spacing: 9) {
+                ForEach(VeyraTheme.projectPalette, id: \.self) { hex in
+                    Button {
+                        selection = hex
+                    } label: {
+                        Circle()
+                            .fill(VeyraTheme.projectColor(hex))
+                            .frame(width: 24, height: 24)
+                            .overlay(
+                                Circle().strokeBorder(
+                                    Color.white.opacity(0.9),
+                                    lineWidth: selection == hex ? 2 : 0
+                                )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("color.choose"))
+                    .accessibilityAddTraits(selection == hex ? [.isSelected] : [])
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("action.cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("action.ok") {
+                    onPick(selection)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(VeyraTheme.accent)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
     }
 }

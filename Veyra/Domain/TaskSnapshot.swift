@@ -21,6 +21,15 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
     public var reminderMinutesBefore: Int?
     public var seriesID: UUID?
     public var occurrenceIndex: Int
+    public var parentID: UUID?
+
+    // Schema v2
+    public var wontDoAt: Date?
+    public var deletedAt: Date?
+    public var endDate: Date?
+    public var sectionID: UUID?
+    public var kind: TaskKind
+    public var reminderOffsets: [Int]
 
     public init(
         id: UUID = UUID(),
@@ -41,7 +50,14 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
         recurrence: RecurrenceRule? = nil,
         reminderMinutesBefore: Int? = nil,
         seriesID: UUID? = nil,
-        occurrenceIndex: Int = 0
+        occurrenceIndex: Int = 0,
+        parentID: UUID? = nil,
+        wontDoAt: Date? = nil,
+        deletedAt: Date? = nil,
+        endDate: Date? = nil,
+        sectionID: UUID? = nil,
+        kind: TaskKind = .text,
+        reminderOffsets: [Int] = []
     ) {
         self.id = id
         self.title = title
@@ -62,5 +78,31 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
         self.reminderMinutesBefore = reminderMinutesBefore
         self.seriesID = seriesID
         self.occurrenceIndex = occurrenceIndex
+        self.parentID = parentID
+        self.wontDoAt = wontDoAt
+        self.deletedAt = deletedAt
+        self.endDate = endDate
+        self.sectionID = sectionID
+        self.kind = kind
+        self.reminderOffsets = reminderOffsets
+    }
+
+    /// Mirrors `TaskItem.status`: `completedAt` wins over `wontDoAt`.
+    public var status: TaskStatus {
+        if completedAt != nil { return .completed }
+        if wontDoAt != nil { return .wontDo }
+        return .normal
+    }
+
+    /// `true` while the task sits in the Trash.
+    public var isTrashed: Bool { deletedAt != nil }
+
+    public var isRecurring: Bool { recurrence != nil }
+
+    /// Offsets that should be scheduled, falling back to the legacy single-offset field.
+    public var effectiveReminderOffsets: [Int] {
+        if !reminderOffsets.isEmpty { return reminderOffsets }
+        if let minutes = reminderMinutesBefore { return [minutes] }
+        return []
     }
 }

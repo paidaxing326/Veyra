@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
     @Published var projects: [ProjectItem] = []
     @Published var tags: [TagItem] = []
     @Published var checklistItems: [ChecklistItem] = []
+    @Published var filters: [FilterItem] = []
     @Published var selectedTaskID: UUID?
     @Published var selection: SidebarSelection = .inbox
     @Published var searchText: String = ""
@@ -32,14 +33,14 @@ final class AppModel: ObservableObject {
     @Published var taskPendingDeletion: TaskItem?
     @Published var notificationStatus: UNAuthorizationStatus = .notDetermined
     @Published var errorMessage: String?
+    /// Bumped whenever the undo stack changes so SwiftUI can re-render menu items.
+    @Published private(set) var undoRevision = 0
+
+    /// Domain-level undo/redo. 50 steps, cleared on launch.
+    let undoStack = UndoStack(limit: 50)
 
     init(inMemory: Bool = false) {
-        let schema = Schema([
-            TaskItem.self,
-            ProjectItem.self,
-            TagItem.self,
-            ChecklistItem.self
-        ])
+        let schema = Schema(VeyraSchema.entities)
         let configuration = ModelConfiguration(
             "Veyra",
             schema: schema,
@@ -55,6 +56,20 @@ final class AppModel: ObservableObject {
         context = ModelContext(container)
         context.autosaveEnabled = false
         refresh()
+    }
+
+    // MARK: - Derived collections
+
+    /// Every task not sitting in the Trash.
+    var activeTasks: [TaskItem] {
+        tasks.filter { !$0.isTrashed }
+    }
+
+    /// Tasks in the Trash, newest deletion first.
+    var trashedTasks: [TaskItem] {
+        tasks
+            .filter(\.isTrashed)
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
 
     var selectedTask: TaskItem? {
@@ -99,7 +114,8 @@ final class AppModel: ObservableObject {
 
     var filteredTasks: [TaskItem] {
         let filter = currentFilter
-        let snapshots = tasks.map(\.snapshot)
+        let candidates = activeTasks
+        let snapshots = candidates.map(\.snapshot)
         let matchingIDs = Set(
             snapshots
                 .filter {
@@ -111,12 +127,12 @@ final class AppModel: ObservableObject {
                 }
                 .map(\.id)
         )
-        let matching = tasks.filter { matchingIDs.contains($0.id) }
+        let matching = candidates.filter { matchingIDs.contains($0.id) }
 
         if filter == .completed {
             return matching.sorted { lhs, rhs in
-                let left = lhs.completedAt ?? .distantPast
-                let right = rhs.completedAt ?? .distantPast
+                let left = lhs.completedAt ?? lhs.wontDoAt ?? .distantPast
+                let right = rhs.completedAt ?? rhs.wontDoAt ?? .distantPast
                 if left != right { return left > right }
                 return lhs.createdAt > rhs.createdAt
             }
@@ -133,38 +149,42 @@ final class AppModel: ObservableObject {
     // MARK: - Sidebar counts
 
     var inboxCount: Int {
-        tasks.filter { $0.projectID == nil && !$0.isCompleted }.count
+        activeTasks.filter { $0.projectID == nil && !$0.isCompleted && $0.status != .wontDo }.count
     }
 
     var todayCount: Int {
-        tasks.filter { task in
-            guard !task.isCompleted else { return false }
+        activeTasks.filter { task in
+            guard !task.isCompleted, task.status != .wontDo else { return false }
             return TaskFilterEngine.matches(task.snapshot, filter: .today)
         }.count
     }
 
     var upcomingCount: Int {
-        tasks.filter { task in
-            guard !task.isCompleted else { return false }
+        activeTasks.filter { task in
+            guard !task.isCompleted, task.status != .wontDo else { return false }
             return TaskFilterEngine.matches(task.snapshot, filter: .upcoming(7))
         }.count
     }
 
     var allCount: Int {
-        tasks.filter { !$0.isCompleted }.count
+        activeTasks.filter { !$0.isCompleted && $0.status != .wontDo }.count
     }
 
     var completedCount: Int {
-        tasks.filter(\.isCompleted).count
+        activeTasks.filter { $0.isCompleted || $0.status == .wontDo }.count
+    }
+
+    var trashCount: Int {
+        trashedTasks.count
     }
 
     func projectCount(_ projectID: UUID) -> Int {
-        tasks.filter { $0.projectID == projectID && !$0.isCompleted }.count
+        activeTasks.filter { $0.projectID == projectID && !$0.isCompleted && $0.status != .wontDo }.count
     }
 
     func tagCount(_ tagName: String) -> Int {
-        tasks.filter { task in
-            guard !task.isCompleted else { return false }
+        activeTasks.filter { task in
+            guard !task.isCompleted, task.status != .wontDo else { return false }
             return task.tags.contains { $0.caseInsensitiveCompare(tagName) == .orderedSame }
         }.count
     }
@@ -187,11 +207,15 @@ final class AppModel: ObservableObject {
         let checklistDescriptor = FetchDescriptor<ChecklistItem>(
             sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
         )
+        let filterDescriptor = FetchDescriptor<FilterItem>(
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
+        )
 
         tasks = (try? context.fetch(taskDescriptor)) ?? []
         projects = (try? context.fetch(projectDescriptor)) ?? []
         tags = (try? context.fetch(tagDescriptor)) ?? []
         checklistItems = (try? context.fetch(checklistDescriptor)) ?? []
+        filters = (try? context.fetch(filterDescriptor)) ?? []
     }
 
     func save() {
@@ -206,14 +230,7 @@ final class AppModel: ObservableObject {
     }
 
     func saveOnly() {
-        do {
-            try context.save()
-        } catch {
-            errorMessage = String(
-                format: String(localized: "error.save.format"),
-                error.localizedDescription
-            )
-        }
+        save()
     }
 
     func touch(_ task: TaskItem) {
@@ -221,6 +238,75 @@ final class AppModel: ObservableObject {
         task.modifiedAt = .now
         save()
         refresh()
+    }
+
+    // MARK: - Undo / Redo
+
+    var canUndo: Bool { undoStack.canUndo }
+    var canRedo: Bool { undoStack.canRedo }
+    var nextUndoName: String? { undoStack.nextUndoName }
+    var nextRedoName: String? { undoStack.nextRedoName }
+
+    func undo() {
+        guard undoStack.undo() else { return }
+        undoRevision += 1
+    }
+
+    func redo() {
+        guard undoStack.redo() else { return }
+        undoRevision += 1
+    }
+
+    /// Re-applies a batch of snapshots in one save. `nil` means "the row must not exist".
+    private func applySnapshots(_ changes: [(id: UUID, snapshot: TaskSnapshot?)]) {
+        for change in changes {
+            if let snapshot = change.snapshot {
+                if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
+                    existing.apply(snapshot)
+                } else {
+                    context.insert(TaskItem(snapshot: snapshot))
+                }
+            } else if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
+                context.delete(existing)
+            }
+        }
+        save()
+        refresh()
+    }
+
+    private func registerTaskChange(
+        _ name: String,
+        before: TaskSnapshot?,
+        after: TaskSnapshot?,
+        taskID: UUID
+    ) {
+        undoStack.register(
+            UndoableChange(
+                name: name,
+                undo: { [weak self] in self?.applySnapshots([(id: taskID, snapshot: before)]) },
+                redo: { [weak self] in self?.applySnapshots([(id: taskID, snapshot: after)]) }
+            )
+        )
+        undoRevision += 1
+    }
+
+    /// Registers a single change covering many tasks (bulk move / complete / delete).
+    private func registerBulkChange(
+        _ name: String,
+        changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)]
+    ) {
+        undoStack.register(
+            UndoableChange(
+                name: name,
+                undo: { [weak self] in
+                    self?.applySnapshots(changes.map { ($0.id, $0.before) })
+                },
+                redo: { [weak self] in
+                    self?.applySnapshots(changes.map { ($0.id, $0.after) })
+                }
+            )
+        )
+        undoRevision += 1
     }
 
     // MARK: - Tasks
@@ -235,7 +321,10 @@ final class AppModel: ObservableObject {
         projectID: UUID? = nil,
         tags: [String] = [],
         recurrence: RecurrenceRule? = nil,
-        reminderMinutesBefore: Int? = nil
+        reminderMinutesBefore: Int? = nil,
+        sectionID: UUID? = nil,
+        kind: TaskKind = .text,
+        reminderOffsets: [Int] = []
     ) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -249,7 +338,10 @@ final class AppModel: ObservableObject {
             projectID: projectID,
             tags: tags,
             recurrence: recurrence,
-            reminderMinutesBefore: reminderMinutesBefore
+            reminderMinutesBefore: reminderMinutesBefore,
+            sectionID: sectionID,
+            kind: kind,
+            reminderOffsets: reminderOffsets
         )
         if recurrence != nil {
             task.seriesID = task.id
@@ -260,17 +352,77 @@ final class AppModel: ObservableObject {
         refresh()
         selectedTaskID = task.id
         scheduleReminderIfNeeded(for: task)
+        registerTaskChange("Add task", before: nil, after: task.snapshot, taskID: task.id)
     }
 
+    /// Legacy hard delete, kept for existing call sites and tests. Prefer
+    /// `softDeleteTask` for user-driven deletion so the task can be restored.
     func deleteTask(_ task: TaskItem) {
+        let before = task.snapshot
         ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
         if selectedTaskID == task.id { selectedTaskID = nil }
         context.delete(task)
         save()
         refresh()
+        registerTaskChange("Delete task", before: before, after: nil, taskID: before.id)
+    }
+
+    /// Moves a task to the Trash. Restorable, and reversible with Undo.
+    func softDeleteTask(_ task: TaskItem) {
+        guard !task.isTrashed else { return }
+        let before = task.snapshot
+        task.deletedAt = .now
+        task.modifiedAt = .now
+        ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        if selectedTaskID == task.id { selectedTaskID = nil }
+        save()
+        refresh()
+        registerTaskChange("Delete task", before: before, after: task.snapshot, taskID: task.id)
+    }
+
+    /// Takes a task out of the Trash.
+    func restoreTask(_ task: TaskItem) {
+        guard task.isTrashed else { return }
+        let before = task.snapshot
+        task.deletedAt = nil
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Restore task", before: before, after: task.snapshot, taskID: task.id)
+        scheduleReminderIfNeeded(for: task)
+    }
+
+    /// Irreversible. Deliberately not registered on the undo stack
+    /// (`REQ-TASK-013`: permanent deletion cannot be undone).
+    func permanentlyDeleteTask(_ task: TaskItem) {
+        guard task.isTrashed else { return }
+        if selectedTaskID == task.id { selectedTaskID = nil }
+        let taskID = task.id
+        context.delete(task)
+        save()
+        refresh()
+        Task { @MainActor in await ReminderService.shared.cancelAll(taskID: taskID) }
+    }
+
+    /// Irreversible: removes every trashed task.
+    func emptyTrash() {
+        let trashed = trashedTasks
+        guard !trashed.isEmpty else { return }
+        let identifiers = trashed.map(\.id)
+        for task in trashed {
+            context.delete(task)
+        }
+        save()
+        refresh()
+        Task { @MainActor in
+            for id in identifiers {
+                await ReminderService.shared.cancelAll(taskID: id)
+            }
+        }
     }
 
     func toggleCompletion(_ task: TaskItem) {
+        let before = task.snapshot
         let now = Date.now
 
         if task.completedAt != nil {
@@ -280,6 +432,7 @@ final class AppModel: ObservableObject {
             refresh()
             pruneSelection()
             scheduleReminderIfNeeded(for: task)
+            registerTaskChange("Reopen task", before: before, after: task.snapshot, taskID: task.id)
             return
         }
 
@@ -299,6 +452,27 @@ final class AppModel: ObservableObject {
         if let nextTask {
             scheduleReminderIfNeeded(for: nextTask)
         }
+
+        // Undo restores the completed task *and* removes the occurrence that
+        // completion generated; redo re-applies both halves.
+        let after = task.snapshot
+        let nextChange: (id: UUID, snapshot: TaskSnapshot?)? = nextTask.map { ($0.id, $0.snapshot) }
+        undoStack.register(
+            UndoableChange(
+                name: "Complete task",
+                undo: { [weak self] in
+                    var changes: [(id: UUID, snapshot: TaskSnapshot?)] = [(id: before.id, snapshot: before)]
+                    if let nextChange { changes.append((id: nextChange.id, snapshot: nil)) }
+                    self?.applySnapshots(changes)
+                },
+                redo: { [weak self] in
+                    var changes: [(id: UUID, snapshot: TaskSnapshot?)] = [(id: after.id, snapshot: after)]
+                    if let nextChange { changes.append(nextChange) }
+                    self?.applySnapshots(changes)
+                }
+            )
+        )
+        undoRevision += 1
     }
 
     func toggleSelectedTask() {
@@ -365,7 +539,10 @@ final class AppModel: ObservableObject {
             parentID: task.parentID,
             reminderMinutesBefore: task.reminderMinutesBefore,
             seriesID: task.seriesID ?? task.id,
-            occurrenceIndex: task.occurrenceIndex + 1
+            occurrenceIndex: task.occurrenceIndex + 1,
+            sectionID: task.sectionID,
+            kind: task.kind,
+            reminderOffsets: task.reminderOffsets
         )
         context.insert(nextTask)
 
@@ -389,7 +566,55 @@ final class AppModel: ObservableObject {
 
     // MARK: - Editing helpers
 
+    /// Runs any field mutation as a single undoable change.
+    func updateTask(
+        _ task: TaskItem,
+        name: String = "Edit task",
+        _ mutation: (TaskItem) -> Void
+    ) {
+        let before = task.snapshot
+        mutation(task)
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange(name, before: before, after: task.snapshot, taskID: task.id)
+    }
+
+    /// Moves a task to another list (or to the Inbox when `nil`).
+    func moveTask(_ task: TaskItem, toProjectID: UUID?) {
+        guard task.projectID != toProjectID else { return }
+        let before = task.snapshot
+        task.projectID = toProjectID
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Move task", before: before, after: task.snapshot, taskID: task.id)
+    }
+
+    /// Assigns a task to a list section / kanban column.
+    func setSection(_ sectionID: UUID?, for task: TaskItem) {
+        guard task.sectionID != sectionID else { return }
+        let before = task.snapshot
+        task.sectionID = sectionID
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Move task", before: before, after: task.snapshot, taskID: task.id)
+    }
+
+    /// Marks a task as "Won't Do" — a terminal state distinct from completion.
+    func setWontDo(_ wontDo: Bool, for task: TaskItem) {
+        let before = task.snapshot
+        task.status = wontDo ? .wontDo : .normal
+        task.modifiedAt = .now
+        save()
+        refresh()
+        pruneSelection()
+        registerTaskChange(wontDo ? "Won't Do" : "Reopen task", before: before, after: task.snapshot, taskID: task.id)
+    }
+
     func setRecurrence(_ rule: RecurrenceRule?, for task: TaskItem) {
+        let before = task.snapshot
         task.recurrenceRule = rule
         if rule != nil {
             if task.seriesID == nil { task.seriesID = task.id }
@@ -398,16 +623,49 @@ final class AppModel: ObservableObject {
             task.seriesID = nil
             task.occurrenceIndex = 0
         }
-        touch(task)
-    }
-
-    func setReminder(_ minutes: Int?, for task: TaskItem) {
-        task.reminderMinutesBefore = minutes
         task.modifiedAt = .now
         save()
         refresh()
+        registerTaskChange("Edit repeat", before: before, after: task.snapshot, taskID: task.id)
+    }
+
+    func setReminder(_ minutes: Int?, for task: TaskItem) {
+        let before = task.snapshot
+        task.reminderMinutesBefore = minutes
+        task.reminderOffsets = minutes.map { [$0] } ?? []
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Edit reminder", before: before, after: task.snapshot, taskID: task.id)
 
         guard minutes != nil else {
+            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            return
+        }
+
+        Task { @MainActor in
+            let granted = await requestNotificationPermission()
+            if granted {
+                await scheduleReminder(for: task)
+            } else {
+                errorMessage = String(localized: "error.notificationsDenied")
+            }
+        }
+    }
+
+    /// Replaces every reminder of a task with the given offsets (minutes before due).
+    /// Negative values are dropped, duplicates collapse, the result is sorted.
+    func setReminderOffsets(_ offsets: [Int], for task: TaskItem) {
+        let before = task.snapshot
+        let normalized = Array(Set(offsets.filter { $0 >= 0 })).sorted()
+        task.reminderOffsets = normalized
+        task.reminderMinutesBefore = normalized.first
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Edit reminders", before: before, after: task.snapshot, taskID: task.id)
+
+        guard !normalized.isEmpty else {
             ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
             return
         }
@@ -432,9 +690,13 @@ final class AppModel: ObservableObject {
             seen.insert(key)
             return trimmed
         }
+        let before = task.snapshot
         task.tags = normalized
         ensureTagsExist(normalized)
-        touch(task)
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     func addTag(_ raw: String, to task: TaskItem) {
@@ -443,14 +705,22 @@ final class AppModel: ObservableObject {
         guard !task.tags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             return
         }
+        let before = task.snapshot
         task.tags.append(trimmed)
         ensureTagsExist([trimmed])
-        touch(task)
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     func removeTag(_ tag: String, from task: TaskItem) {
+        let before = task.snapshot
         task.tags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
-        touch(task)
+        task.modifiedAt = .now
+        save()
+        refresh()
+        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Keeps the `TagItem` index in sync with the strings stored on tasks.
@@ -462,6 +732,151 @@ final class AppModel: ObservableObject {
             guard !name.isEmpty, existing.insert(name).inserted else { continue }
             context.insert(TagItem(name: name))
         }
+    }
+
+    // MARK: - Bulk operations
+
+    /// Completes or reopens every task as one undoable change.
+    func bulkSetCompleted(_ items: [TaskItem], completed: Bool) {
+        let targets = items.filter { $0.isCompleted != completed }
+        guard !targets.isEmpty else { return }
+        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
+
+        for task in targets {
+            let before = task.snapshot
+            if completed {
+                task.completedAt = .now
+                task.wontDoAt = nil
+                ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+                if let rule = task.recurrenceRule,
+                   let next = scheduleNextOccurrence(for: task, rule: rule, completedAt: .now) {
+                    // The generated occurrence is part of the same undoable change:
+                    // undo removes it, redo brings it back.
+                    changes.append((id: next.id, before: nil, after: next.snapshot))
+                }
+            } else {
+                // "Reopen" means "make it a normal task again", so a Won't Do entry
+                // must not stay abandoned.
+                task.completedAt = nil
+                task.wontDoAt = nil
+            }
+            task.modifiedAt = .now
+            changes.append((id: task.id, before: before, after: task.snapshot))
+        }
+
+        save()
+        refresh()
+        pruneSelection()
+        registerBulkChange(completed ? "Complete tasks" : "Reopen tasks", changes: changes)
+    }
+
+    /// Moves every task to the same list as one undoable change.
+    func bulkMove(_ items: [TaskItem], toProjectID: UUID?) {
+        let targets = items.filter { $0.projectID != toProjectID }
+        guard !targets.isEmpty else { return }
+        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
+
+        for task in targets {
+            let before = task.snapshot
+            task.projectID = toProjectID
+            task.modifiedAt = .now
+            changes.append((id: task.id, before: before, after: task.snapshot))
+        }
+
+        save()
+        refresh()
+        registerBulkChange("Move tasks", changes: changes)
+    }
+
+    /// Moves every task to the Trash as one undoable change.
+    func bulkSoftDelete(_ items: [TaskItem]) {
+        let targets = items.filter { !$0.isTrashed }
+        guard !targets.isEmpty else { return }
+        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
+
+        for task in targets {
+            let before = task.snapshot
+            task.deletedAt = .now
+            task.modifiedAt = .now
+            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            if selectedTaskID == task.id { selectedTaskID = nil }
+            changes.append((id: task.id, before: before, after: task.snapshot))
+        }
+
+        save()
+        refresh()
+        registerBulkChange("Delete tasks", changes: changes)
+    }
+
+    // MARK: - Smart lists
+
+    /// Creates a saved filter. Returns `nil` when the name is blank or already used.
+    @discardableResult
+    func addFilter(
+        name: String,
+        rule: FilterRule,
+        colorHex: String = "#5B5BD6",
+        icon: String = "line.3.horizontal.decrease.circle",
+        showOnlyWhenNonEmpty: Bool = false,
+        leadDays: Int = 0
+    ) -> FilterItem? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard !filters.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            return nil
+        }
+        guard FilterCompiler.validate(rule).isEmpty else { return nil }
+
+        let filter = FilterItem(
+            name: trimmed,
+            rule: rule,
+            colorHex: colorHex,
+            icon: icon,
+            sortOrder: filters.count,
+            showOnlyWhenNonEmpty: showOnlyWhenNonEmpty,
+            leadDays: leadDays
+        )
+        context.insert(filter)
+        save()
+        refresh()
+        return filter
+    }
+
+    func updateFilter(_ filter: FilterItem, name: String? = nil, rule: FilterRule? = nil) {
+        if let name {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            filter.name = trimmed
+        }
+        if let rule {
+            guard FilterCompiler.validate(rule).isEmpty else { return }
+            filter.rule = rule
+        }
+        filter.modifiedAt = .now
+        save()
+        refresh()
+    }
+
+    func deleteFilter(_ filter: FilterItem) {
+        context.delete(filter)
+        save()
+        refresh()
+    }
+
+    func filterRule(for filter: FilterItem) -> FilterRule? {
+        filter.rule
+    }
+
+    /// Tasks matching a rule. Deleted tasks never match.
+    func tasks(matching rule: FilterRule) -> [TaskItem] {
+        guard FilterCompiler.validate(rule).isEmpty,
+              let predicate = try? FilterCompiler.compile(rule) else { return [] }
+        return activeTasks.filter { predicate($0.snapshot) }
+    }
+
+    /// Matching count for the "preview before saving" affordance.
+    func count(matching rule: FilterRule) -> Int {
+        tasks(matching: rule).count
     }
 
     // MARK: - Projects / tags
@@ -490,6 +905,10 @@ final class AppModel: ObservableObject {
             task.projectID = nil
             task.modifiedAt = .now
         }
+        // A list owns its sections; they disappear with it.
+        for section in sections(for: project.id) {
+            context.delete(section)
+        }
         context.delete(project)
         save()
         refresh()
@@ -500,6 +919,60 @@ final class AppModel: ObservableObject {
             task.tags.removeAll { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
         }
         context.delete(tag)
+        save()
+        refresh()
+    }
+
+    // MARK: - Folders / sections
+
+    func addProjectGroup(name: String) -> ProjectGroup? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let group = ProjectGroup(name: trimmed, sortOrder: groups.count)
+        context.insert(group)
+        save()
+        refresh()
+        return group
+    }
+
+    var groups: [ProjectGroup] {
+        let descriptor = FetchDescriptor<ProjectGroup>(
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.name)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Adds a section (or kanban column) to a list.
+    @discardableResult
+    func addSection(name: String, to projectID: UUID, kind: SectionKind = .listSection) -> SectionItem? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let section = SectionItem(
+            name: trimmed,
+            projectID: projectID,
+            kind: kind,
+            sortOrder: sections(for: projectID).count
+        )
+        context.insert(section)
+        save()
+        refresh()
+        return section
+    }
+
+    func sections(for projectID: UUID) -> [SectionItem] {
+        var descriptor = FetchDescriptor<SectionItem>(
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
+        )
+        descriptor.predicate = #Predicate { $0.projectID == projectID }
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    func deleteSection(_ section: SectionItem) {
+        for task in tasks where task.sectionID == section.id {
+            task.sectionID = nil
+            task.modifiedAt = .now
+        }
+        context.delete(section)
         save()
         refresh()
     }
@@ -545,9 +1018,11 @@ final class AppModel: ObservableObject {
     }
 
     func scheduleReminderIfNeeded(for task: TaskItem) {
-        guard let minutes = task.reminderMinutesBefore,
+        let offsets = task.effectiveReminderOffsets
+        guard !offsets.isEmpty,
               let dueDate = task.dueDate,
-              !task.isCompleted else { return }
+              !task.isCompleted,
+              !task.isTrashed else { return }
         let title = task.title
         let isAllDay = task.isAllDay
         let occurrenceIndex = task.occurrenceIndex
@@ -557,7 +1032,7 @@ final class AppModel: ObservableObject {
                 taskID: taskID,
                 title: title,
                 dueDate: dueDate,
-                minutesBefore: minutes,
+                offsets: offsets,
                 isAllDay: isAllDay,
                 occurrenceIndex: occurrenceIndex
             )
@@ -565,14 +1040,16 @@ final class AppModel: ObservableObject {
     }
 
     private func scheduleReminder(for task: TaskItem) async {
-        guard let minutes = task.reminderMinutesBefore,
+        let offsets = task.effectiveReminderOffsets
+        guard !offsets.isEmpty,
               let dueDate = task.dueDate,
-              !task.isCompleted else { return }
+              !task.isCompleted,
+              !task.isTrashed else { return }
         await ReminderService.shared.schedule(
             taskID: task.id,
             title: task.title,
             dueDate: dueDate,
-            minutesBefore: minutes,
+            offsets: offsets,
             isAllDay: task.isAllDay,
             occurrenceIndex: task.occurrenceIndex
         )
@@ -583,10 +1060,10 @@ final class AppModel: ObservableObject {
         await refreshNotificationStatus()
         guard notificationStatus == .authorized
                 || notificationStatus == .provisional
-                else {
+        else {
             return
         }
-        for task in tasks {
+        for task in activeTasks {
             await scheduleReminder(for: task)
         }
     }

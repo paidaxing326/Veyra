@@ -1,68 +1,37 @@
 import SwiftUI
+import AppKit
 
 struct TaskListView: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 
+    /// Multi-selection lives in the view layer for M1.3-A: `AppModel` only owns the
+    /// single `selectedTaskID` that drives the inspector (REQ-VIEW-002 AC3).
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var anchorIndex: Int?
+    @State private var pendingBatchDeletion = false
+
+    private var isMultiSelecting: Bool { selectedIDs.count > 1 }
+
     var body: some View {
         VStack(spacing: 0) {
-            searchField
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(model.filteredTasks, id: \.id) { task in
-                            Button {
-                                model.selectedTaskID = task.id
-                            } label: {
-                                TaskRowView(task: task)
-                            }
-                            .buttonStyle(.plain)
-                            .focusable(false)
-                            .id(task.id)
-                            .padding(.horizontal, 10)
-                        }
-                    }
-                    .padding(.vertical, 8)
-                }
-                .background(VeyraTheme.windowBackground)
-                .focusable()
-                .focusEffectDisabled()
-                .focused($listFocused)
-                .onKeyPress(.downArrow) {
-                    moveSelection(1)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    moveSelection(-1)
-                    return .handled
-                }
-                .onKeyPress(.space) {
-                    model.toggleSelectedTask()
-                    return .handled
-                }
-                .onChange(of: model.selectedTaskID) { _, id in
-                    guard let id else { return }
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        proxy.scrollTo(id, anchor: .center)
-                    }
-                }
-                .onChange(of: model.searchText) { _, _ in
-                    model.pruneSelection()
-                }
-                .overlay {
-                    if model.filteredTasks.isEmpty {
-                        emptyState
-                    }
-                }
+            if isMultiSelecting {
+                batchBar
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+            } else {
+                searchField
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
             }
+
+            list
         }
         .navigationTitle(listTitle)
-        .navigationSubtitle(Text(taskCountSubtitle))
+        .navigationSubtitle(Text(isMultiSelecting ? batchSubtitle : taskCountSubtitle))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 sortMenu
@@ -76,7 +45,261 @@ struct TaskListView: View {
         .onChange(of: model.searchFocusRequest) { _, _ in
             focusSearch()
         }
+        .confirmationDialog(
+            VeyraL10n.text("task.batch.delete.confirm.title", en: "Delete selected tasks?", zh: "删除所选任务？"),
+            isPresented: $pendingBatchDeletion,
+            titleVisibility: .visible
+        ) {
+            Button("action.delete", role: .destructive) {
+                batchDelete()
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingBatchDeletion = false
+            }
+        } message: {
+            Text(
+                String(
+                    format: String(localized: "task.batch.delete.confirm.message"),
+                    selectedIDs.count
+                )
+            )
+        }
     }
+
+    // MARK: - List
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(model.filteredTasks.enumerated()), id: \.element.id) { index, task in
+                        TaskListRow(
+                            task: task,
+                            isMultiSelected: selectedIDs.contains(task.id),
+                            onClick: { handleRowClick(task, at: index) }
+                        )
+                        .padding(.horizontal, 10)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .background(VeyraTheme.windowBackground)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($listFocused)
+            .onKeyPress(.downArrow) {
+                moveSelection(1)
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                moveSelection(-1)
+                return .handled
+            }
+            .onKeyPress(.space) {
+                toggleSelectionCompletion()
+                return .handled
+            }
+            .onKeyPress("a") {
+                // `onKeyPress(_:modifiers:)` is unavailable on macOS 14, so the
+                // modifier is read from the current event (already imported via AppKit).
+                guard NSApp.currentEvent?.modifierFlags.contains(.command) == true else {
+                    return .ignored
+                }
+                selectAll()
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                guard !selectedIDs.isEmpty else { return .ignored }
+                clearSelection()
+                return .handled
+            }
+            .onChange(of: model.selectedTaskID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.15)) {
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
+            .onChange(of: model.searchText) { _, _ in
+                model.pruneSelection()
+                clearSelection()
+            }
+            .onChange(of: model.selection) { _, _ in
+                clearSelection()
+            }
+            .onChange(of: model.filteredTasks.count) { _, _ in
+                pruneMultiSelection()
+            }
+            .overlay {
+                if model.filteredTasks.isEmpty {
+                    emptyState
+                }
+            }
+        }
+    }
+
+    // MARK: - Selection
+
+    /// Modifier-aware click: plain = single select, ⌘ = toggle, ⇧ = range (REQ-VIEW-002).
+    private func handleRowClick(_ task: TaskItem, at index: Int) {
+        let flags = NSApp.currentEvent?.modifierFlags ?? []
+        model.selectedTaskID = task.id
+
+        if flags.contains(.shift), let anchor = anchorIndex {
+            let lower = min(anchor, index)
+            let upper = max(anchor, index)
+            let ids = model.filteredTasks[lower...upper].map(\.id)
+            selectedIDs = Set(ids)
+            return
+        }
+
+        if flags.contains(.command) {
+            if selectedIDs.contains(task.id) {
+                selectedIDs.remove(task.id)
+            } else {
+                selectedIDs.insert(task.id)
+            }
+            if selectedIDs.count == 1, let only = selectedIDs.first {
+                model.selectedTaskID = only
+            }
+            anchorIndex = index
+            return
+        }
+
+        anchorIndex = index
+        if !selectedIDs.isEmpty { selectedIDs = [] }
+    }
+
+    private func selectAll() {
+        let tasks = model.filteredTasks
+        guard !tasks.isEmpty else { return }
+        selectedIDs = Set(tasks.map(\.id))
+        if let first = tasks.first {
+            model.selectedTaskID = first.id
+            anchorIndex = 0
+        }
+    }
+
+    private func clearSelection() {
+        selectedIDs = []
+        anchorIndex = nil
+    }
+
+    /// Tasks can disappear (batch complete, delete); drop ids that are no longer listed.
+    private func pruneMultiSelection() {
+        let visible = Set(model.filteredTasks.map(\.id))
+        let stale = selectedIDs.subtracting(visible)
+        guard !stale.isEmpty else { return }
+        selectedIDs = selectedIDs.intersection(visible)
+    }
+
+    private var selectedTasks: [TaskItem] {
+        model.filteredTasks.filter { selectedIDs.contains($0.id) }
+    }
+
+    private func toggleSelectionCompletion() {
+        if isMultiSelecting {
+            TaskActions.complete(selectedTasks, model: model)
+        } else {
+            model.toggleSelectedTask()
+        }
+    }
+
+    private func batchDelete() {
+        let tasks = selectedTasks
+        pendingBatchDeletion = false
+        for task in tasks {
+            model.deleteTask(task)
+        }
+        clearSelection()
+    }
+
+    private var batchSubtitle: String {
+        String(
+            format: String(localized: "task.batch.selected.format"),
+            selectedIDs.count
+        )
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 10) {
+            Text(verbatim: "\(selectedIDs.count)")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(VeyraTheme.accent)
+            Text(VeyraL10n.text("task.batch.selected", en: "selected", zh: "项已选"))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Button {
+                TaskActions.complete(selectedTasks, model: model)
+                clearSelection()
+            } label: {
+                Label(
+                    VeyraL10n.text("task.batch.complete", en: "Complete", zh: "完成"),
+                    systemImage: "checkmark.circle"
+                )
+                .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(selectedTasks.allSatisfy(\.isCompleted))
+
+            Menu {
+                Button("detail.project.inbox") {
+                    TaskActions.move(selectedTasks, toProject: nil, model: model)
+                    clearSelection()
+                }
+                ForEach(model.projects, id: \.id) { project in
+                    Button(project.name) {
+                        TaskActions.move(selectedTasks, toProject: project.id, model: model)
+                        clearSelection()
+                    }
+                }
+            } label: {
+                Label(
+                    VeyraL10n.text("task.batch.move", en: "Move", zh: "移动"),
+                    systemImage: "folder"
+                )
+                .font(.system(size: 11, weight: .medium))
+            }
+            .menuStyle(.borderedButton)
+            .controlSize(.small)
+            .fixedSize()
+
+            Button(role: .destructive) {
+                pendingBatchDeletion = true
+            } label: {
+                Label(
+                    VeyraL10n.text("action.delete", en: "Delete", zh: "删除"),
+                    systemImage: "trash"
+                )
+                .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                clearSelection()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+            .help(VeyraL10n.text("task.batch.clear", en: "Clear selection", zh: "取消选择"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(VeyraTheme.accentSoft)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(batchSubtitle))
+    }
+
+    // MARK: - Search & chrome
 
     private func focusSearch() {
         guard model.searchFocusRequest > 0 else { return }
@@ -104,6 +327,8 @@ struct TaskListView: View {
         } else {
             model.selectedTaskID = tasks[delta > 0 ? 0 : tasks.count - 1].id
         }
+        // Arrow keys always collapse a range selection onto the new single selection.
+        if !selectedIDs.isEmpty { selectedIDs = [] }
     }
 
     private var listTitle: String {
@@ -202,6 +427,113 @@ struct TaskListView: View {
         .help("toolbar.sort.help")
         .accessibilityLabel(Text("toolbar.sort"))
     }
+
+}
+
+// MARK: - List row wrapper
+
+/// Keeps `TaskListView.body` small enough for the type checker and gives every row
+/// the same click / context-menu wiring.
+private struct TaskListRow: View {
+    let task: TaskItem
+    let isMultiSelected: Bool
+    let onClick: () -> Void
+
+    var body: some View {
+        Button(action: onClick) {
+            TaskRowView(task: task, isMultiSelected: isMultiSelected)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .contextMenu {
+            TaskRowMenu(task: task)
+        }
+        .id(task.id)
+    }
+}
+
+/// Right-click menu for a task row: the keyboard-reachable equivalent of the hover
+/// action bar (REQ-VIEW-006 AC2).
+private struct TaskRowMenu: View {
+    @EnvironmentObject private var model: AppModel
+    let task: TaskItem
+
+    var body: some View {
+        Button {
+            model.toggleCompletion(task)
+        } label: {
+            Label(
+                task.isCompleted
+                    ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                    : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
+                systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
+            )
+        }
+
+        Divider()
+
+        Button {
+            TaskActions.setDue(task, to: .now, model: model)
+        } label: {
+            Label(String(localized: "task.due.today"), systemImage: "sun.max")
+        }
+
+        Button {
+            TaskActions.setDue(
+                task,
+                to: Calendar.current.date(byAdding: .day, value: 1, to: .now),
+                model: model
+            )
+        } label: {
+            Label(String(localized: "task.due.tomorrow"), systemImage: "arrow.right.circle")
+        }
+
+        Menu {
+            Button("detail.project.inbox") {
+                TaskActions.move(task, toProject: nil, model: model)
+            }
+            ForEach(model.projects, id: \.id) { project in
+                Button(project.name) {
+                    TaskActions.move(task, toProject: project.id, model: model)
+                }
+            }
+        } label: {
+            Label(
+                VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"),
+                systemImage: "folder"
+            )
+        }
+
+        Divider()
+
+        Button {
+            TaskActions.duplicate(task, model: model)
+        } label: {
+            Label(
+                VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"),
+                systemImage: "plus.square.on.square"
+            )
+        }
+
+        Button {
+            TaskActions.togglePin(task, model: model)
+        } label: {
+            Label(
+                task.isPinned
+                    ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
+                    : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶"),
+                systemImage: task.isPinned ? "pin.slash" : "pin"
+            )
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            model.requestDelete(task)
+        } label: {
+            Label(String(localized: "action.delete"), systemImage: "trash")
+        }
+    }
 }
 
 // MARK: - Task row
@@ -209,6 +541,7 @@ struct TaskListView: View {
 struct TaskRowView: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
+    var isMultiSelected = false
 
     @State private var isHovering = false
 
@@ -216,8 +549,13 @@ struct TaskRowView: View {
         model.selectedTaskID == task.id
     }
 
+    private var isMarked: Bool {
+        isSelected || isMultiSelected
+    }
+
     private var rowBackground: Color {
         if isSelected { return VeyraTheme.sidebarSelection }
+        if isMultiSelected { return VeyraTheme.accentSoft.opacity(0.65) }
         if isHovering { return Color.primary.opacity(0.05) }
         return .clear
     }
@@ -232,7 +570,7 @@ struct TaskRowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(task.title)
-                        .font(.system(size: 13.5, weight: task.isCompleted ? .regular : .medium))
+                        .font(.system(size: 13.5, weight: task.isCompleted ? .regular : (isMarked ? .semibold : .medium)))
                         .strikethrough(task.isCompleted)
                         .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
                         .lineLimit(2)
@@ -283,16 +621,86 @@ struct TaskRowView: View {
         .padding(.vertical, 8)
         .frame(minHeight: 52)
         .background(
-            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                .fill(rowBackground)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                    .fill(rowBackground)
+
+                // 2pt accent bar on selected rows (DESIGN §12.5 D-28).
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(VeyraTheme.accent)
+                    .frame(width: 2)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 1)
+                    .opacity(isMarked ? 1 : 0)
+            }
         )
+        .overlay(alignment: .trailing) {
+            if isHovering {
+                quickActionBar
+                    .padding(.trailing, 6)
+                    .transition(.opacity)
+            }
+        }
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.14), value: isHovering)
+        .animation(.easeOut(duration: 0.14), value: isMarked)
         .focusEffectDisabled()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isMarked ? [.isSelected] : [])
         .accessibilityIdentifier("task.row.\(task.id.uuidString)")
+    }
+
+    // MARK: Quick actions (hover)
+
+    private var quickActionBar: some View {
+        HoverActionBar {
+            RowActionButton(
+                systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle",
+                label: task.isCompleted ? "task.row.incomplete" : "task.row.complete"
+            ) {
+                model.toggleCompletion(task)
+            }
+
+            RowActionButton(systemImage: "sun.max", label: "task.due.today") {
+                TaskActions.setDue(task, to: .now, model: model)
+            }
+
+            RowActionButton(systemImage: "arrow.right.circle", label: "task.due.tomorrow") {
+                TaskActions.setDue(
+                    task,
+                    to: Calendar.current.date(byAdding: .day, value: 1, to: .now),
+                    model: model
+                )
+            }
+
+            Menu {
+                Button("detail.project.inbox") {
+                    TaskActions.move(task, toProject: nil, model: model)
+                }
+                ForEach(model.projects, id: \.id) { project in
+                    Button(project.name) {
+                        TaskActions.move(task, toProject: project.id, model: model)
+                    }
+                }
+            } label: {
+                Image(systemName: "folder")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(VeyraL10n.text("task.moveTo", en: "Move to another list", zh: "移动到其他清单"))
+            .accessibilityLabel(Text(VeyraL10n.text("task.moveTo", en: "Move to another list", zh: "移动到其他清单")))
+
+            RowActionButton(systemImage: "trash", isDestructive: true, label: "action.delete") {
+                model.requestDelete(task)
+            }
+        }
     }
 
     private var accessibilityText: String {

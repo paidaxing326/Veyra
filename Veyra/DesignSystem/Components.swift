@@ -424,3 +424,201 @@ struct MonthDayPicker: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
+
+// MARK: - Row action button (hover quick actions)
+
+/// 20×20 icon button used inside the task-row hover action bar.
+///
+/// Hidden until the parent row is hovered; `tint` only applies while the
+/// pointer is over the button so the resting bar stays quiet (DESIGN §12.5 D-27).
+struct RowActionButton: View {
+    let systemImage: String
+    var tint: Color = VeyraTheme.accent
+    var isDestructive = false
+    let label: LocalizedStringKey
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    private var resolvedTint: Color {
+        isDestructive ? VeyraTheme.priorityHigh : tint
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHovering ? resolvedTint : Color.secondary)
+                .frame(width: 20, height: 20)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isHovering ? Color.primary.opacity(0.08) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Hover action bar
+
+/// Floating pill that holds a row's quick actions (DESIGN §4.2 / REQ-VIEW-006).
+struct HoverActionBar<Content: View>: View {
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            content()
+        }
+        .padding(.horizontal, 3)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+                .shadow(color: Color.black.opacity(0.10), radius: 4, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+    }
+}
+
+// MARK: - Localization bridge
+
+/// Bridge for strings that are not in `Localizable.xcstrings` *yet*.
+///
+/// Workstream B is not allowed to touch the string catalog, but the app must stay
+/// bilingual in the meantime. The catalog always wins: as soon as a key is added
+/// there (both `en` and `zh-Hans`, which the localization tests enforce), this
+/// helper returns the catalog value and the inline copy becomes dead weight that
+/// can be deleted in the same commit.
+enum VeyraL10n {
+    private static let missing = "\u{0}"
+
+    static var prefersChinese: Bool {
+        (Locale.preferredLanguages.first ?? "").lowercased().hasPrefix("zh")
+    }
+
+    static func text(_ key: String, en: String, zh: String) -> String {
+        let fromCatalog = Bundle.main.localizedString(forKey: key, value: missing, table: nil)
+        if fromCatalog != missing { return fromCatalog }
+        return prefersChinese ? zh : en
+    }
+}
+
+// MARK: - Task actions (view-layer helpers)
+
+/// High-frequency task mutations that are not on `AppModel` yet.
+///
+/// Workstream A owns `Veyra/Persistence/`, so these stay in the view layer for
+/// M1.3-A. They only use public `AppModel` surface (`save()`, `refresh()`,
+/// `addTask`, `touch`, `scheduleReminderIfNeeded`). Move them onto `AppModel`
+/// once the data-foundation PR lands.
+@MainActor
+enum TaskActions {
+    /// "Due today" / "Due tomorrow" quick actions.
+    static func setDue(_ task: TaskItem, to date: Date?, isAllDay: Bool? = nil, model: AppModel) {
+        task.dueDate = date
+        if let isAllDay { task.isAllDay = isAllDay }
+        task.modifiedAt = .now
+        model.save()
+        model.refresh()
+
+        if date != nil {
+            model.scheduleReminderIfNeeded(for: task)
+        } else {
+            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        }
+    }
+
+    /// Keeps the current time-of-day when moving a task to another calendar day.
+    static func reschedule(_ task: TaskItem, toDay day: Date, model: AppModel) {
+        let calendar = Calendar.current
+        var components = calendar.dateComponents([.year, .month, .day], from: day)
+        if task.isAllDay {
+            components.hour = 0
+            components.minute = 0
+        } else if let due = task.dueDate {
+            let time = calendar.dateComponents([.hour, .minute], from: due)
+            components.hour = time.hour
+            components.minute = time.minute
+        } else {
+            components.hour = 9
+            components.minute = 0
+            task.isAllDay = true
+        }
+        guard let date = calendar.date(from: components) else { return }
+        setDue(task, to: date, model: model)
+    }
+
+    static func togglePin(_ task: TaskItem, model: AppModel) {
+        task.isPinned.toggle()
+        model.touch(task)
+    }
+
+    static func move(_ task: TaskItem, toProject projectID: UUID?, model: AppModel) {
+        guard task.projectID != projectID else { return }
+        task.projectID = projectID
+        task.modifiedAt = .now
+        model.save()
+        model.refresh()
+    }
+
+    static func move(_ tasks: [TaskItem], toProject projectID: UUID?, model: AppModel) {
+        let changed = tasks.filter { $0.projectID != projectID }
+        guard !changed.isEmpty else { return }
+        for task in changed {
+            task.projectID = projectID
+            task.modifiedAt = .now
+        }
+        model.save()
+        model.refresh()
+    }
+
+    /// Copies title, notes, schedule, priority, tags, list, recurrence, reminder and
+    /// the unfinished checklist (REQ-TASK-009 AC2). The copy becomes its own series.
+    @discardableResult
+    static func duplicate(_ task: TaskItem, model: AppModel) -> TaskItem? {
+        let previousSelection = model.selectedTaskID
+        model.addTask(
+            title: task.title,
+            notes: task.notes,
+            dueDate: task.dueDate,
+            startDate: task.startDate,
+            isAllDay: task.isAllDay,
+            priority: task.priority,
+            projectID: task.projectID,
+            tags: task.tags,
+            recurrence: task.recurrenceRule,
+            reminderMinutesBefore: task.reminderMinutesBefore
+        )
+
+        guard let newID = model.selectedTaskID,
+              let copy = model.tasks.first(where: { $0.id == newID }) else {
+            model.selectedTaskID = previousSelection
+            return nil
+        }
+
+        copy.isPinned = task.isPinned
+        for item in model.checklistItems where item.taskID == task.id && !item.isCompleted {
+            model.addChecklistItem(to: copy, title: item.title)
+        }
+        model.touch(copy)
+        model.selectedTaskID = previousSelection
+        return copy
+    }
+
+    static func complete(_ tasks: [TaskItem], model: AppModel) {
+        for task in tasks where !task.isCompleted {
+            model.toggleCompletion(task)
+        }
+    }
+}

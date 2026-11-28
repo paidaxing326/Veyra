@@ -23,7 +23,6 @@ struct TaskDetailView: View {
                 scheduleCard
                 repeatCard
                 subtasksCard
-                deleteButton
             }
             .padding(20)
         }
@@ -40,16 +39,21 @@ struct TaskDetailView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("detail.title.placeholder", text: $task.title, axis: .vertical)
-                .font(.system(size: 26, weight: .semibold))
-                .lineLimit(1...3)
-                .textFieldStyle(.plain)
-                .focused($titleFocused)
-                .onSubmit { model.touch(task) }
-                .onChange(of: titleFocused) { _, focused in
-                    if !focused { model.touch(task) }
-                }
-                .accessibilityLabel(Text("detail.title"))
+            HStack(alignment: .top, spacing: 8) {
+                TextField("detail.title.placeholder", text: $task.title, axis: .vertical)
+                    .font(.system(size: 26, weight: .semibold))
+                    .lineLimit(1...3)
+                    .textFieldStyle(.plain)
+                    .focused($titleFocused)
+                    .onSubmit { model.touch(task) }
+                    .onChange(of: titleFocused) { _, focused in
+                        if !focused { model.touch(task) }
+                    }
+                    .accessibilityLabel(Text("detail.title"))
+
+                headerMenu
+                    .padding(.top, 4)
+            }
 
             if task.isCompleted {
                 HStack(spacing: 6) {
@@ -424,17 +428,79 @@ struct TaskDetailView: View {
         .veyraCard()
     }
 
-    private var deleteButton: some View {
-        Button(role: .destructive) {
-            model.requestDelete(task)
+    /// Header `…` menu. DESIGN §4.3: destructive actions live here, not in a bare
+    /// bottom button that is easy to mis-tap.
+    private var headerMenu: some View {
+        Menu {
+            Button {
+                model.toggleCompletion(task)
+            } label: {
+                Label(
+                    task.isCompleted
+                        ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                        : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
+                    systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
+                )
+            }
+
+            Button {
+                TaskActions.togglePin(task, model: model)
+            } label: {
+                Label(
+                    task.isPinned
+                        ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
+                        : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶"),
+                    systemImage: task.isPinned ? "pin.slash" : "pin"
+                )
+            }
+
+            Divider()
+
+            Button {
+                TaskActions.duplicate(task, model: model)
+            } label: {
+                Label(
+                    VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"),
+                    systemImage: "plus.square.on.square"
+                )
+            }
+
+            Menu {
+                Button("detail.project.inbox") {
+                    TaskActions.move(task, toProject: nil, model: model)
+                }
+                ForEach(model.projects, id: \.id) { project in
+                    Button(project.name) {
+                        TaskActions.move(task, toProject: project.id, model: model)
+                    }
+                }
+            } label: {
+                Label(
+                    VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"),
+                    systemImage: "folder"
+                )
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                model.requestDelete(task)
+            } label: {
+                Label(String(localized: "detail.delete"), systemImage: "trash")
+            }
         } label: {
-            Label("detail.delete", systemImage: "trash")
-                .font(.system(size: 13, weight: .medium))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
         }
-        .controlSize(.large)
-        .buttonStyle(.bordered)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(
+            Text(VeyraL10n.text("detail.moreActions", en: "More actions", zh: "更多操作"))
+        )
     }
 
     private func addSubtask() {

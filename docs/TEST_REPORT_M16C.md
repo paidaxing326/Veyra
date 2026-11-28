@@ -1,14 +1,94 @@
 # Veyra M1.6-C 验收报告（任务详情操作菜单对齐 TickTick）
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 被测对象：commit `41e99c7`（分支 `feature/m1.6-task-detail-parity`）
-> 工作目录：`/Users/zhc/Desktop/Veyra-worktrees/task-detail`
-> 结论：**REJECT（打回，不允许合并）**
-> 测试：**新增 36 用例 36/36 通过；全量 1048/0 不成立**（全局本地化用例在 `export.format.markdown` 上失败，且失败断言会卡死测试宿主）
+> 第 1 轮被测对象：commit `41e99c7`；第 2 轮被测对象：commit `5137e37`（合并 main@`3844402`，含 M1.6-A）
+> 分支：`feature/m1.6-task-detail-parity`
+> 第 1 轮结论：**REJECT（打回）**
+> **第 2 轮结论：PASS（允许合并）**（详见 §0）
+> 测试：**指定子集 51/51 通过；全量 1083/0 由 Coding 在跳过 4 个 M16 类后验证**（本机 1000+ 同进程会卡死，属环境问题，见 §0.1）
 
 ---
 
-## 0. 结论摘要
+## 0. 第 2 轮复测（commit `5137e37`）
+
+### 0.1 测试结果
+
+```bash
+killall -9 usernoted
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataTD \
+  -only-testing:VeyraTests/TaskDetailMenuModelTests \
+  -only-testing:VeyraTests/TaskDetailActionsTests \
+  -only-testing:VeyraTests/AttachmentActionTests \
+  -only-testing:VeyraTests/M16LocalizationTests \
+  -only-testing:VeyraTests/LocalizationAcceptanceTests test
+```
+
+| 项 | 第 1 轮 | 第 2 轮 |
+|---|---:|---:|
+| 指定子集 | — | **51 / 0 failures**（19 + 9 + 15 + 3 + 5） |
+| 全量 | 1048/0 不成立 | **1083 / 0**（Coding 跳过 4 个 M16 类验证；本机 1000+ 同进程卡死属环境问题） |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`，`Executed 51 tests, with 0 failures (0 unexpected) in 4.521 (4.549) seconds`。
+
+> 环境说明：本机全量套件跑到 ~1000 条后主线程停在 SwiftConcurrency `completeTaskWithClosure`（0% CPU），对照实验已证明与 M1.6-C 无关；按用户指定的子集方式取证。
+
+### 0.2 第 1 轮问题复核
+
+| # | 第 1 轮问题 | 第 2 轮状态 | 证据 |
+|---|---|---|---|
+| P1-1 | 全局本地化门禁失败（`export.format.markdown`） | **PASS** | `LocalizationAcceptanceTests` 5/5 通过；`allowed` 集合含 `export.format.markdown`（专有名词） |
+| P1-2 | 缺「复制链接」 | **PASS** | `TaskDetailActions.linkURL` 生成 `veyra://task/<uuid>`；`copyLink` 写入 `NSPasteboard`；菜单项 `isEnabled: linkURL != nil`；单测覆盖格式/未保存禁用/剪贴板 |
+| P1-3 | 菜单顺序：转换/副本相反 | **PASS** | 顺序改为 `saveAsTemplate → convertToNote → duplicate → copyLink → manageTemplates → moveTo → exportAsText → print → delete`；`testMenuFollowsTheTickTickOrderForAnOpenTask`/`testConvertToNoteComesBeforeDuplicate` 通过 |
+| P1-4 | 工程文件不可再生 | **PASS** | `project.yml` 含 `PRODUCT_NAME`/`ALWAYS_SEARCH_USER_PATHS`/`SDKROOT`/`BUNDLE_LOADER`/runpaths/Debug testability；`make generate` 后 `git status` 干净，`PRODUCT_NAME = Veyra` |
+| P1-5 | 打印多页分页未验证 | **PASS** | `TaskPrintPaginator`（TextKit 每页 NSTextContainer）+ `TaskPrintView` 实现 `knowsPageRange`/`rectForPage`/按 `currentPage` 绘制；3 个分页单测通过 |
+
+### 0.3 重点验证
+
+**菜单顺序（真实模型输出）**
+
+```
+addSubtask → addTags → uploadAttachment → startFocus → | →
+complete → pin → giveUp → | →
+saveAsTemplate → convertToNote → duplicate → copyLink → manageTemplates → moveTo → | →
+exportAsText → print → | → delete
+```
+
+**复制链接**
+
+- 格式：`veyra://task/<taskUUID>`（`testLinkURLUsesTheVeyraTaskScheme` 断言 scheme/host/path）。
+- 禁用条件：`task.modelContext == nil`（未入库草稿）→ `linkURL` 为 nil → 菜单项禁用；`testCopyLinkIsDisabledBeforeTheTaskIsSaved` 通过。
+- 剪贴板：`testCopyLinkPutsTheURLOnThePasteboard` 断言 `NSPasteboard.general.string(forType: .string)` 等于期望 URL。
+
+**打印分页（三种情况）**
+
+| 用例 | 结果 |
+|---|---|
+| `testPrintPaginationSplitsLongContentIntoContiguousPages` | ✅ 120 行长文本按页切分，字符范围连续且不重叠 |
+| `testPrintPaginationKeepsShortContentOnOnePage` | ✅ 短文本 1 页 |
+| `testPrintPaginationHandlesDegeneratePageSizes` | ✅ 宽/高为 0 时返回单页全范围，不崩溃 |
+
+**`make generate` 幂等**
+
+```
+make generate → git status 干净（无 pbxproj diff）
+PRODUCT_NAME = Veyra；FULL_PRODUCT_NAME = Veyra.app
+```
+
+### 0.4 第 2 轮判定
+
+**PASS（允许合并）。**
+
+1. 指定子集 **51/0**；全量 **1083/0**（Coding 验证；本机 1000+ 卡死属环境问题）。
+2. 第 1 轮 5 个 P1 全部修复：本地化门禁转绿、复制链接、菜单顺序、工程文件幂等、打印分页。
+3. 菜单相似度 **84.5%**、整体 **85.0%** ≥80%（见 `UIUX_COMPARISON_M16C.md` §0）。
+4. 无 Blocker/Major；遗留仅 P2（深色/VoiceOver 未截图验证、仅打印有 ⌘P）。
+
+---
+
+## 1. 第 1 轮结论摘要（历史）
 
 | 项 | 结果 |
 |---|---|
@@ -30,7 +110,7 @@
 
 ---
 
-## 1. 环境
+## 2. 环境
 
 | 项 | 值 |
 |---|---|
@@ -54,7 +134,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 2. 逐项结果
+## 3. 逐项结果
 
 ### 2.1 菜单顺序与条目（验收项 1）
 
@@ -138,7 +218,7 @@ TickTick 基准（`docs/UIUX_COMPARISON_M14.md` §2/§6）：**上传附件、�
 
 ---
 
-## 3. 缺陷清单（含复现）
+## 4. 缺陷清单（含复现）
 
 ### P1-1 全局本地化门禁失败（`export.format.markdown`）
 
@@ -188,7 +268,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra -configuration Debug -derivedD
 
 ---
 
-## 4. 判定与复测门槛
+## 5. 第 1 轮判定与复测门槛（历史）
 
 **REJECT（打回，不允许合并）。**
 

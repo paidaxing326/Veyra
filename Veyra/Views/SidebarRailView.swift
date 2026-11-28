@@ -5,11 +5,18 @@ import SwiftUI
 /// TickTick puts the *modules* in a narrow icon column and keeps the list tree in the
 /// sidebar next to it. Veyra mirrors that split: this view is the module switcher,
 /// `SidebarView` is the navigation tree. Module order follows TickTick: tasks,
-/// calendar, matrix, habits, focus, countdown, then search; trash and settings stay at
-/// the bottom.
+/// calendar, matrix, habits, focus, countdown, summary, then search; trash and
+/// settings stay at the bottom. Notes live in the sidebar tree, not here.
 struct SidebarRailView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var showingTrash: Bool
+
+    /// The modules that get an icon in the rail, in visual order.
+    ///
+    /// Notes and Templates are deliberately absent (UI/UX gate M1.4 §2.1): notes are a
+    /// list type reached from the sidebar tree, and templates are a task-level action
+    /// ("Save as template" / "Add from template"), not a module of their own.
+    static let railModules: [SidebarSelection] = [.matrix, .habit, .focus, .countdown, .summary]
 
     var body: some View {
         VStack(spacing: 6) {
@@ -100,16 +107,18 @@ struct SidebarRailView: View {
     private var isTaskSurface: Bool {
         if model.showingCalendar || showingTrash { return false }
         switch model.selection {
-        case .matrix, .summary, .habit, .focus, .countdown, .archivedProjects:
+        case .matrix, .summary, .habit, .focus, .countdown, .templates, .archivedProjects:
             return false
         default:
+            // `.notes` is a sidebar row inside the task surface (TickTick keeps notes
+            // in the list tree), so the Tasks icon stays lit while it is selected.
             return true
         }
     }
 
     private func isModule(_ selection: SidebarSelection) -> Bool {
         switch selection {
-        case .matrix, .summary, .habit, .focus, .countdown: true
+        case .matrix, .summary, .habit, .focus, .countdown, .notes, .templates: true
         default: false
         }
     }

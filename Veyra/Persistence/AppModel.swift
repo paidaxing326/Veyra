@@ -25,6 +25,11 @@ enum SidebarSelection: Hashable {
     case focus
     /// Countdown module (Workstream F).
     case countdown
+    /// Notes module (Workstream I). Full-width surface; `currentFilter` falls back
+    /// to `.all` and the shell swaps in `NotesView`.
+    case notes
+    /// Template library (Workstream I). Same fallback as `notes`.
+    case templates
     case project(UUID)
     case tag(UUID)
     /// A saved smart list (`FilterItem`).
@@ -174,6 +179,8 @@ final class AppModel: ObservableObject {
         case .habit: return .all
         case .focus: return .all
         case .countdown: return .all
+        case .notes: return .all
+        case .templates: return .all
         case .project(let id): return .project(id)
         case .tag(let id):
             if let tag = tags.first(where: { $0.id == id }) {
@@ -1619,6 +1626,41 @@ final class AppModel: ObservableObject {
             )
         )
         undoRevision += 1
+    }
+
+    /// Renames a folder. An empty or unchanged name is a no-op.
+    func renameProjectGroup(_ group: ProjectGroup, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != group.name else { return }
+        group.name = trimmed
+        group.modifiedAt = .now
+        save()
+        refresh()
+    }
+
+    /// Collapses or expands a folder in the sidebar. The flag is persisted so the
+    /// tree looks the same after a relaunch, exactly like TickTick's disclosure
+    /// triangles.
+    func setGroupCollapsed(_ collapsed: Bool, for group: ProjectGroup) {
+        guard group.isCollapsed != collapsed else { return }
+        group.isCollapsed = collapsed
+        group.modifiedAt = .now
+        save()
+        refresh()
+    }
+
+    /// Dissolves a folder. The lists inside are never deleted: they move back to the
+    /// top level of the sidebar, which is the non-destructive branch of TickTick's
+    /// "dissolve group" action.
+    func dissolveProjectGroup(_ group: ProjectGroup) {
+        let groupID = group.id
+        let orphaned = projects.filter { $0.groupID == groupID }
+        for project in orphaned {
+            project.groupID = nil
+        }
+        context.delete(group)
+        save()
+        refresh()
     }
 
     /// Adds a section (or kanban column) to a list.

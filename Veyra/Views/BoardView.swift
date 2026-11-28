@@ -24,6 +24,69 @@ enum TaskListMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - Drag payload
+
+/// Board drag payloads are namespaced so a column header and a task card can share
+/// one drop destination without being mistaken for each other.
+enum BoardDragPayload {
+    private static let taskPrefix = "task:"
+    private static let columnPrefix = "column:"
+
+    struct Parsed: Equatable {
+        let task: UUID?
+        let column: UUID?
+    }
+
+    static func task(_ id: UUID) -> String { taskPrefix + id.uuidString }
+
+    static func column(_ id: UUID) -> String { columnPrefix + id.uuidString }
+
+    static func parse(_ raw: String) -> Parsed {
+        if raw.hasPrefix(taskPrefix) {
+            let id = UUID(uuidString: String(raw.dropFirst(taskPrefix.count)))
+            return Parsed(task: id, column: nil)
+        }
+        if raw.hasPrefix(columnPrefix) {
+            let id = UUID(uuidString: String(raw.dropFirst(columnPrefix.count)))
+            return Parsed(task: nil, column: id)
+        }
+        return Parsed(task: nil, column: nil)
+    }
+}
+
+// MARK: - Column actions
+
+/// Board mutations that the view only *triggers*. Keeping the ordering rules here
+/// makes them unit-testable without a SwiftUI hierarchy.
+@MainActor
+enum BoardColumnActions {
+    /// Moves `section` to `index` among the list's columns and rewrites `sortOrder`
+    /// so the new order survives a relaunch.
+    static func reorder(_ section: SectionItem, toIndex index: Int, in projectID: UUID, model: AppModel) {
+        var ordered = model.sections(for: projectID)
+        guard !ordered.isEmpty,
+              let from = ordered.firstIndex(where: { $0.id == section.id }) else { return }
+
+        let target = max(0, min(index, ordered.count - 1))
+        guard from != target else { return }
+
+        ordered.remove(at: from)
+        ordered.insert(section, at: target)
+
+        for (position, item) in ordered.enumerated() {
+            item.sortOrder = position
+            item.modifiedAt = .now
+        }
+        model.save()
+        model.refresh()
+    }
+
+    /// Moves a card into a column (or back to "No Section" when `nil`).
+    static func move(_ task: TaskItem, toSection sectionID: UUID?, model: AppModel) {
+        model.setSection(sectionID, for: task)
+    }
+}
+
 // MARK: - Board
 
 /// Kanban view for a single list: one column per `SectionItem`, cards that can be
@@ -149,6 +212,8 @@ struct BoardView: View {
                 ForEach(columns) { column in
                     BoardColumnView(
                         column: column,
+                        projectID: projectID,
+                        sectionIndex: sectionIndex(of: column),
                         onAddTask: { addTask(to: column) },
                         onRename: {
                             if let id = column.sectionID,
@@ -200,6 +265,13 @@ struct BoardView: View {
         .accessibilityLabel(Text("board.addColumn"))
     }
 
+    /// Index of a board column among the list's sections. The "No Section" column is
+    /// a synthetic bucket, so dropping a column onto it means "move to the front".
+    private func sectionIndex(of column: BoardColumn) -> Int {
+        guard let id = column.sectionID else { return 0 }
+        return model.sections(for: projectID).firstIndex { $0.id == id } ?? 0
+    }
+
     private func addTask(to column: BoardColumn) {
         model.addTask(
             title: String(localized: "board.newTask.title"),
@@ -223,6 +295,8 @@ private struct BoardColumn: Identifiable {
 private struct BoardColumnView: View {
     @EnvironmentObject private var model: AppModel
     let column: BoardColumn
+    let projectID: UUID
+    let sectionIndex: Int
     let onAddTask: () -> Void
     let onRename: () -> Void
     let onDelete: () -> Void
@@ -267,14 +341,38 @@ private struct BoardColumnView: View {
                 )
         )
         .dropDestination(for: String.self) { items, _ in
-            guard let raw = items.first,
-                  let id = UUID(uuidString: raw),
-                  let task = model.tasks.first(where: { $0.id == id }) else { return false }
+            guard let raw = items.first else { return false }
+            let payload = BoardDragPayload.parse(raw)
+
+            // Dropping a column header reorders columns; dropping a card moves the
+            // task. One destination keeps the hit-testing unambiguous.
+            if let columnID = payload.column {
+                guard let section = model.sections(for: projectID)
+                    .first(where: { $0.id == columnID }) else { return false }
+                BoardColumnActions.reorder(section, toIndex: sectionIndex, in: projectID, model: model)
+                return true
+            }
+
+            guard let taskID = payload.task,
+                  let task = model.tasks.first(where: { $0.id == taskID }) else { return false }
             onMove(task, column.sectionID)
             return true
         } isTargeted: { targeted in
             isTargeted = targeted
         }
+    }
+
+    /// Moves this column one slot left (`-1`) or right (`+1`).
+    private func moveColumn(by delta: Int) {
+        guard let id = column.sectionID,
+              let section = model.sections(for: projectID).first(where: { $0.id == id })
+        else { return }
+        BoardColumnActions.reorder(
+            section,
+            toIndex: sectionIndex + delta,
+            in: projectID,
+            model: model
+        )
     }
 
     private var header: some View {
@@ -283,6 +381,8 @@ private struct BoardColumnView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { onRename() }
 
             Text(column.tasks.count, format: .number)
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -311,6 +411,16 @@ private struct BoardColumnView: View {
                     Label("board.renameColumn", systemImage: "pencil")
                 }
 
+                // Keyboard-only users get the same reordering the drag handle gives
+                // everyone else (TickTick exposes "move left/right" in this menu).
+                Button("board.column.moveLeft") { moveColumn(by: -1) }
+                    .disabled(sectionIndex <= 0)
+
+                Button("board.column.moveRight") { moveColumn(by: 1) }
+                    .disabled(sectionIndex >= model.sections(for: projectID).count - 1)
+
+                Divider()
+
                 Button(role: .destructive, action: onDelete) {
                     Label("board.deleteColumn", systemImage: "trash")
                 }
@@ -326,6 +436,11 @@ private struct BoardColumnView: View {
             .fixedSize()
             .accessibilityLabel(Text("board.columnMenu"))
         }
+        // The whole header is the column's drag handle (TickTick reorders columns by
+        // dragging the header, not the cards inside it). The synthetic "No Section"
+        // bucket has no stable identity, so it is not draggable.
+        .modifier(ColumnDragSource(payload: column.sectionID.map(BoardDragPayload.column)))
+        .help(Text("board.column.drag.help"))
     }
 }
 
@@ -403,7 +518,7 @@ private struct BoardCard: View {
                     .padding(.leading, 1)
             }
         }
-        .draggable(task.id.uuidString)
+        .draggable(BoardDragPayload.task(task.id))
         .contextMenu {
             Button {
                 if task.status == .wontDo {
@@ -539,5 +654,22 @@ private struct ColumnNameSheet: View {
         guard !trimmed.isEmpty else { return }
         onCommit(trimmed)
         dismiss()
+    }
+}
+
+// MARK: - Conditional drag source
+
+/// Applies `.draggable` only when there is a payload. `View.draggable` cannot be
+/// conditionally composed inline, and the board's synthetic "No Section" column must
+/// not start a column drag.
+private struct ColumnDragSource: ViewModifier {
+    let payload: String?
+
+    func body(content: Content) -> some View {
+        if let payload {
+            content.draggable(payload)
+        } else {
+            content
+        }
     }
 }

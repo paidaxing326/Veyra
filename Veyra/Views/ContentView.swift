@@ -73,13 +73,15 @@ struct ContentView: View {
                         .help("toolbar.calendar.help")
                     }
 
-                    Button {
-                        model.showingNewTask = true
-                    } label: {
-                        Label("action.newTask", systemImage: "plus")
+                    if !isContentModule {
+                        Button {
+                            model.showingNewTask = true
+                        } label: {
+                            Label("action.newTask", systemImage: "plus")
+                        }
+                        .help("action.newTask.help")
+                        .accessibilityIdentifier("toolbar.newTask")
                     }
-                    .help("action.newTask.help")
-                    .accessibilityIdentifier("toolbar.newTask")
                 }
             }
         }
@@ -161,6 +163,10 @@ struct ContentView: View {
                 CountdownView()
             case .archivedProjects:
                 ArchivedProjectsView()
+            case .notes:
+                NotesView()
+            case .templates:
+                TemplatesView()
             case .project(let id) where listMode == .board:
                 BoardView(projectID: id)
             default:
@@ -174,10 +180,20 @@ struct ContentView: View {
     private var isModuleSurface: Bool {
         if showingTrash || model.showingCalendar { return false }
         switch model.selection {
-        case .matrix, .summary, .habit, .focus, .countdown:
+        case .matrix, .summary, .habit, .focus, .countdown, .notes, .templates:
             return true
         default:
             return false
+        }
+    }
+
+    /// Notes and Templates are document surfaces: they own their primary action
+    /// ("New Note" / "New Template"), so the global "New Task" button must not
+    /// sit next to it.
+    private var isContentModule: Bool {
+        switch model.selection {
+        case .notes, .templates: return true
+        default: return false
         }
     }
 
@@ -202,7 +218,7 @@ struct ContentView: View {
 
 private func isModule(_ selection: SidebarSelection) -> Bool {
     switch selection {
-    case .matrix, .summary, .habit, .focus, .countdown:
+    case .matrix, .summary, .habit, .focus, .countdown, .notes, .templates:
         return true
     default:
         return false

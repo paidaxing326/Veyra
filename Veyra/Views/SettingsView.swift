@@ -8,6 +8,15 @@ struct SettingsView: View {
     @AppStorage("veyra.language") private var language = "system"
 
     @State private var showRestartNote = false
+    @State private var activeDataSheet: DataSheet?
+
+    private enum DataSheet: String, Identifiable {
+        case export
+        case backup
+        case restore
+
+        var id: String { rawValue }
+    }
 
     private var appIcon: NSImage {
         if let image = NSImage(named: "AppIcon") {
@@ -100,6 +109,16 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             }
 
+            Section("settings.data") {
+                Button("settings.data.export") { activeDataSheet = .export }
+                Button("settings.data.backup") { activeDataSheet = .backup }
+                Button("settings.data.restore") { activeDataSheet = .restore }
+
+                Text("settings.data.description")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("settings.privacy") {
                 Label("settings.privacy.description", systemImage: "lock.shield")
                 Text("settings.dataLocation")
@@ -108,8 +127,21 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 500)
+        .frame(width: 480, height: 560)
         .task { await model.refreshNotificationStatus() }
+        .sheet(item: $activeDataSheet) { sheet in
+            switch sheet {
+            case .export:
+                ExportSheet()
+                    .environmentObject(model)
+            case .backup:
+                BackupRestoreSheet(mode: .backup)
+                    .environmentObject(model)
+            case .restore:
+                BackupRestoreSheet(mode: .restore)
+                    .environmentObject(model)
+            }
+        }
     }
 
     private var notificationStatusText: String {

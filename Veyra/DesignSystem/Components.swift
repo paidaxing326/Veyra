@@ -447,6 +447,38 @@ struct MonthDayPicker: View {
     }
 }
 
+// MARK: - Monthly weekday picker
+
+/// "Nth weekday of the month" editor used by the monthly recurrence branch.
+struct MonthlyWeekdayPicker: View {
+    @Binding var ordinal: Int
+    @Binding var weekday: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("recurrence.monthly.ordinal", selection: $ordinal) {
+                ForEach(1...5, id: \.self) { value in
+                    Text(String(format: String(localized: "recurrence.monthly.ordinal.format"), value))
+                        .tag(value)
+                }
+                Text("recurrence.monthly.ordinal.last").tag(-1)
+            }
+
+            Picker("recurrence.monthly.weekday", selection: $weekday) {
+                ForEach(1...7, id: \.self) { value in
+                    Text(weekdayName(value)).tag(value)
+                }
+            }
+        }
+    }
+
+    private func weekdayName(_ weekday: Int) -> String {
+        let symbols = Calendar.current.standaloneWeekdaySymbols
+        guard (1...7).contains(weekday), weekday - 1 < symbols.count else { return "" }
+        return symbols[weekday - 1]
+    }
+}
+
 // MARK: - Row action button (hover quick actions)
 
 /// 20×20 icon button used inside the task-row hover action bar.

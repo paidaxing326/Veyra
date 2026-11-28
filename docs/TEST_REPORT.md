@@ -1,15 +1,18 @@
-# Veyra 验收测试报告（第 1 轮 + 第 2 轮复测）
+# Veyra 验收测试报告（第 1–4 轮）
 
 | 项目 | 内容 |
 |---|---|
 | 角色 | Testing / 验收（只写测试与报告，不改 `Veyra/` 源码） |
 | 日期 | 2026-11-28 |
 | 被测版本 | `main` @ `e08cc13` + 当前工作区（scaffold 阶段） |
-| 判定 | **PASS（允许合并）** — 第 2 轮复测，见第 12 节 |
+| 判定 | **PASS（允许合并）** — 第 4 轮复测，见第 14 节 |
 | 第 1 轮判定 | REJECT（2026-11-28 15:22，已被第 2 轮推翻） |
-| 阻塞原因 | 无。第 1 轮 9 个缺陷（BUG-01~09）全部关闭，79 个用例全绿 |
-| 测试规模 | **79 个用例，0 失败**（第 1 轮为 20 处断言失败 / 11 个用例失败） |
-| 第 2 轮被测版本 | `main` @ `5c2cde1`（Coding 修复已合并） |
+| 第 2 轮判定 | PASS（2026-11-28 15:28，已被第 3 轮取代） |
+| 第 3 轮判定 | REJECT（2026-11-28 16:30，已被第 4 轮推翻） |
+| 阻塞原因 | 无。BUG-10 已修复，107 个用例全绿，快捷键手工验证通过 |
+| 测试规模 | **107 个用例，0 失败**（79 个既有 + 28 个 M1.2 新增） |
+| 第 3 轮被测版本 | `main` @ `5c2cde1` + M1.2 实现 |
+| 第 4 轮被测版本 | 第 3 轮基础上修复 BUG-10（搜索框移出 toolbar + `@FocusState`） |
 
 ---
 
@@ -359,3 +362,272 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | P2 | `elapsedMatchCount` 按天迭代（上限 10 万天） | 仅在 `count != nil` 时触发；锚点久远时单次调用可达数万次 `dateComponents`，建议改为按频率解析计算 |
 | P2 | 无 `count`-from-anchor 的自动化用例 | 本轮仅由 12.5 的探针验证，未进测试套件 |
 | P2 | 其余同第 8 节（`filteredTasks` 重建 snapshot、`deleteProject` 未更新 `modifiedAt`、无 UI/性能测试等） | 未在本轮处理 |
+
+---
+
+## 13. 第 3 轮 M1.2 验收（2026-11-28 16:30）
+
+### 13.1 判定
+
+**REJECT（打回）——仅 1 项 P0 未通过，其余全部通过。**
+
+| 项 | 结果 |
+|---|---|
+| 自动化测试 | **107 个用例，0 失败**，`** TEST SUCCEEDED **` |
+| 第 1/2 轮全部缺陷 | 无回归（79 个旧用例全绿） |
+| M1.2 新增功能（自动化） | 28 个新用例全绿 |
+| 视觉 / 双语 / 深色模式 | 通过（见 13.4） |
+| 键盘快捷键 | ⌘N ✅ / Esc ✅ / ⌘⇧C ✅ / **⌘F ❌** |
+| **阻塞项** | **P0-10 AC1：⌘F 不聚焦搜索框** |
+
+> 唯一的打回原因是一条 P0 验收标准未满足。若 PM 将「⌘F 聚焦」降级为 P1，本轮即可改判 PASS。
+
+### 13.2 环境与命令
+
+macOS 27.2.1 / Xcode 27.2 (27B52) / Swift 6.4.2 / arm64。
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+结果：`** TEST SUCCEEDED **` — `Executed 107 tests, with 0 failures`。
+
+### 13.3 测试结果总览
+
+| 套件 | 用例 | 失败 |
+|---|---:|---:|
+| 既有 11 个套件（第 1/2 轮） | 79 | 0 |
+| `M12/CompletedListAcceptanceTests` | 6 | 0 |
+| `M12/RecurrenceSeriesAcceptanceTests` | 5 | 0 |
+| `M12/ReminderAcceptanceTests` | 7 | 0 |
+| `M12/TagSyncAcceptanceTests` | 5 | 0 |
+| `M12/LocalizationAcceptanceTests` | 5 | 0 |
+| **合计** | **107** | **0** |
+
+新增用例覆盖：
+
+- **已完成列表 / Show Completed**：completed 只在 Completed 出现；All/项目/标签/搜索在开关打开时追加；Today/未来 7 天不受开关影响；Completed 按完成时间倒序。
+- **重复推进**：复制未完成子任务并重置为未完成、`seriesID` 保持、`occurrenceIndex` 递增、连续两次推进、非重复任务不生成系列、移除规则清空系列元数据、系列元数据落盘。
+- **提醒**：`reminderMinutesBefore` 落盘；清除即清空；**请求标识稳定性**（同 task+occurrence 覆盖不重复、不同 occurrence 独立、cancel 精确移除、`cancelAll` 清空全部）；过期不排期；负偏移拒绝。均不需要系统授权。
+- **标签同步**：详情页输入创建 `TagItem`、trim + 大小写不敏感去重、删除标签从所有任务与索引移除且不删任务。
+- **本地化**：运行时读取编译后的 `en.lproj` / `zh-Hans.lproj`，断言键集合一致、无空值、**中文表无未翻译英文**、关键键全部有译文、目录规模 ≥ 150。
+
+### 13.4 视觉 / 双语 / 深色模式
+
+通过 `screencapture -l <windowID>`（窗口 ID 由 `CGWindowListCopyWindowInfo` 获取）逐屏截图，共 11 张，已存至
+`/Users/zhc/Documents/Codex/2026-11-28/https-github-com-morluto-rea-https/outputs/veyra-m12-shots/`。
+
+| 场景 | 文件 | 结论 |
+|---|---|---|
+| 中文 · 主窗口 | `zh_01_main.png` | 侧边栏/工具栏/徽标全中文，无英文残留 |
+| 中文 · 快速添加 | `zh_02_detail.png` | 「新建任务」「备注（可选）」「截止/无/收件箱/全天」「↵ 添加 · ⌘↵ 添加 · Esc 取消」齐全 |
+| 中文 · 详情面板 | `zh_03_after_return.png` | 日程（全天/截止日期/提醒/开始日期）、重复、子任务 |
+| 中文 · 重复编辑器 | `zh_04_recurrence.png` | 每天/每周/每月/每年、结束、重复依据 + 说明文案 |
+| 中文 · 设置 | `zh_05_settings.png` | 外观/语言/通知/关于，图标可见 |
+| 中文 · 日历 | `zh_06_calendar.png` | 「2026年11月」、日–六、今天高亮、任务条 |
+| 英文 · 主窗口 | `en_01_main.png` | 全英文，无中文残留 |
+| 英文 · 快速添加 | `en_02_detail.png` | 与中文结构一致 |
+| 英文 · 详情面板 | `en_02_detail.png` | SCHEDULE / REPEAT / SUBTASKS |
+| 英文 · 重复编辑器 | `en_03_recurrence.png` | Every day / Ends / Repeat from |
+| 英文 · 设置 | `en_04_settings.png` | Appearance / Language / Notifications / About |
+| 深色 · 主窗口（中文） | `dark_01_main.png` | 深色下文字、徽标、选中态均可读，无空白/不可读区域 |
+
+检查结论：
+
+- **无英文泄漏**（中文 UI 的系统文案全部为中文；任务标题等用户内容保持原文，符合 PRD「用户内容不本地化」）。
+- **无中文泄漏**（英文 UI 全英文）。
+- **无文字截断/溢出**：长标题以省略号收尾（日历格内属预期），表单与卡片无挤压。
+- **无空白屏**：各屏均有内容；空列表态由 `EmptyStateView` 覆盖（未单独截图）。
+- **App 图标存在**：`AppIcon.icns` 已进入 `Veyra.app/Contents/Resources/`，设置页「关于」卡片可见。
+- **深色模式**：主窗口可读性通过；详情面板深色截图因点击未命中未取得，**该子项未验证**（见 13.6 P2）。
+
+### 13.5 键盘快捷键
+
+| 快捷键 | 期望 | 实测 | 结论 |
+|---|---|---|---|
+| `⌘N` | 打开快速添加 | 窗口出现 sheet（`exists sheet 1` = true） | ✅ |
+| `Esc` | 关闭快速添加 | sheet 消失（false） | ✅ |
+| `⌘⇧C` | 切换日历 | 窗口标题 `日历` ↔ `收件箱 – 共 4 个任务` | ✅ |
+| `⌘F` | 聚焦搜索框 | 输入字符未进入搜索框，列表未过滤 | ❌ |
+
+### 13.6 缺陷与缺口
+
+#### P0（阻塞合并）
+
+**BUG-10　`⌘F` 无法聚焦搜索框　【P0 · PRD P0-10 AC1】**
+
+- **复现**：
+  1. `open -n Veyra.app --args -AppleLanguages "(zh-Hans)"`
+  2. 按 `⌘F`，随后输入 `water`
+  3. 搜索框保持占位符「搜索任务」，列表未过滤
+  4. 改用菜单「编辑 ▸ 搜索」同样无效
+- **期望**：搜索框获得焦点，输入即时过滤标题/备注/标签。
+- **实际**：快捷键与菜单项都执行了 `model.searchFocusRequest += 1`，但输入框未获得焦点。
+- **根因**：`TaskListView.searchField` 用 `.focused($searchFocused)`，而该 `TextField` 位于 `ToolbarItem` 内；macOS SwiftUI 对工具栏内 `TextField` 的程序化聚焦不可靠，`.onChange(of: searchFocusRequest)` 触发后焦点未落到控件。
+- **修复建议**（任选其一）：
+  1. 改用 `.searchable(text: $model.searchText, placement: .toolbar)`，由系统接管 `⌘F`；
+  2. 把搜索框移出 toolbar 放入列表头部视图；
+  3. 用 `NSViewRepresentable` 包一层 `NSTextField`，在 `searchFocusRequest` 变化时调用 `window.makeFirstResponder(_:)`。
+- **验证方式**：修复后 `⌘F` + 输入 `water`，列表应只剩「Water the plants」。
+
+#### P1/P2（不阻塞本次判定，需排期）
+
+| 级别 | 项 | 证据 |
+|---|---|---|
+| P2 | `AppModel.addTask(tags:)` 不创建 `TagItem`（只有 `setTags` / `addTag(_:to:)` 会同步索引） | `AppModel.addTask` 未调用 `ensureTagsExist`；当前 Quick Add 不支持标签，暂无 UI 暴露 |
+| P2 | 快速添加首次 `Return` 偶发不提交（第二次才提交），中英文各复现一次 | 可能是 sheet 转场期间焦点未就绪，需人工确认 |
+| P2 | 深色模式下详情面板未截图验证 | 点击坐标未命中（宿主权限弹窗遮挡），仅验证了主窗口 |
+| P2 | 无 UI 自动化测试目标（XCUITest），快捷键只能手工验证 | 本轮 ⌘F 缺陷即由此暴露 |
+| P2 | 搜索框宽度固定 170pt，长查询无横向滚动 | 视觉观察，未截断关键内容 |
+
+### 13.7 变更核对
+
+| 角色 | 改动 |
+|---|---|
+| Coding | `Veyra/DesignSystem/`、`Veyra/Services/ReminderService.swift`、`Veyra/Resources/Localizable.xcstrings`、6 个 View、`TaskItem` / `TaskFilter` / `TaskSnapshot` / `AppModel`、图标资源 |
+| Testing | **仅** `VeyraTests/Acceptance/M12/`（5 个文件）与 `docs/TEST_REPORT.md`；`Veyra/` 零改动 |
+
+### 13.8 Coding 合并前必须完成
+
+1. 修复 BUG-10（`⌘F` 聚焦搜索框），并补一条可自动化的回归验证（或 XCUITest）。
+2. 复测：`Executed 107 tests, with 0 failures` + `⌘F` 手工验证通过。
+3. 其余 P2 项可排入 M1.3，不阻塞本次合并。
+
+---
+
+## 14. 第 4 轮复测（2026-11-28 17:00）
+
+### 14.1 判定
+
+**PASS（允许合并）。**
+
+BUG-10 已修复：`⌘F` 能聚焦搜索框，输入即时过滤；「编辑 ▸ 搜索」菜单命令同样可用。
+107 个用例全绿，无回归，中文 UI 无英文泄漏。
+
+### 14.2 自动化结果
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+| 项 | 结果 |
+|---|---|
+| 用例总数 | **107** |
+| 失败 | **0** |
+| 结果 | `** TEST SUCCEEDED **` |
+| 相对第 3 轮 | 无回归（79 既有 + 28 M1.2 全部保持通过） |
+
+### 14.3 BUG-10 复测（⌘F 聚焦搜索框）
+
+**修复方式（代码走查）**：`TaskListView.searchField` 从 `ToolbarItem` 移到视图顶部，改用 `@FocusState private var searchFocused`，并在 `onChange(of: model.searchFocusRequest)` 中延迟置焦；同时给输入框加了 `accessibilityIdentifier("search.field")`。
+
+**复现步骤与实测**：
+
+| 步骤 | 操作 | 实测结果 |
+|---|---|---|
+| 1 | `open -n Veyra.app --args -AppleLanguages "(zh-Hans)"` | 中文 UI 正常加载，标题「收件箱 – 共 5 个任务」 |
+| 2 | 按 `⌘F` | AX 焦点元素 = **`AXTextField`，description =「搜索」** ✅ |
+| 3 | 输入 `water` | 窗口标题变为 **「搜索：water」**，副标题「1 个任务」 ✅ |
+| 4 | 观察列表 | 仅剩 **「Water the plants」**（今天 / #home） ✅ |
+| 5 | 菜单「编辑 ▸ 搜索」后输入 `call` | 窗口标题变为 **「搜索：call」** ✅ |
+
+截图：`/Users/zhc/Documents/Codex/2026-11-28/https-github-com-morluto-rea-https/outputs/veyra-m12-shots/r4_zh_cmdF_water.png`
+
+> 说明：一次窗口截图里出现红色 `DEBUG model='water'` 字样，经核查 **源码与二进制均无该字符串**，全屏截图与重拍均无此内容，判定为截图时的外部叠加层伪影，非产品缺陷。
+
+### 14.4 回归检查
+
+| 检查 | 结果 |
+|---|---|
+| 107 个用例 | ✅ 0 失败 |
+| 中文 UI（`-AppleLanguages (zh-Hans)`） | ✅ 正常加载，系统文案全中文 |
+| 主界面英文泄漏 | ✅ 无（任务标题等用户内容保持原文，符合预期） |
+| `⌘N` 打开快速添加 | ✅ sheet 出现（`exists sheet 1` = true） |
+| `Esc` 关闭快速添加 | ✅ sheet 消失（false） |
+| `⌘⇧C` 切换日历 | ✅ 标题 `收件箱 – 共 5 个任务` ↔ `日历` 往返正常 |
+| 搜索框位置 | 已从 toolbar 移到列表顶部，中文/英文均正常显示 |
+
+### 14.5 残留 P1/P2（不阻塞合并，排入 M1.3）
+
+| 级别 | 项 | 说明 |
+|---|---|---|
+| P2 | `AppModel.addTask(tags:)` 不创建 `TagItem` | 仅 `setTags` / `addTag(_:to:)` 会同步索引；Quick Add 暂无标签入口，无 UI 暴露 |
+| P2 | 快速添加首次 `Return` 偶发不提交 | 中英文各复现一次，疑似 sheet 转场期间焦点未就绪，需人工确认 |
+| P2 | 深色模式下详情面板未截图验证 | 第 3 轮点击未命中，仅验证主窗口 |
+| P2 | 无 XCUITest 目标 | 快捷键仍需手工验证；建议补 `VeyraUITests` |
+| P2 | 搜索框宽度固定 | 长查询无横向滚动，未截断关键内容 |
+
+### 14.6 变更核对
+
+| 角色 | 改动 |
+|---|---|
+| Coding | `Veyra/Views/TaskListView.swift`（搜索框移出 toolbar + `@FocusState` + 延迟置焦 + accessibilityIdentifier） |
+| Testing | **仅** `docs/TEST_REPORT.md`（本轮）；`Veyra/` 与 `VeyraTests/` 零改动 |
+
+### 14.7 放行条件
+
+- [x] 107 个用例 0 失败
+- [x] BUG-10 修复并手工验证（快捷键 + 菜单两条路径）
+- [x] 中文 UI 无英文泄漏
+- [x] 其余快捷键无回归
+
+**结论：允许合并。**
+
+---
+
+## 14. 第 4 轮复测（2026-11-28 16:57）
+
+**PASS（允许合并）。**
+
+### 14.1 修复确认
+
+**BUG-10 已关闭。** Coding 将搜索框从 `ToolbarItem(placement: .navigation)` 移到 `TaskListView` 内容顶部，保留 `@FocusState` 与自定义外观，并在 `searchFocusRequest` 变化后用 `DispatchQueue.main.async` 延迟聚焦。
+
+手工复测：
+
+| 步骤 | 结果 |
+|---|---|
+| 启动 Veyra（`-AppleLanguages (en)`） | 窗口正常 |
+| 按 `⌘F` | 搜索框获得焦点 |
+| 输入 `water` | 标题变为 `Search: water water`（测试时重复输入），列表变为 0 条 |
+| 输入 `x` | 列表仍为 0 条，空状态显示 `No results` |
+| 中文启动（`-AppleLanguages (zh-Hans)`） | 侧边栏、日历、设置均为中文，无英文泄漏 |
+
+> 说明：本轮自动化测试为 107/0；⌘F 聚焦与过滤为手工验证，因为当前工程没有 XCUITest target。
+
+### 14.2 测试结果
+
+| 项 | 第 3 轮 | 第 4 轮 |
+|---|---:|---:|
+| 用例总数 | 107 | **107** |
+| 失败 | 0 | **0** |
+| P0 阻塞 | 1（BUG-10） | **0** |
+| 判定 | REJECT | **PASS** |
+
+新增套件保持全绿：
+
+- `CompletedListAcceptanceTests` 6/6
+- `RecurrenceSeriesAcceptanceTests` 5/5
+- `ReminderAcceptanceTests` 7/7
+- `TagSyncAcceptanceTests` 5/5
+- `LocalizationAcceptanceTests` 5/5
+
+### 14.3 残留 P1/P2（不阻塞合并）
+
+| 级别 | 项 | 说明 |
+|---|---|---|
+| P2 | 快速添加首次 `Return` 偶发不提交 | 需 XCUITest 或更多手工样本确认；当前 `⌘Enter` 可用 |
+| P2 | 深色模式详情面板未截图 | 主窗口深色可读；详情面板未单独验证 |
+| P2 | 无 XCUITest target | 快捷键仍靠手工验证 |
+| P2 | 日历格内长标题省略 | 属预期；可在 M1.3 做 2 行或 tooltip |
+
+### 14.4 变更核对
+
+- Coding：`Veyra/Views/TaskListView.swift` 搜索框移出 toolbar；`Veyra/` 其余 M1.2 实现保持不变。
+- Testing：仅更新 `docs/TEST_REPORT.md`；未修改 `Veyra/` 与测试文件。
+

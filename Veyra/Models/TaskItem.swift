@@ -20,6 +20,12 @@ final class TaskItem {
     var recurrenceJSON: Data?
     var repeatFrom: Int
     var parentID: UUID?
+    /// Minutes before the due date when a local reminder should fire. `nil` = no reminder.
+    var reminderMinutesBefore: Int?
+    /// Identifier shared by every instance of a repeating series.
+    var seriesID: UUID?
+    /// Zero-based position of this task inside its repeating series.
+    var occurrenceIndex: Int = 0
 
     init(
         id: UUID = UUID(),
@@ -37,7 +43,10 @@ final class TaskItem {
         projectID: UUID? = nil,
         tags: [String] = [],
         recurrence: RecurrenceRule? = nil,
-        parentID: UUID? = nil
+        parentID: UUID? = nil,
+        reminderMinutesBefore: Int? = nil,
+        seriesID: UUID? = nil,
+        occurrenceIndex: Int = 0
     ) {
         self.id = id
         self.title = title
@@ -56,6 +65,9 @@ final class TaskItem {
         self.recurrenceJSON = recurrence.flatMap { try? JSONEncoder().encode($0) }
         self.repeatFrom = recurrence?.repeatFrom.rawValue ?? 0
         self.parentID = parentID
+        self.reminderMinutesBefore = reminderMinutesBefore
+        self.seriesID = seriesID
+        self.occurrenceIndex = occurrenceIndex
     }
 
     var isCompleted: Bool { completedAt != nil }
@@ -87,7 +99,10 @@ final class TaskItem {
             tags: tags,
             sortOrder: sortOrder,
             isPinned: isPinned,
-            recurrence: recurrenceRule
+            recurrence: recurrenceRule,
+            reminderMinutesBefore: reminderMinutesBefore,
+            seriesID: seriesID,
+            occurrenceIndex: occurrenceIndex
         )
     }
 }

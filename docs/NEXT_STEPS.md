@@ -1,33 +1,34 @@
 # Veyra — next steps
 
-## P0 — M1.1 exit blockers
+## M1.2 completed (2026-11-28)
 
-These are the remaining acceptance gaps found by Testing after the recurrence/sorting fixes:
+- Completed list + Show Completed.
+- Local reminders (`UNUserNotificationCenter`, due-date offsets, all-day 09:00, cancel/reschedule).
+- Recurring completion copies incomplete subtasks and advances `seriesID` / `occurrenceIndex`.
+- Recurrence editor: frequency, interval, weekday, month-day, count, until, repeat-from.
+- Bilingual English + Simplified Chinese via String Catalog.
+- Design system, custom sidebar/list/detail/calendar/quick add/settings, app icon, empty states, keyboard shortcuts.
+- **107 tests passing**.
+- `⌘F` search focus fixed by moving the search field out of the toolbar.
 
-1. **Copy subtasks when a recurring task completes**
-   - Current: `scheduleNextOccurrence` creates the next `TaskItem` but does not copy `ChecklistItem` rows.
-   - Target: copy incomplete subtasks, reset them to incomplete, and preserve order.
-2. **Add `seriesID` / `occurrenceIndex`**
-   - Current: recurrence is chained implicitly by copying `recurrenceRule`.
-   - Target: add fields with a SwiftData migration; use them for series editing and "completed series" UI.
-3. **Completed list**
-   - Current: `TaskFilterEngine.matches` excludes completed tasks everywhere.
-   - Target: add a "Completed" smart list and a "Show Completed" toggle.
-4. **Local reminders**
-   - Current: no `UNUserNotificationCenter` scheduling.
-   - Target: schedule reminders from `dueDate` / reminder offsets; handle repeat instances and app launch.
-5. **Recurrence editor completeness**
-   - Current UI only exposes frequency, interval, and repeat-from.
-   - Target: weekday picker, month-day picker, count, until.
-6. **JSON backup / restore**
-   - Current: no export/import.
-   - Target: versioned JSON backup with a restore dry-run and conflict handling.
-7. **Tag sync**
-   - Current: task tags are strings; `TagItem` is separate.
-   - Target: keep `TagItem` in sync when task tags change; delete/update behavior.
-8. **Quick add keyboard UX**
-   - Current: sheet with buttons.
-   - Target: Enter to add, Esc to cancel, ⌘Enter, all-day toggle.
+## P1 — M1.3 / M2
+
+1. **JSON backup / restore** — versioned export/import with a dry-run and conflict handling.
+2. **Quick Add tag entry** — add tags from Quick Add; today only detail editing creates tags.
+3. **XCUITest target** — automate keyboard shortcuts and critical flows.
+4. **Dark-mode detail screenshot** — visual QA coverage gap.
+5. **Quick Add first `Return`** — investigate intermittent first-submit miss.
+6. **Calendar chip density** — allow two-line titles or tooltip for long titles.
+7. **Accessibility pass** — VoiceOver labels, focus order, reduce motion.
+8. **Localization QA** — test both languages on a clean install; check pluralization and date formats.
+
+## P2 — later
+
+- WidgetKit, AppIntents / Shortcuts, menu bar quick add.
+- CSV / iCal import/export.
+- Habits, focus/pomodoro, countdown, attachments.
+- Kanban / timeline views.
+- GRDB migration if SwiftData query performance becomes a bottleneck.
 
 ## P1 — M1.2 / M2
 

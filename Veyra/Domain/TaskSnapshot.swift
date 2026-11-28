@@ -18,6 +18,9 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
     public var sortOrder: Int
     public var isPinned: Bool
     public var recurrence: RecurrenceRule?
+    public var reminderMinutesBefore: Int?
+    public var seriesID: UUID?
+    public var occurrenceIndex: Int
 
     public init(
         id: UUID = UUID(),
@@ -35,7 +38,10 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
         tags: [String] = [],
         sortOrder: Int = 0,
         isPinned: Bool = false,
-        recurrence: RecurrenceRule? = nil
+        recurrence: RecurrenceRule? = nil,
+        reminderMinutesBefore: Int? = nil,
+        seriesID: UUID? = nil,
+        occurrenceIndex: Int = 0
     ) {
         self.id = id
         self.title = title
@@ -53,5 +59,8 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
         self.sortOrder = sortOrder
         self.isPinned = isPinned
         self.recurrence = recurrence
+        self.reminderMinutesBefore = reminderMinutesBefore
+        self.seriesID = seriesID
+        self.occurrenceIndex = occurrenceIndex
     }
 }

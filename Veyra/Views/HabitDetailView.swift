@@ -61,7 +61,7 @@ struct HabitDetailView: View {
             Button(role: .cancel) {
                 pendingDeleteCheckIn = nil
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: { _ in
             Text(HabitL10n.deleteCheckInMessage)
@@ -80,7 +80,7 @@ struct HabitDetailView: View {
             Button(role: .cancel) {
                 pendingDeleteHabit = false
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: {
             Text(String(format: HabitL10n.deleteMessage, habit.name))
@@ -162,7 +162,7 @@ struct HabitDetailView: View {
             }
             .menuStyle(.borderlessButton)
             .frame(width: 28)
-            .accessibilityLabel(Text(VeyraL10n.text("habit.moreActions", en: "More actions", zh: "更多操作")))
+            .accessibilityLabel(Text(String(localized: "habit.moreActions")))
 
             Button {
                 dismiss()
@@ -172,7 +172,7 @@ struct HabitDetailView: View {
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(VeyraL10n.text("action.close", en: "Close", zh: "关闭")))
+            .accessibilityLabel(Text(String(localized: "action.close")))
         }
         .padding(20)
         .background(VeyraTheme.cardBackground)
@@ -470,32 +470,32 @@ private struct HeatmapCell: View {
 // MARK: - Localization
 
 extension HabitL10n {
-    static var deleteCheckInMessage: String { t("habit.history.delete.message", "The check-in will be removed from your history.", "这条打卡记录将从历史中移除。") }
-    static var statCurrent: String { t("habit.stat.current", "Current streak", "当前连续") }
-    static var statCurrentCaption: String { t("habit.stat.current.caption", "Days in a row", "连续打卡") }
-    static var statBest: String { t("habit.stat.best", "Best streak", "最佳连续") }
-    static var statBestCaption: String { t("habit.stat.best.caption", "Personal record", "个人纪录") }
-    static var statTotal: String { t("habit.stat.total", "Check-ins", "打卡次数") }
-    static var statTotalCaption: String { t("habit.stat.total.caption", "All time", "累计") }
-    static var statRate: String { t("habit.stat.rate", "Completion", "完成率") }
-    static var statRateCaption: String { t("habit.stat.rate.caption", "Last 30 days", "最近 30 天") }
-    static var heatmapTitle: String { t("habit.heatmap.title", "Last 12 weeks", "最近 12 周") }
-    static var heatmapYearTitle: String { t("habit.heatmap.year", "Last year", "最近一年") }
-    static var heatmapLess: String { t("habit.heatmap.less", "Less", "少") }
-    static var heatmapMore: String { t("habit.heatmap.more", "More", "多") }
-    static var historyTitle: String { t("habit.history.title", "Check-in history", "打卡记录") }
-    static var checkInsCountFormat: String { t("habit.stat.checkIns.format", "%d", "%d") }
-    static var historyEmpty: String { t("habit.history.empty", "No check-ins yet.", "还没有打卡记录。") }
-    static var deleteCheckInTitle: String { t("habit.history.delete.title", "Delete this record?", "删除这条记录？") }
+    static var deleteCheckInMessage: String { String(localized: "habit.history.delete.message") }
+    static var statCurrent: String { String(localized: "habit.stat.current") }
+    static var statCurrentCaption: String { String(localized: "habit.stat.current.caption") }
+    static var statBest: String { String(localized: "habit.stat.best") }
+    static var statBestCaption: String { String(localized: "habit.stat.best.caption") }
+    static var statTotal: String { String(localized: "habit.stat.total") }
+    static var statTotalCaption: String { String(localized: "habit.stat.total.caption") }
+    static var statRate: String { String(localized: "habit.stat.rate") }
+    static var statRateCaption: String { String(localized: "habit.stat.rate.caption") }
+    static var heatmapTitle: String { String(localized: "habit.heatmap.title") }
+    static var heatmapYearTitle: String { String(localized: "habit.heatmap.year") }
+    static var heatmapLess: String { String(localized: "habit.heatmap.less") }
+    static var heatmapMore: String { String(localized: "habit.heatmap.more") }
+    static var historyTitle: String { String(localized: "habit.history.title") }
+    static var checkInsCountFormat: String { String(localized: "habit.stat.checkIns.format") }
+    static var historyEmpty: String { String(localized: "habit.history.empty") }
+    static var deleteCheckInTitle: String { String(localized: "habit.history.delete.title") }
 
     static func streakFormat(frequency: HabitFrequency) -> String {
         switch frequency {
         case .daily, .everyNDays:
-            t("habit.streak.days.format", "%d days", "%d 天")
+            String(localized: "habit.streak.days.format")
         case .weekly:
-            t("habit.streak.weeks.format", "%d weeks", "%d 周")
+            String(localized: "habit.streak.weeks.format")
         case .monthly:
-            t("habit.streak.months.format", "%d months", "%d 个月")
+            String(localized: "habit.streak.months.format")
         }
     }
 }

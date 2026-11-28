@@ -219,6 +219,26 @@ enum HabitMath {
             || hasSkip(habit, checkins: checkins, in: interval)
     }
 
+    /// Check-in value recorded on this specific calendar day (not the whole week /
+    /// month period). The week grid draws one circle per day, so a weekly habit
+    /// must show which days actually have a check-in rather than painting every
+    /// day of a satisfied week.
+    static func dayValue(
+        _ habit: HabitItem,
+        checkins: [HabitCheckinItem],
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> Double {
+        let day = calendar.startOfDay(for: date)
+        return checkins
+            .filter {
+                $0.habitID == habit.id
+                    && $0.kind == .checkin
+                    && calendar.isDate($0.date, inSameDayAs: day)
+            }
+            .reduce(0) { $0 + $1.value }
+    }
+
     static func isCompleted(
         _ habit: HabitItem,
         checkins: [HabitCheckinItem],

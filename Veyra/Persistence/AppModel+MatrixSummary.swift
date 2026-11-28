@@ -251,11 +251,18 @@ extension AppModel {
 
     /// A task's quadrant: explicit placement wins, `hidden` means removed from the
     /// matrix, otherwise the inferred default.
-    func matrixQuadrantIndex(for task: TaskItem, profile: MatrixProfile? = nil) -> Int {
+    /// - Parameter now: the reference "today" used for the urgency rule. Injectable so
+    ///   tests can pin a calendar day instead of depending on the wall clock.
+    func matrixQuadrantIndex(
+        for task: TaskItem,
+        profile: MatrixProfile? = nil,
+        now: Date = .now
+    ) -> Int {
         let profile = profile ?? selectedMatrixProfile
         return matrixIndex(
             for: task,
-            assignments: matrixAssignmentStore.assignments(profileID: profile.id)
+            assignments: matrixAssignmentStore.assignments(profileID: profile.id),
+            now: now
         )
     }
 
@@ -263,7 +270,8 @@ extension AppModel {
     /// so bulk operations read `UserDefaults` once instead of once per task.
     private func matrixIndex(
         for task: TaskItem,
-        assignments: [String: Int]
+        assignments: [String: Int],
+        now: Date = .now
     ) -> Int {
         if assignments[task.id.uuidString] == MatrixAssignmentStore.hidden {
             return MatrixAssignmentStore.hidden
@@ -272,7 +280,7 @@ extension AppModel {
            MatrixQuadrantIndex.all.contains(stored) {
             return stored
         }
-        return Self.inferredMatrixQuadrant(for: task)
+        return Self.inferredMatrixQuadrant(for: task, now: now)
     }
 
     func setMatrixQuadrant(_ index: Int?, for task: TaskItem, profile: MatrixProfile? = nil) {

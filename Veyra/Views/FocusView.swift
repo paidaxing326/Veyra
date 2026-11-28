@@ -334,18 +334,35 @@ private struct FocusContentView: View {
     @State private var pendingAbandon = false
     @State private var noteDraft = ""
 
+    private var calendar: Calendar { Calendar.current }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 0) {
+            VStack(spacing: 12) {
                 header
-                modePicker
-                timerCard
-                statsRow
-                chartCard
-                historyCard
+                HStack {
+                    Spacer(minLength: 0)
+                    modePicker
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            // TickTick's focus screen is two columns: the timer lives on the left,
+            // overview and records on the right, so records are visible on the
+            // first screen without scrolling.
+            HStack(alignment: .top, spacing: 16) {
+                timerColumn
+                    .frame(maxWidth: .infinity)
+                overviewColumn
+                    .frame(width: 430)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(VeyraTheme.windowBackground)
         .navigationTitle(Text(FocusL10n.title))
         .onAppear {
@@ -365,7 +382,7 @@ private struct FocusContentView: View {
             Button(role: .cancel) {
                 pendingAbandon = false
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: {
             Text(FocusL10n.abandonMessage)
@@ -382,12 +399,12 @@ private struct FocusContentView: View {
             Button(role: .destructive) {
                 store.deleteSession(session)
             } label: {
-                Text(VeyraL10n.text("action.delete", en: "Delete", zh: "删除"))
+                Text(String(localized: "action.delete"))
             }
             Button(role: .cancel) {
                 pendingDelete = nil
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: { _ in
             Text(FocusL10n.deleteSessionMessage)
@@ -447,61 +464,86 @@ private struct FocusContentView: View {
         .disabled(timer.phase != .idle)
     }
 
-    // MARK: - Timer
+    // MARK: - Left column
 
-    private var timerCard: some View {
-        HStack(alignment: .center, spacing: 28) {
+    private var timerColumn: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
+                taskPicker
+                Spacer(minLength: 0)
+            }
+
+            Spacer(minLength: 12)
+
             ring
 
-            VStack(alignment: .leading, spacing: 16) {
-                taskPicker
-                if timer.mode != .stopwatch {
+            Spacer(minLength: 12)
+
+            controls
+
+            if timer.mode != .stopwatch {
+                HStack {
+                    Spacer(minLength: 0)
                     presets
+                    Spacer(minLength: 0)
                 }
-                controls
-                noteField
+                .padding(.top, 14)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            noteField
+                .padding(.top, 14)
         }
-        .veyraCard(padding: 24)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+                .shadow(color: VeyraTheme.shadow, radius: 12, y: 4)
+        )
     }
 
     private var ring: some View {
         ZStack {
             Circle()
-                .stroke(VeyraTheme.accentSoft, lineWidth: 10)
+                .stroke(VeyraTheme.accentSoft, lineWidth: 12)
 
             Circle()
                 .trim(from: 0, to: timer.progress)
                 .stroke(
                     timer.isBreak ? Color.green : VeyraTheme.accent,
-                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.25), value: timer.progress)
 
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Text(timer.timeText)
-                    .font(.system(size: 44, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 58, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.primary)
                     .contentTransition(.numericText())
+                    .minimumScaleFactor(0.6)
                     .accessibilityLabel(Text(FocusL10n.timeAccessibility))
 
                 Text(timer.statusText)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
 
                 if timer.mode == .pomodoro {
                     Text(timer.isBreak ? FocusL10n.phaseBreak : FocusL10n.phaseFocus)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(timer.isBreak ? .green : VeyraTheme.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill((timer.isBreak ? Color.green : VeyraTheme.accent).opacity(0.12)))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule().fill(
+                                (timer.isBreak ? Color.green : VeyraTheme.accent).opacity(0.12)
+                            )
+                        )
                 }
             }
         }
-        .frame(width: 224, height: 224)
+        .frame(width: 300, height: 300)
     }
 
     private var linkedTask: TaskItem? {
@@ -545,15 +587,15 @@ private struct FocusContentView: View {
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
                     .fill(Color.primary.opacity(0.045))
             )
         }
         .menuStyle(.borderlessButton)
+        .fixedSize()
         .accessibilityLabel(Text(FocusL10n.linkTask))
     }
 
@@ -586,8 +628,6 @@ private struct FocusContentView: View {
                 .accessibilityAddTraits(minutes == selected ? [.isSelected] : [])
             }
 
-            Spacer(minLength: 4)
-
             Stepper(
                 value: Binding(
                     get: { selected },
@@ -610,7 +650,7 @@ private struct FocusContentView: View {
                     timer.pause()
                 } label: {
                     Label(FocusL10n.pause, systemImage: "pause.fill")
-                        .frame(minWidth: 110)
+                        .frame(minWidth: 150)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(" ", modifiers: [])
@@ -626,7 +666,7 @@ private struct FocusContentView: View {
                         timer.phase == .paused ? FocusL10n.resume : FocusL10n.start,
                         systemImage: "play.fill"
                     )
-                    .frame(minWidth: 110)
+                    .frame(minWidth: 150)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -678,55 +718,177 @@ private struct FocusContentView: View {
         )
     }
 
-    // MARK: - Stats
+    // MARK: - Right column
 
-    private var statsRow: some View {
-        HStack(spacing: 12) {
-            ModuleStatTile(
-                title: FocusL10n.statToday,
-                value: FocusMath.duration(store.todayFocusSeconds),
-                caption: FocusL10n.statTodayCaption,
-                systemImage: "clock.fill",
-                tint: VeyraTheme.accent
-            )
-            ModuleStatTile(
-                title: FocusL10n.statWeek,
-                value: FocusMath.duration(store.weekFocusSeconds),
-                caption: FocusL10n.statWeekCaption,
-                systemImage: "calendar",
-                tint: .teal
-            )
-            ModuleStatTile(
-                title: FocusL10n.statTotal,
-                value: FocusMath.duration(store.totalFocusSeconds),
-                caption: FocusL10n.statTotalCaption,
-                systemImage: "hourglass",
-                tint: VeyraTheme.priorityMedium
-            )
-            ModuleStatTile(
-                title: FocusL10n.statSessions,
-                value: String(format: FocusL10n.sessionsFormat, store.sessionsToday),
-                caption: FocusL10n.statSessionsCaption,
-                systemImage: "checkmark.seal.fill",
-                tint: .green
-            )
+    private var overviewColumn: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: String(localized: "summary.scope.today"))
+
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10)
+                    ],
+                    spacing: 10
+                ) {
+                    ModuleStatTile(
+                        title: FocusL10n.statSessions,
+                        value: String(
+                            format: String(localized: "focus.sessions.format"),
+                            store.sessionsToday
+                        ),
+                        caption: FocusL10n.statSessionsCaption,
+                        systemImage: "checkmark.seal.fill",
+                        tint: .green
+                    )
+                    ModuleStatTile(
+                        title: FocusL10n.statToday,
+                        value: FocusMath.duration(store.todayFocusSeconds),
+                        caption: FocusL10n.statTodayCaption,
+                        systemImage: "clock.fill",
+                        tint: VeyraTheme.accent
+                    )
+                    ModuleStatTile(
+                        title: FocusL10n.statWeek,
+                        value: FocusMath.duration(store.weekFocusSeconds),
+                        caption: FocusL10n.statWeekCaption,
+                        systemImage: "calendar",
+                        tint: .teal
+                    )
+                    ModuleStatTile(
+                        title: FocusL10n.statTotal,
+                        value: FocusMath.duration(store.totalFocusSeconds),
+                        caption: FocusL10n.statTotalCaption,
+                        systemImage: "hourglass",
+                        tint: VeyraTheme.priorityMedium
+                    )
+                }
+
+                SectionHeader(title: FocusL10n.historyTitle)
+                    .padding(.top, 2)
+
+                if store.sessions.isEmpty {
+                    Text(FocusL10n.historyEmpty)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 16)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(groupedSessions, id: \.day) { group in
+                            historyDayHeader(group.day)
+                            ForEach(group.sessions, id: \.id) { session in
+                                historyRow(session)
+                            }
+                        }
+                    }
+                }
+
+                chartCard
+                    .padding(.top, 4)
+            }
+            .padding(16)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+                .shadow(color: VeyraTheme.shadow, radius: 12, y: 4)
+        )
+    }
+
+    private var groupedSessions: [(day: Date, sessions: [FocusSessionItem])] {
+        let grouped = Dictionary(grouping: store.sessions.prefix(120)) {
+            calendar.startOfDay(for: $0.startedAt)
+        }
+        return grouped.keys.sorted(by: >).map { day in
+            (day, (grouped[day] ?? []).sorted { $0.startedAt > $1.startedAt })
         }
     }
 
-    // MARK: - Chart
+    private func historyDayHeader(_ day: Date) -> some View {
+        let seconds = store.focusSeconds(on: day)
+        return HStack {
+            Text(
+                calendar.isDateInToday(day)
+                    ? String(localized: "calendar.today")
+                    : day.formatted(date: .abbreviated, time: .omitted)
+            )
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+
+            Spacer()
+
+            if seconds > 0 {
+                Text(FocusMath.duration(seconds))
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func historyRow(_ session: FocusSessionItem) -> some View {
+        let isFocus = session.type == .focus
+        let taskTitle = model.tasks.first { $0.id == session.taskID }?.title
+        let end = session.endedAt ?? session.startedAt.addingTimeInterval(session.duration)
+
+        return HStack(spacing: 10) {
+            Circle()
+                .fill(isFocus ? VeyraTheme.accent : Color.green)
+                .frame(width: 6, height: 6)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(taskTitle ?? (isFocus ? FocusL10n.sessionFocus : FocusL10n.sessionBreak))
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+
+                Text(
+                    "\(session.startedAt.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
+                )
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(FocusMath.duration(session.duration))
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+
+            Button {
+                pendingDelete = session
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "action.delete"))
+            .accessibilityLabel(Text(FocusL10n.deleteSessionTitle))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        )
+    }
 
     private var chartCard: some View {
         let totals = store.lastSevenDayTotals()
         let maxValue = max(60, totals.map(\.seconds).max() ?? 60)
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: FocusL10n.chartTitle)
 
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
                 ForEach(totals, id: \.day) { item in
-                    let height = max(4, item.seconds / maxValue * 54)
-                    VStack(spacing: 6) {
-                        Text(FocusMath.duration(item.seconds))
+                    let height = max(4, item.seconds / maxValue * 40)
+                    VStack(spacing: 5) {
+                        Text(item.seconds > 0 ? FocusMath.duration(item.seconds) : " ")
                             .font(.system(size: 9, weight: .medium).monospacedDigit())
                             .foregroundStyle(.tertiary)
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -747,145 +909,72 @@ private struct FocusContentView: View {
                     )
                 }
             }
-            .frame(height: 100)
+            .frame(height: 78)
         }
-        .veyraCard()
     }
-
-    // MARK: - History
-
-    private var historyCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: FocusL10n.historyTitle)
-
-            if store.sessions.isEmpty {
-                Text(FocusL10n.historyEmpty)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 12)
-            } else {
-                VStack(spacing: 2) {
-                    ForEach(store.sessions.prefix(50), id: \.id) { session in
-                        historyRow(session)
-                    }
-                }
-            }
-        }
-        .veyraCard()
-    }
-
-    private func historyRow(_ session: FocusSessionItem) -> some View {
-        let isFocus = session.type == .focus
-        let taskTitle = model.tasks.first { $0.id == session.taskID }?.title
-
-        return HStack(spacing: 10) {
-            Image(systemName: isFocus ? "timer" : "cup.and.saucer")
-                .font(.system(size: 12))
-                .foregroundStyle(isFocus ? VeyraTheme.accent : .green)
-                .frame(width: 14)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(taskTitle ?? (isFocus ? FocusL10n.sessionFocus : FocusL10n.sessionBreak))
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(FocusMath.duration(session.duration))
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-
-            Button {
-                pendingDelete = session
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
-            .buttonStyle(.plain)
-            .help(VeyraL10n.text("action.delete", en: "Delete", zh: "删除"))
-            .accessibilityLabel(Text(FocusL10n.deleteSessionTitle))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                .fill(Color.primary.opacity(0.03))
-        )
-    }
-
-    private var calendar: Calendar { Calendar.current }
 }
 
 // MARK: - Localization
 
 enum FocusL10n {
-    static var title: String { t("focus.title", "Focus", "专注") }
-    static var subtitle: String { t("focus.subtitle", "Pomodoro, stopwatch and countdown timers.", "番茄、正计时与倒计时。") }
+    static var title: String { String(localized: "focus.title") }
+    static var subtitle: String { String(localized: "focus.subtitle") }
 
-    static var modePomodoro: String { t("focus.mode.pomodoro", "Pomodoro", "番茄") }
-    static var modeStopwatch: String { t("focus.mode.stopwatch", "Stopwatch", "正计时") }
-    static var modeCountdown: String { t("focus.mode.countdown", "Countdown", "倒计时") }
+    static var modePomodoro: String { String(localized: "focus.mode.pomodoro") }
+    static var modeStopwatch: String { String(localized: "focus.mode.stopwatch") }
+    static var modeCountdown: String { String(localized: "focus.mode.countdown") }
 
-    static var statusReady: String { t("focus.status.ready", "Ready to focus", "准备开始") }
-    static var statusFocusing: String { t("focus.status.focusing", "Focusing", "专注中") }
-    static var statusBreaking: String { t("focus.status.breaking", "On a break", "休息中") }
-    static var statusBreakReady: String { t("focus.status.breakReady", "Ready for a break", "准备休息") }
-    static var statusPaused: String { t("focus.status.paused", "Paused", "已暂停") }
-    static var statusFinished: String { t("focus.status.finished", "Finished", "已完成") }
+    static var statusReady: String { String(localized: "focus.status.ready") }
+    static var statusFocusing: String { String(localized: "focus.status.focusing") }
+    static var statusBreaking: String { String(localized: "focus.status.breaking") }
+    static var statusBreakReady: String { String(localized: "focus.status.breakReady") }
+    static var statusPaused: String { String(localized: "focus.status.paused") }
+    static var statusFinished: String { String(localized: "focus.status.finished") }
 
-    static var phaseFocus: String { t("focus.phase.focus", "FOCUS", "专注") }
-    static var phaseBreak: String { t("focus.phase.break", "BREAK", "休息") }
+    static var phaseFocus: String { String(localized: "focus.phase.focus") }
+    static var phaseBreak: String { String(localized: "focus.phase.break") }
 
-    static var start: String { t("focus.start", "Start", "开始") }
-    static var pause: String { t("focus.pause", "Pause", "暂停") }
-    static var resume: String { t("focus.resume", "Resume", "继续") }
-    static var abandon: String { t("focus.abandon", "Give up", "放弃") }
-    static var abandonHelp: String { t("focus.abandon.help", "Discard this session without recording it", "放弃本次专注，不记录") }
-    static var reset: String { t("focus.reset", "Reset", "重置") }
-    static var notePlaceholder: String { t("focus.note.placeholder", "Add a note", "添加专注笔记") }
-    static var linkTask: String { t("focus.linkTask", "Link a task", "关联任务") }
-    static var noTask: String { t("focus.noTask", "No task", "不关联任务") }
+    static var start: String { String(localized: "focus.start") }
+    static var pause: String { String(localized: "focus.pause") }
+    static var resume: String { String(localized: "focus.resume") }
+    static var abandon: String { String(localized: "focus.abandon") }
+    static var abandonHelp: String { String(localized: "focus.abandon.help") }
+    static var reset: String { String(localized: "focus.reset") }
+    static var notePlaceholder: String { String(localized: "focus.note.placeholder") }
+    static var linkTask: String { String(localized: "focus.linkTask") }
+    static var noTask: String { String(localized: "focus.noTask") }
 
-    static var menuBarHelp: String { t("focus.menuBar.help", "Show the timer in the menu bar", "在菜单栏显示计时") }
-    static var settings: String { t("focus.settings", "Focus settings", "专注设置") }
-    static var autoBreak: String { t("focus.autoBreak", "Start the break automatically", "自动开始休息") }
-    static var breakLength: String { t("focus.breakLength", "Break length", "休息时长") }
+    static var menuBarHelp: String { String(localized: "focus.menuBar.help") }
+    static var settings: String { String(localized: "focus.settings") }
+    static var autoBreak: String { String(localized: "focus.autoBreak") }
+    static var breakLength: String { String(localized: "focus.breakLength") }
 
-    static var statToday: String { t("focus.stat.today", "Today", "今日专注") }
-    static var statTodayCaption: String { t("focus.stat.today.caption", "Focused time", "专注时长") }
-    static var statWeek: String { t("focus.stat.week", "This week", "本周") }
-    static var statWeekCaption: String { t("focus.stat.week.caption", "Focused time", "专注时长") }
-    static var statTotal: String { t("focus.stat.total", "All time", "累计") }
-    static var statTotalCaption: String { t("focus.stat.total.caption", "Focused time", "专注时长") }
-    static var statSessions: String { t("focus.stat.sessions", "Sessions today", "今日次数") }
-    static var statSessionsCaption: String { t("focus.stat.sessions.caption", "Completed focus blocks", "完成的专注段") }
-    static var sessionsFormat: String { t("focus.sessions.format", "%d", "%d") }
+    static var statToday: String { String(localized: "focus.stat.today") }
+    static var statTodayCaption: String { String(localized: "focus.stat.today.caption") }
+    static var statWeek: String { String(localized: "focus.stat.week") }
+    static var statWeekCaption: String { String(localized: "focus.stat.week.caption") }
+    static var statTotal: String { String(localized: "focus.stat.total") }
+    static var statTotalCaption: String { String(localized: "focus.stat.total.caption") }
+    static var statSessions: String { String(localized: "focus.stat.sessions") }
+    static var statSessionsCaption: String { String(localized: "focus.stat.sessions.caption") }
+    static var sessionsFormat: String { String(localized: "focus.sessions.format") }
 
-    static var chartTitle: String { t("focus.chart.title", "Last 7 days", "最近 7 天") }
-    static var historyTitle: String { t("focus.history.title", "Session history", "专注记录") }
-    static var historyEmpty: String { t("focus.history.empty", "No focus sessions yet.", "还没有专注记录。") }
-    static var sessionFocus: String { t("focus.session.focus", "Focus", "专注") }
-    static var sessionBreak: String { t("focus.session.break", "Break", "休息") }
-    static var deleteSessionTitle: String { t("focus.history.delete.title", "Delete this session?", "删除这条专注记录？") }
-    static var deleteSessionMessage: String { t("focus.history.delete.message", "It will be removed from your statistics.", "这条记录将从统计中移除。") }
+    static var chartTitle: String { String(localized: "focus.chart.title") }
+    static var historyTitle: String { String(localized: "focus.history.title") }
+    static var historyEmpty: String { String(localized: "focus.history.empty") }
+    static var sessionFocus: String { String(localized: "focus.session.focus") }
+    static var sessionBreak: String { String(localized: "focus.session.break") }
+    static var deleteSessionTitle: String { String(localized: "focus.history.delete.title") }
+    static var deleteSessionMessage: String { String(localized: "focus.history.delete.message") }
 
-    static var abandonTitle: String { t("focus.abandon.title", "Give up this session?", "放弃本次专注？") }
-    static var abandonConfirm: String { t("focus.abandon.confirm", "Give up", "放弃") }
-    static var abandonMessage: String { t("focus.abandon.message", "The time spent will not be recorded.", "已进行的时间不会被记录。") }
+    static var abandonTitle: String { String(localized: "focus.abandon.title") }
+    static var abandonConfirm: String { String(localized: "focus.abandon.confirm") }
+    static var abandonMessage: String { String(localized: "focus.abandon.message") }
 
-    static var timeAccessibility: String { t("focus.time.accessibility", "Timer", "计时") }
+    static var timeAccessibility: String { String(localized: "focus.time.accessibility") }
 
     static func minutes(_ value: Int) -> String {
-        String(format: t("focus.minutes.format", "%d min", "%d 分钟"), value)
+        String(format: String(localized: "focus.minutes.format"), value)
     }
 
-    private static func t(_ key: String, _ en: String, _ zh: String) -> String {
-        VeyraL10n.text(key, en: en, zh: zh)
-    }
 }

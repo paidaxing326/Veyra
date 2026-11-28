@@ -92,6 +92,40 @@ final class CountdownModuleTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(next, calendar.startOfDay(for: .now))
     }
 
+    /// Regression: with `now` after the 2024 leap day, the next valid February 29
+    /// is 2028 — four candidate years out, not three.
+    func testLeapDayRollsForwardFromTheYearAfterTheLeapDay() {
+        let store = makeStore()
+        let countdown = store.addCountdown(
+            name: "Leap day",
+            targetDate: date(2024, 2, 29),
+            repeatYearly: true
+        )
+
+        let effective = countdown.effectiveTargetDate(from: date(2025, 3, 1), calendar: calendar)
+
+        XCTAssertEqual(calendar.component(.year, from: effective), 2028)
+        XCTAssertEqual(calendar.component(.month, from: effective), 2)
+        XCTAssertEqual(calendar.component(.day, from: effective), 29)
+    }
+
+    /// A February 29 target still has to clear the 2100 century rule: 2100 is not
+    /// a leap year, so the next valid date after 2096 is 2104.
+    func testLeapDayClearsTheNonLeapCenturyYear() {
+        let store = makeStore()
+        let countdown = store.addCountdown(
+            name: "Century leap day",
+            targetDate: date(2096, 2, 29),
+            repeatYearly: true
+        )
+
+        let effective = countdown.effectiveTargetDate(from: date(2096, 3, 1), calendar: calendar)
+
+        XCTAssertEqual(calendar.component(.year, from: effective), 2104)
+        XCTAssertEqual(calendar.component(.month, from: effective), 2)
+        XCTAssertEqual(calendar.component(.day, from: effective), 29)
+    }
+
     func testBlankNamesAreTrimmed() {
         let store = makeStore()
         let countdown = store.addCountdown(name: "  Launch  ", targetDate: .now)

@@ -244,4 +244,72 @@ final class FilterEditorAdvancedTests: XCTestCase {
         XCTAssertFalse(FilterCompiler.matches(TaskSnapshot(title: "B", priority: 3), rule: rule))
         XCTAssertFalse(FilterCompiler.matches(TaskSnapshot(title: "Urgent thing", priority: 0), rule: rule))
     }
+
+    // MARK: - Regression: group setters must reach the group itself
+
+    /// `FilterEditorGroup.setMatchAll` used to search only its *children*, so a
+    /// direct child of the root was never found and the AND/OR + NOT flags were lost.
+    func testSetMatchAllAndNegatedReachARootLevelGroup() throws {
+        var state = FilterEditorState()
+        state.name = "Filter"
+        state.rows = [FilterConditionRow(condition: condition(.title, .contains("a")))]
+        XCTAssertTrue(state.addGroup())
+        let groupID = try XCTUnwrap(state.groups.first?.id)
+        state.groups[0].rows[0].field = .tag
+        state.groups[0].rows[0].op = .contains
+        state.groups[0].rows[0].tag = "home"
+
+        XCTAssertTrue(state.setMatchAll(false, inGroup: groupID))
+        XCTAssertTrue(state.setNegated(true, inGroup: groupID))
+
+        XCTAssertFalse(state.groups[0].matchAll)
+        XCTAssertTrue(state.groups[0].negated)
+        XCTAssertEqual(state.rule, .all([
+            .condition(condition(.title, .contains("a"))),
+            .not(.any([.condition(condition(.tag, .contains("home")))])),
+        ]))
+    }
+
+    func testSetMatchAllAndNegatedReachADeeplyNestedGroup() throws {
+        var state = FilterEditorState()
+        state.name = "Filter"
+        state.rows = [FilterConditionRow(condition: condition(.title, .contains("a")))]
+        XCTAssertTrue(state.addGroup())
+        let level2 = try XCTUnwrap(state.groups.first?.id)
+        XCTAssertTrue(state.addGroup(inGroup: level2))
+        let level3 = try XCTUnwrap(state.groups.first?.groups.first?.id)
+        state.groups[0].groups[0].rows[0].field = .tag
+        state.groups[0].groups[0].rows[0].op = .contains
+        state.groups[0].groups[0].rows[0].tag = "deep"
+
+        XCTAssertTrue(state.setMatchAll(false, inGroup: level3))
+        XCTAssertTrue(state.setNegated(true, inGroup: level3))
+
+        XCTAssertFalse(state.groups[0].groups[0].matchAll)
+        XCTAssertTrue(state.groups[0].groups[0].negated)
+        XCTAssertEqual(state.rule, .all([
+            .condition(condition(.title, .contains("a"))),
+            .all([.not(.any([.condition(condition(.tag, .contains("deep")))]))]),
+        ]))
+    }
+
+    func testStaleGroupIDReturnsFalse() {
+        var state = FilterEditorState()
+        state.name = "Filter"
+        XCTAssertFalse(state.setMatchAll(false, inGroup: UUID()))
+        XCTAssertFalse(state.setNegated(true, inGroup: UUID()))
+    }
+
+    func testRootMatchAnyAndNegatedBuildsANotAnyRule() {
+        var state = FilterEditorState()
+        state.name = "Filter"
+        state.matchAll = false
+        state.rootNegated = true
+        state.rows = [FilterConditionRow(condition: condition(.title, .contains("a")))]
+
+        XCTAssertEqual(
+            state.rule,
+            .not(.any([.condition(condition(.title, .contains("a")))]))
+        )
+    }
 }

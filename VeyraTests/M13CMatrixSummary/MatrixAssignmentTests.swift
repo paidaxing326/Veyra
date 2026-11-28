@@ -197,11 +197,55 @@ final class MatrixAssignmentTests: XCTestCase {
         model.addTask(title: "later", dueDate: now.addingTimeInterval(3600), priority: 3)
         model.addTask(title: "sooner", dueDate: now, priority: 3)
         model.addTask(title: "finished", dueDate: now, priority: 3)
+
+        // Pin the quadrant explicitly: this test is about ordering, and a wall-clock
+        // "one hour from now" can cross midnight and turn into "tomorrow".
+        let later = try XCTUnwrap(task("later"))
+        let sooner = try XCTUnwrap(task("sooner"))
         let finished = try XCTUnwrap(task("finished"))
+        model.setMatrixQuadrant(MatrixQuadrantIndex.urgentImportant, for: later)
+        model.setMatrixQuadrant(MatrixQuadrantIndex.urgentImportant, for: sooner)
+        model.setMatrixQuadrant(MatrixQuadrantIndex.urgentImportant, for: finished)
         model.toggleCompletion(finished)
 
         let titles = model.matrixTasks(in: MatrixQuadrantIndex.urgentImportant).map(\.title)
         XCTAssertEqual(titles, ["sooner", "later", "finished"])
+    }
+
+    func testLaterTodayIsUrgentImportant() throws {
+        let profile = model.ensureDefaultMatrixProfile()
+        let now = fixedDate(2026, 1, 1, 10)
+        model.addTask(title: "later-today", dueDate: fixedDate(2026, 1, 1, 23), priority: 3)
+        let task = try XCTUnwrap(task("later-today"))
+
+        XCTAssertEqual(
+            model.matrixQuadrantIndex(for: task, profile: profile, now: now),
+            MatrixQuadrantIndex.urgentImportant
+        )
+    }
+
+    func testDueTomorrowIsNotUrgent() throws {
+        let profile = model.ensureDefaultMatrixProfile()
+        let now = fixedDate(2026, 1, 1, 10)
+        model.addTask(title: "tomorrow", dueDate: fixedDate(2026, 1, 2, 0, minute: 30), priority: 3)
+        let task = try XCTUnwrap(task("tomorrow"))
+
+        XCTAssertEqual(
+            model.matrixQuadrantIndex(for: task, profile: profile, now: now),
+            MatrixQuadrantIndex.notUrgentImportant
+        )
+    }
+
+    private func fixedDate(
+        _ year: Int,
+        _ month: Int,
+        _ day: Int,
+        _ hour: Int,
+        minute: Int = 0
+    ) -> Date {
+        Calendar.current.date(
+            from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+        )!
     }
 
     // MARK: - Profiles

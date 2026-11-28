@@ -93,10 +93,9 @@ struct StreakBadge: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(Capsule().fill(tint.opacity(0.12)))
-        .accessibilityLabel(Text(VeyraL10n.text(
-            "habit.streak.accessibility",
-            en: "\(count) day streak",
-            zh: "连续 \(count) 天"
+        .accessibilityLabel(Text(String(
+            format: String(localized: "habit.streak.accessibility"),
+            count
         )))
     }
 }
@@ -128,11 +127,16 @@ private struct HabitListView: View {
     @ObservedObject var store: ModuleStore
 
     @State private var filter: HabitFilter = .active
+    @State private var weekAnchor = Date.now
     @State private var editorTarget: HabitEditorTarget?
     @State private var checkInTarget: HabitItem?
     @State private var detailTarget: HabitItem?
     @State private var deleteTarget: HabitItem?
     @State private var showError = false
+
+    /// Width of the habit label column. The week strip and every row must use the
+    /// same value so the check-in circles line up under their day headers.
+    private let labelWidth: CGFloat = 220
 
     private var visibleHabits: [HabitItem] {
         switch filter {
@@ -142,34 +146,19 @@ private struct HabitListView: View {
         }
     }
 
+    private var weekDays: [Date] { HabitWeek.days(containing: weekAnchor) }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
                 filterBar
 
                 if visibleHabits.isEmpty {
                     emptyState
                 } else {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 272, maximum: 360), spacing: 12)],
-                        alignment: .leading,
-                        spacing: 12
-                    ) {
-                        ForEach(visibleHabits, id: \.id) { habit in
-                            HabitCard(
-                                habit: habit,
-                                store: store,
-                                onOpen: { detailTarget = habit },
-                                onCheckIn: { checkInTarget = habit },
-                                onEdit: { editorTarget = HabitEditorTarget(habit: habit) },
-                                onSkip: { store.skip(habit) },
-                                onUndo: { store.undoCheckIn(for: habit) },
-                                onArchive: { store.setArchived(!habit.isArchived, for: habit) },
-                                onDelete: { deleteTarget = habit }
-                            )
-                        }
-                    }
+                    weekStrip
+                    habitGrid
                 }
             }
             .padding(20)
@@ -202,11 +191,11 @@ private struct HabitListView: View {
             Button(role: .cancel) {
                 deleteTarget = nil
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: { habit in
             Text(String(
-                format: HabitL10n.deleteMessage,
+                format: String(localized: "habit.delete.confirm.message"),
                 habit.name
             ))
         }
@@ -217,7 +206,7 @@ private struct HabitListView: View {
                 Button(role: .cancel) {
                     store.errorMessage = nil
                 } label: {
-                    Text(VeyraL10n.text("action.ok", en: "OK", zh: "好"))
+                    Text(String(localized: "action.ok"))
                 }
             },
             message: {
@@ -233,13 +222,29 @@ private struct HabitListView: View {
 
     private var header: some View {
         ModulePageHeader(title: HabitL10n.title, subtitle: HabitL10n.subtitle) {
-            Button {
-                editorTarget = HabitEditorTarget(habit: nil)
-            } label: {
-                Label(HabitL10n.add, systemImage: "plus")
+            HStack(spacing: 8) {
+                Menu {
+                    Button {
+                        weekAnchor = .now
+                    } label: {
+                        Label(String(localized: "weeklyReview.thisWeek"), systemImage: "calendar")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 26)
+                .accessibilityLabel(Text(String(localized: "habit.moreActions")))
+
+                Button {
+                    editorTarget = HabitEditorTarget(habit: nil)
+                } label: {
+                    Label(HabitL10n.add, systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(Text(HabitL10n.add))
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityLabel(Text(HabitL10n.add))
         }
     }
 
@@ -257,10 +262,109 @@ private struct HabitListView: View {
 
             Spacer(minLength: 0)
 
-            Text(String(format: HabitL10n.countFormat, visibleHabits.count))
+            Text(String(format: String(localized: "habit.count.format"), visibleHabits.count))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    // MARK: - Week strip
+
+    private var weekStrip: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Button {
+                    weekAnchor = HabitWeek.shift(weekAnchor, by: -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(Text(String(localized: "weeklyReview.previousWeek")))
+
+                Text(weekTitle)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Button {
+                    weekAnchor = HabitWeek.shift(weekAnchor, by: 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(Text(String(localized: "weeklyReview.nextWeek")))
+            }
+            .frame(width: labelWidth, alignment: .leading)
+
+            ForEach(weekDays, id: \.self) { day in
+                let isToday = Calendar.current.isDateInToday(day)
+                VStack(spacing: 2) {
+                    Text(day.formatted(.dateTime.weekday(.narrow)))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(Calendar.current.component(.day, from: day), format: .number)
+                        .font(.system(size: 14, weight: isToday ? .semibold : .regular).monospacedDigit())
+                        .foregroundStyle(isToday ? VeyraTheme.accent : .primary)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(isToday ? VeyraTheme.accentSoft : .clear))
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+        )
+    }
+
+    private var weekTitle: String {
+        guard let first = weekDays.first, let last = weekDays.last else { return "" }
+        return "\(first.formatted(.dateTime.month(.defaultDigits).day())) – \(last.formatted(.dateTime.month(.defaultDigits).day()))"
+    }
+
+    // MARK: - Grid
+
+    private var habitGrid: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(visibleHabits.enumerated()), id: \.element.id) { index, habit in
+                HabitRow(
+                    habit: habit,
+                    store: store,
+                    days: weekDays,
+                    labelWidth: labelWidth,
+                    onOpen: { detailTarget = habit },
+                    onCheckIn: { checkInTarget = habit },
+                    onBackfill: { date in store.checkIn(habit, on: date) },
+                    onUndo: { date in store.undoCheckIn(for: habit, on: date) },
+                    onEdit: { editorTarget = HabitEditorTarget(habit: habit) },
+                    onSkip: { store.skip(habit) },
+                    onArchive: { store.setArchived(!habit.isArchived, for: habit) },
+                    onDelete: { deleteTarget = habit }
+                )
+
+                if index < visibleHabits.count - 1 {
+                    Divider()
+                        .padding(.leading, labelWidth)
+                }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+                .shadow(color: VeyraTheme.shadow, radius: 8, y: 2)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var emptyState: some View {
@@ -276,104 +380,99 @@ private struct HabitListView: View {
     }
 }
 
-// MARK: - Habit card
+// MARK: - Week maths
 
-private struct HabitCard: View {
+/// Pure week helpers so the strip's day list is unit-testable.
+enum HabitWeek {
+    static func startOfWeek(containing date: Date, calendar: Calendar = .current) -> Date {
+        calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+
+    static func days(containing date: Date, calendar: Calendar = .current) -> [Date] {
+        let start = startOfWeek(containing: date, calendar: calendar)
+        return (0..<7).map { calendar.date(byAdding: .day, value: $0, to: start) ?? start }
+    }
+
+    static func shift(_ anchor: Date, by weeks: Int, calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .weekOfYear, value: weeks, to: anchor) ?? anchor
+    }
+}
+
+// MARK: - Habit row
+
+private struct HabitRow: View {
     let habit: HabitItem
     let store: ModuleStore
+    let days: [Date]
+    let labelWidth: CGFloat
     var onOpen: () -> Void
     var onCheckIn: () -> Void
+    var onBackfill: (Date) -> Void
+    var onUndo: (Date) -> Void
     var onEdit: () -> Void
     var onSkip: () -> Void
-    var onUndo: () -> Void
     var onArchive: () -> Void
     var onDelete: () -> Void
 
     @State private var isHovering = false
 
     private var color: Color { VeyraTheme.projectColor(habit.colorHex) }
-    private var isCompleted: Bool {
-        HabitMath.isCompleted(habit, checkins: store.checkins, on: .now)
-    }
     private var streak: Int {
         HabitMath.currentStreak(habit, checkins: store.checkins)
     }
-    private var todayValue: Double {
-        guard let interval = Calendar.current.dateInterval(of: .day, for: .now) else { return 0 }
-        return HabitMath.value(habit, checkins: store.checkins, in: interval)
-    }
 
     var body: some View {
-        // The card itself is one button so keyboard focus and VoiceOver can open the
-        // detail; the check-in control is a sibling layered on top rather than a
-        // nested button, which keeps both hit targets independent.
-        ZStack(alignment: .bottomTrailing) {
+        HStack(spacing: 0) {
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 10) {
-                        emojiTile
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(color.opacity(0.14))
+                        Text(habit.emoji)
+                            .font(.system(size: 14))
+                    }
+                    .frame(width: 28, height: 28)
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(habit.name)
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .lineLimit(1)
-                                .foregroundStyle(habit.isArchived ? .secondary : .primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(habit.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                            .foregroundStyle(habit.isArchived ? .secondary : .primary)
 
-                            Text(frequencyText)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        if streak > 0 {
-                            StreakBadge(count: streak)
-                        }
+                        Text(frequencyText)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
 
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.06))
-                        .frame(height: 1)
+                    Spacer(minLength: 2)
 
-                    HStack(spacing: 8) {
-                        Text(progressText)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(isCompleted ? .green : .secondary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 4)
-
-                        // Reserves the corner the check button occupies.
-                        Color.clear.frame(width: 28, height: 28)
+                    if streak > 0 {
+                        StreakBadge(count: streak)
                     }
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(VeyraTheme.cardBackground)
-                        .shadow(color: VeyraTheme.shadow, radius: 8, y: 2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(
-                            isCompleted
-                                ? color.opacity(0.35)
-                                : Color.primary.opacity(isHovering ? 0.10 : 0.04),
-                            lineWidth: 1
-                        )
-                )
+                .padding(.horizontal, 12)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .frame(width: labelWidth, alignment: .leading)
             .accessibilityLabel(Text(habit.name))
             .accessibilityHint(Text(HabitL10n.openDetails))
 
-            checkButton
-                .padding(.trailing, 14)
-                .padding(.bottom, 14)
+            ForEach(days, id: \.self) { day in
+                DayCheckCircle(
+                    habit: habit,
+                    store: store,
+                    day: day,
+                    onCheckIn: onCheckIn,
+                    onBackfill: onBackfill,
+                    onUndo: onUndo
+                )
+                .frame(maxWidth: .infinity)
+            }
         }
+        .frame(minHeight: 54)
+        .background(isHovering ? Color.primary.opacity(0.03) : Color.clear)
         .onHover { isHovering = $0 }
         .contextMenu {
             Button(action: onCheckIn) {
@@ -381,11 +480,6 @@ private struct HabitCard: View {
             }
             Button(action: onSkip) {
                 Label(HabitL10n.skip, systemImage: "forward.fill")
-            }
-            if isCompleted {
-                Button(action: onUndo) {
-                    Label(HabitL10n.undoCheckIn, systemImage: "arrow.uturn.backward")
-                }
             }
             Divider()
             Button(action: onEdit) {
@@ -405,66 +499,25 @@ private struct HabitCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var emojiTile: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(color.opacity(0.14))
-            Text(habit.emoji)
-                .font(.system(size: 17))
-        }
-        .frame(width: 34, height: 34)
-    }
-
-    private var checkButton: some View {
-        Button {
-            if isCompleted {
-                onOpen()
-            } else {
-                onCheckIn()
-            }
-        } label: {
-            ZStack {
-                Circle()
-                    .strokeBorder(
-                        isCompleted ? color : color.opacity(isHovering ? 0.65 : 0.40),
-                        lineWidth: 2
-                    )
-                    .background(
-                        Circle().fill(isCompleted ? color : color.opacity(isHovering ? 0.20 : 0.10))
-                    )
-
-                if isCompleted {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-            }
-            .frame(width: 28, height: 28)
-        }
-        .buttonStyle(.plain)
-        .help(isCompleted ? HabitL10n.completedHelp : HabitL10n.checkIn)
-        .accessibilityLabel(Text(isCompleted ? HabitL10n.completedHelp : HabitL10n.checkIn))
-    }
-
     private var frequencyText: String {
         switch habit.frequency {
         case .daily:
             return habit.targetCount > 1
-                ? String(format: HabitL10n.dailyTargetFormat, habit.targetCount)
-                : HabitL10n.daily
+                ? String(format: String(localized: "habit.frequency.dailyTarget.format"), habit.targetCount)
+                : String(localized: "habit.frequency.daily")
         case .weekly:
             if habit.daysOfWeek.isEmpty {
                 return habit.targetCount > 1
-                    ? String(format: HabitL10n.weeklyTargetFormat, habit.targetCount)
-                    : HabitL10n.weekly
+                    ? String(format: String(localized: "habit.frequency.weeklyTarget.format"), habit.targetCount)
+                    : String(localized: "habit.frequency.weekly")
             }
-            return "\(HabitL10n.weekly) · \(weekdaySummary)"
+            return "\(String(localized: "habit.frequency.weekly")) · \(weekdaySummary)"
         case .monthly:
             return habit.targetCount > 1
-                ? String(format: HabitL10n.monthlyTargetFormat, habit.targetCount)
-                : HabitL10n.monthly
+                ? String(format: String(localized: "habit.frequency.monthlyTarget.format"), habit.targetCount)
+                : String(localized: "habit.frequency.monthly")
         case .everyNDays:
-            return String(format: HabitL10n.everyNDaysFormat, habit.interval)
+            return String(format: String(localized: "habit.frequency.everyNDays.format"), habit.interval)
         }
     }
 
@@ -475,13 +528,89 @@ private struct HabitCard: View {
             return symbols[day - 1]
         }.joined(separator: " ")
     }
+}
 
-    private var progressText: String {
-        if isCompleted { return HabitL10n.completedToday }
-        if habit.targetCount > 1 {
-            return "\(Int(todayValue))/\(habit.targetCount)"
+// MARK: - Day circle
+
+/// One check-in circle in the week grid. Tapping a past day backfills it, tapping
+/// today opens the check-in sheet, tapping a completed day undoes the newest record.
+private struct DayCheckCircle: View {
+    let habit: HabitItem
+    let store: ModuleStore
+    let day: Date
+    var onCheckIn: () -> Void
+    var onBackfill: (Date) -> Void
+    var onUndo: (Date) -> Void
+
+    @State private var isHovering = false
+
+    private var calendar: Calendar { Calendar.current }
+    private var color: Color { VeyraTheme.projectColor(habit.colorHex) }
+    private var isToday: Bool { calendar.isDateInToday(day) }
+    private var isFuture: Bool {
+        calendar.startOfDay(for: day) > calendar.startOfDay(for: .now)
+    }
+    private var dayValue: Double {
+        HabitMath.dayValue(habit, checkins: store.checkins, on: day)
+    }
+    private var isCompleted: Bool { dayValue > 0 }
+    private var progress: Double {
+        min(1, dayValue / Double(max(1, habit.targetCount)))
+    }
+
+    var body: some View {
+        Button {
+            if isFuture { return }
+            if isCompleted {
+                onUndo(day)
+            } else if isToday {
+                onCheckIn()
+            } else {
+                onBackfill(day)
+            }
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(strokeColor, lineWidth: isToday ? 2 : 1.5)
+                Circle()
+                    .fill(fillColor)
+
+                if isCompleted {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 26, height: 26)
         }
-        return HabitL10n.dueToday
+        .buttonStyle(.plain)
+        .disabled(isFuture)
+        .opacity(isFuture ? 0.30 : 1)
+        .onHover { isHovering = $0 }
+        .help(helpText)
+        .accessibilityLabel(Text(helpText))
+    }
+
+    private var strokeColor: Color {
+        if isCompleted { return color }
+        if isToday { return color.opacity(isHovering ? 0.95 : 0.70) }
+        if isFuture { return Color.primary.opacity(0.10) }
+        return color.opacity(isHovering ? 0.70 : 0.32)
+    }
+
+    private var fillColor: Color {
+        if isCompleted { return color }
+        if progress > 0 { return color.opacity(0.22) }
+        if isToday { return color.opacity(isHovering ? 0.22 : 0.10) }
+        return .clear
+    }
+
+    private var helpText: String {
+        let date = day.formatted(date: .abbreviated, time: .omitted)
+        if isCompleted {
+            return "\(date) · \(String(localized: "weeklyReview.completed"))"
+        }
+        return "\(date) · \(String(localized: "habit.checkIn"))"
     }
 }
 
@@ -565,7 +694,7 @@ struct HabitEditorView: View {
 
             footer
         }
-        .frame(width: 540, height: 620)
+        .frame(width: 540, height: 660)
         .background(VeyraTheme.windowBackground)
         .confirmationDialog(
             HabitL10n.deleteTitle,
@@ -583,7 +712,7 @@ struct HabitEditorView: View {
             Button(role: .cancel) {
                 pendingDelete = false
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: {
             Text(habit.map { String(format: HabitL10n.deleteMessage, $0.name) } ?? "")
@@ -603,7 +732,7 @@ struct HabitEditorView: View {
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消")))
+            .accessibilityLabel(Text(String(localized: "action.cancel")))
         }
         .padding(20)
     }
@@ -657,9 +786,12 @@ struct HabitEditorView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.fixed(26), spacing: 6), count: 4),
+                    spacing: 6
+                ) {
                     ForEach(VeyraTheme.projectPalette, id: \.self) { hex in
-                        ColorButton(hex: hex, selectedHex: $colorHex)
+                        ColorSwatch(hex: hex, selectedHex: $colorHex)
                     }
                 }
             }
@@ -753,7 +885,7 @@ struct HabitEditorView: View {
             Button {
                 dismiss()
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
             .keyboardShortcut(.cancelAction)
 
@@ -809,7 +941,8 @@ struct HabitEditorView: View {
     }
 }
 
-struct ColorButton: View {
+/// A round color swatch with a white ring on the selected color.
+struct ColorSwatch: View {
     let hex: String
     @Binding var selectedHex: String
 
@@ -817,24 +950,24 @@ struct ColorButton: View {
         Button {
             selectedHex = hex
         } label: {
-            HStack(spacing: 8) {
+            ZStack {
                 Circle()
                     .fill(VeyraTheme.projectColor(hex))
-                    .frame(width: 14, height: 14)
-                    .overlay(
-                        Circle().strokeBorder(
-                            selectedHex == hex ? Color.primary : .clear,
-                            lineWidth: 1.5
-                        )
-                    )
-                Text(selectedHex == hex ? VeyraL10n.text("habit.color.selected", en: "Selected", zh: "已选") : " ")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                if selectedHex == hex {
+                    Circle()
+                        .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                        .frame(width: 26, height: 26)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                }
             }
-            .frame(width: 72, alignment: .leading)
+            .frame(width: 26, height: 26)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(hex))
+        .accessibilityAddTraits(selectedHex == hex ? [.isSelected] : [])
     }
 }
 
@@ -912,7 +1045,7 @@ struct HabitCheckInView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                    Text(String(localized: "action.cancel"))
                 }
                 .keyboardShortcut(.cancelAction)
 
@@ -935,81 +1068,78 @@ struct HabitCheckInView: View {
 // MARK: - Localization
 
 enum HabitL10n {
-    static var title: String { t("habit.title", "Habits", "习惯") }
-    static var subtitle: String { t("habit.subtitle", "Small actions, repeated until they stick.", "把小行动重复成习惯。") }
-    static var add: String { t("habit.add", "New Habit", "新建习惯") }
-    static var filterActive: String { t("habit.filter.active", "Active", "进行中") }
-    static var filterArchived: String { t("habit.filter.archived", "Archived", "已归档") }
-    static var filterAll: String { t("habit.filter.all", "All", "全部") }
-    static var countFormat: String { t("habit.count.format", "%d habits", "%d 个习惯") }
-    static var emptyTitle: String { t("habit.empty.title", "No habits yet", "还没有习惯") }
-    static var emptySubtitle: String { t("habit.empty.subtitle", "Create your first habit and start a streak.", "创建第一个习惯，开始连续打卡。") }
-    static var emptyAction: String { t("habit.empty.action", "Create a Habit", "新建习惯") }
-    static var emptyArchivedTitle: String { t("habit.empty.archived.title", "No archived habits", "没有已归档的习惯") }
-    static var emptyArchivedSubtitle: String { t("habit.empty.archived.subtitle", "Archived habits keep their history.", "归档的习惯会保留历史记录。") }
-    static var checkIn: String { t("habit.checkIn", "Check in", "打卡") }
-    static var openDetails: String { t("habit.openDetails", "Open details", "打开详情") }
-    static var skip: String { t("habit.skip", "Skip", "跳过") }
-    static var undoCheckIn: String { t("habit.undoCheckIn", "Undo check-in", "撤销打卡") }
-    static var edit: String { t("habit.edit", "Edit", "编辑") }
-    static var archive: String { t("habit.archive", "Archive", "归档") }
-    static var unarchive: String { t("habit.unarchive", "Unarchive", "取消归档") }
-    static var delete: String { t("habit.delete", "Delete", "删除") }
-    static var deleteTitle: String { t("habit.delete.confirm.title", "Delete this habit?", "删除这个习惯？") }
-    static var deleteMessage: String { t("habit.delete.confirm.message", "“%@” and its check-in history will be hidden.", "“%@”及其打卡记录将被隐藏。") }
-    static var errorTitle: String { t("habit.error.title", "Something went wrong", "出了点问题") }
-    static var save: String { t("habit.save", "Save", "保存") }
+    static var title: String { String(localized: "habit.title") }
+    static var subtitle: String { String(localized: "habit.subtitle") }
+    static var add: String { String(localized: "habit.add") }
+    static var filterActive: String { String(localized: "habit.filter.active") }
+    static var filterArchived: String { String(localized: "habit.filter.archived") }
+    static var filterAll: String { String(localized: "habit.filter.all") }
+    static var countFormat: String { String(localized: "habit.count.format") }
+    static var emptyTitle: String { String(localized: "habit.empty.title") }
+    static var emptySubtitle: String { String(localized: "habit.empty.subtitle") }
+    static var emptyAction: String { String(localized: "habit.empty.action") }
+    static var emptyArchivedTitle: String { String(localized: "habit.empty.archived.title") }
+    static var emptyArchivedSubtitle: String { String(localized: "habit.empty.archived.subtitle") }
+    static var checkIn: String { String(localized: "habit.checkIn") }
+    static var openDetails: String { String(localized: "habit.openDetails") }
+    static var skip: String { String(localized: "habit.skip") }
+    static var undoCheckIn: String { String(localized: "habit.undoCheckIn") }
+    static var edit: String { String(localized: "habit.edit") }
+    static var archive: String { String(localized: "habit.archive") }
+    static var unarchive: String { String(localized: "habit.unarchive") }
+    static var delete: String { String(localized: "habit.delete") }
+    static var deleteTitle: String { String(localized: "habit.delete.confirm.title") }
+    static var deleteMessage: String { String(localized: "habit.delete.confirm.message") }
+    static var errorTitle: String { String(localized: "habit.error.title") }
+    static var save: String { String(localized: "habit.save") }
 
-    static var daily: String { t("habit.frequency.daily", "Daily", "每天") }
-    static var weekly: String { t("habit.frequency.weekly", "Weekly", "每周") }
-    static var monthly: String { t("habit.frequency.monthly", "Monthly", "每月") }
-    static var dailyTargetFormat: String { t("habit.frequency.dailyTarget.format", "Daily · %d times", "每天 · %d 次") }
-    static var weeklyTargetFormat: String { t("habit.frequency.weeklyTarget.format", "Weekly · %d times", "每周 · %d 次") }
-    static var monthlyTargetFormat: String { t("habit.frequency.monthlyTarget.format", "Monthly · %d times", "每月 · %d 次") }
-    static var everyNDaysFormat: String { t("habit.frequency.everyNDays.format", "Every %d days", "每 %d 天") }
+    static var daily: String { String(localized: "habit.frequency.daily") }
+    static var weekly: String { String(localized: "habit.frequency.weekly") }
+    static var monthly: String { String(localized: "habit.frequency.monthly") }
+    static var dailyTargetFormat: String { String(localized: "habit.frequency.dailyTarget.format") }
+    static var weeklyTargetFormat: String { String(localized: "habit.frequency.weeklyTarget.format") }
+    static var monthlyTargetFormat: String { String(localized: "habit.frequency.monthlyTarget.format") }
+    static var everyNDaysFormat: String { String(localized: "habit.frequency.everyNDays.format") }
 
-    static var dueToday: String { t("habit.progress.dueToday", "Due today", "今日待打卡") }
-    static var completedToday: String { t("habit.progress.completedToday", "Done today", "今日已完成") }
-    static var completedHelp: String { t("habit.progress.completedHelp", "Completed — open details", "今日已完成，打开详情") }
+    static var dueToday: String { String(localized: "habit.progress.dueToday") }
+    static var completedToday: String { String(localized: "habit.progress.completedToday") }
+    static var completedHelp: String { String(localized: "habit.progress.completedHelp") }
 
-    static var createTitle: String { t("habit.editor.create", "New Habit", "新建习惯") }
-    static var editTitle: String { t("habit.editor.edit", "Edit Habit", "编辑习惯") }
-    static var fieldName: String { t("habit.editor.name", "Name", "名称") }
-    static var fieldNamePlaceholder: String { t("habit.editor.name.placeholder", "e.g. Read 20 minutes", "例如：阅读 20 分钟") }
-    static var fieldIconColor: String { t("habit.editor.iconColor", "Icon & color", "图标与颜色") }
-    static var fieldFrequency: String { t("habit.editor.frequency", "Frequency", "频率") }
-    static var fieldTarget: String { t("habit.editor.target", "Target", "目标") }
-    static var fieldStartDate: String { t("habit.editor.startDate", "Start date", "开始日期") }
-    static var fieldReminder: String { t("habit.editor.reminder", "Reminder", "提醒") }
-    static var fieldReminderToggle: String { t("habit.editor.reminder.toggle", "Remind me every due day", "在每个打卡日提醒我") }
-    static var fieldReminderTime: String { t("habit.editor.reminder.time", "Time", "时间") }
-    static var fieldDate: String { t("habit.editor.date", "Date", "日期") }
-    static var weeklyAnyDay: String { t("habit.editor.weekly.anyDay", "Any day of the week", "一周中的任意一天") }
-    static var weeklyOnDays: String { t("habit.editor.weekly.onDays", "Repeat on these days", "在这些天重复") }
+    static var createTitle: String { String(localized: "habit.editor.create") }
+    static var editTitle: String { String(localized: "habit.editor.edit") }
+    static var fieldName: String { String(localized: "habit.editor.name") }
+    static var fieldNamePlaceholder: String { String(localized: "habit.editor.name.placeholder") }
+    static var fieldIconColor: String { String(localized: "habit.editor.iconColor") }
+    static var fieldFrequency: String { String(localized: "habit.editor.frequency") }
+    static var fieldTarget: String { String(localized: "habit.editor.target") }
+    static var fieldStartDate: String { String(localized: "habit.editor.startDate") }
+    static var fieldReminder: String { String(localized: "habit.editor.reminder") }
+    static var fieldReminderToggle: String { String(localized: "habit.editor.reminder.toggle") }
+    static var fieldReminderTime: String { String(localized: "habit.editor.reminder.time") }
+    static var fieldDate: String { String(localized: "habit.editor.date") }
+    static var weeklyAnyDay: String { String(localized: "habit.editor.weekly.anyDay") }
+    static var weeklyOnDays: String { String(localized: "habit.editor.weekly.onDays") }
 
-    static var checkInTitle: String { t("habit.checkin.title", "Check in", "打卡") }
-    static var checkInValueFormat: String { t("habit.checkin.value.format", "%d times", "%d 次") }
-    static var checkInNotePlaceholder: String { t("habit.checkin.note.placeholder", "Add a note (optional)", "添加备注（可选）") }
+    static var checkInTitle: String { String(localized: "habit.checkin.title") }
+    static var checkInValueFormat: String { String(localized: "habit.checkin.value.format") }
+    static var checkInNotePlaceholder: String { String(localized: "habit.checkin.note.placeholder") }
 
     static func frequencyTitle(_ frequency: HabitFrequency) -> String {
         switch frequency {
         case .daily: daily
         case .weekly: weekly
         case .monthly: monthly
-        case .everyNDays: t("habit.frequency.title.everyNDays", "Interval", "间隔")
+        case .everyNDays: String(localized: "habit.frequency.title.everyNDays")
         }
     }
 
     static func targetLabelFormat(_ frequency: HabitFrequency) -> String {
         switch frequency {
-        case .daily: t("habit.target.daily.format", "Target %d times per day", "每天目标 %d 次")
-        case .weekly: t("habit.target.weekly.format", "Target %d times per week", "每周目标 %d 次")
-        case .monthly: t("habit.target.monthly.format", "Target %d times per month", "每月目标 %d 次")
-        case .everyNDays: t("habit.target.everyNDays.format", "Target %d times per due day", "每个打卡日目标 %d 次")
+        case .daily: String(localized: "habit.target.daily.format")
+        case .weekly: String(localized: "habit.target.weekly.format")
+        case .monthly: String(localized: "habit.target.monthly.format")
+        case .everyNDays: String(localized: "habit.target.everyNDays.format")
         }
     }
 
-    static func t(_ key: String, _ en: String, _ zh: String) -> String {
-        VeyraL10n.text(key, en: en, zh: zh)
-    }
 }

@@ -234,6 +234,44 @@ final class HabitModuleTests: XCTestCase {
         XCTAssertEqual(rate, 0.5, accuracy: 0.001)
     }
 
+    // MARK: - Week strip
+
+    func testHabitWeekStartsOnTheFirstWeekday() {
+        let calendar = Calendar.current
+        let start = HabitWeek.startOfWeek(containing: .now, calendar: calendar)
+        XCTAssertEqual(calendar.component(.weekday, from: start), calendar.firstWeekday)
+    }
+
+    func testHabitWeekReturnsSevenConsecutiveDays() {
+        let calendar = Calendar.current
+        let days = HabitWeek.days(containing: .now, calendar: calendar)
+
+        XCTAssertEqual(days.count, 7)
+        for (previous, next) in zip(days, days.dropFirst()) {
+            XCTAssertEqual(calendar.dateComponents([.day], from: previous, to: next).day, 1)
+        }
+    }
+
+    func testShiftingAWeekMovesSevenDays() {
+        let calendar = Calendar.current
+        let anchor = HabitWeek.startOfWeek(containing: .now, calendar: calendar)
+        let next = HabitWeek.shift(anchor, by: 1, calendar: calendar)
+
+        XCTAssertEqual(calendar.dateComponents([.day], from: anchor, to: next).day, 7)
+    }
+
+    func testUndoCheckInOnAPastDayRemovesOnlyThatDay() {
+        let store = makeStore()
+        let habit = store.addHabit(name: "Read", startDate: day(-10))
+        store.checkIn(habit, on: day(-2))
+        store.checkIn(habit, on: day(-1))
+
+        store.undoCheckIn(for: habit, on: day(-2))
+
+        XCTAssertFalse(HabitMath.isCompleted(habit, checkins: store.checkins(for: habit), on: day(-2)))
+        XCTAssertTrue(HabitMath.isCompleted(habit, checkins: store.checkins(for: habit), on: day(-1)))
+    }
+
     // MARK: - Persistence
 
     func testASecondStoreOverTheSameContainerSeesSavedHabits() {

@@ -69,7 +69,10 @@ extension CountdownItem {
         guard repeatYearly, target < today else { return targetDate }
 
         var year = calendar.component(.year, from: today)
-        for _ in 0..<3 {
+        // Search far enough to clear a February 29 target: leap years are four
+        // years apart, but century years (2100) are not leap years, so a 12-year
+        // window is the smallest bound that always contains the next valid date.
+        for _ in 0..<12 {
             var components = calendar.dateComponents([.month, .day], from: targetDate)
             components.year = year
             if let candidate = calendar.date(from: components),

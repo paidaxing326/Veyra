@@ -380,27 +380,31 @@ struct FilterEditorGroup: Identifiable, Equatable, Sendable {
         return false
     }
 
-    /// Sets AND/OR on a descendant group.
+    /// Sets AND/OR on this group, or on a descendant group when `id` is deeper.
+    ///
+    /// The self-check matters: `FilterEditorState` calls this on each top-level
+    /// group, and a direct child of the root must be found here — searching only
+    /// `groups` would skip every first-level group.
     @discardableResult
     mutating func setMatchAll(_ matchAll: Bool, inGroup id: UUID) -> Bool {
+        if self.id == id {
+            self.matchAll = matchAll
+            return true
+        }
         for index in groups.indices {
-            if groups[index].id == id {
-                groups[index].matchAll = matchAll
-                return true
-            }
             if groups[index].setMatchAll(matchAll, inGroup: id) { return true }
         }
         return false
     }
 
-    /// Toggles `NOT` on a descendant group.
+    /// Sets `NOT` on this group, or on a descendant group when `id` is deeper.
     @discardableResult
     mutating func setNegated(_ negated: Bool, inGroup id: UUID) -> Bool {
+        if self.id == id {
+            self.negated = negated
+            return true
+        }
         for index in groups.indices {
-            if groups[index].id == id {
-                groups[index].negated = negated
-                return true
-            }
             if groups[index].setNegated(negated, inGroup: id) { return true }
         }
         return false
@@ -720,16 +724,22 @@ struct FilterEditorState: Equatable, Sendable {
         }
     }
 
-    mutating func setMatchAll(_ matchAll: Bool, inGroup groupID: UUID) {
+    /// Sets AND/OR on a group anywhere in the tree. `false` when the id is stale.
+    @discardableResult
+    mutating func setMatchAll(_ matchAll: Bool, inGroup groupID: UUID) -> Bool {
         for index in groups.indices {
-            if groups[index].setMatchAll(matchAll, inGroup: groupID) { return }
+            if groups[index].setMatchAll(matchAll, inGroup: groupID) { return true }
         }
+        return false
     }
 
-    mutating func setNegated(_ negated: Bool, inGroup groupID: UUID) {
+    /// Sets `NOT` on a group anywhere in the tree. `false` when the id is stale.
+    @discardableResult
+    mutating func setNegated(_ negated: Bool, inGroup groupID: UUID) -> Bool {
         for index in groups.indices {
-            if groups[index].setNegated(negated, inGroup: groupID) { return }
+            if groups[index].setNegated(negated, inGroup: groupID) { return true }
         }
+        return false
     }
 
     mutating func clearRows() {

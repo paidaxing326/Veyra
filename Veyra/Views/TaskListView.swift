@@ -37,6 +37,15 @@ struct TaskListView: View {
                     .padding(.bottom, 6)
             }
 
+            if showsInlineAdd {
+                InlineAddTaskRow(context: InlineAddContext.resolve(in: model)) { title in
+                    createInlineTask(title)
+                }
+                .id(model.selection)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+            }
+
             list
         }
         .navigationTitle(listTitle)
@@ -144,6 +153,29 @@ struct TaskListView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Inline add
+
+    /// The inline row is a capture affordance for list surfaces only. Completed and
+    /// Won't Do are archives; Board is rendered by `BoardView`, not `TaskListView`.
+    private var showsInlineAdd: Bool {
+        guard !isMultiSelecting, !isSearching else { return false }
+        return InlineAddContext.isAvailable(for: model.selection)
+    }
+
+    private func createInlineTask(_ rawTitle: String) {
+        let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let context = InlineAddContext.resolve(in: model)
+        model.addTask(
+            title: trimmed,
+            dueDate: context.dueDate,
+            isAllDay: context.isAllDay,
+            projectID: context.projectID,
+            tags: context.tags
+        )
     }
 
     // MARK: - Selection
@@ -459,6 +491,156 @@ struct TaskListView: View {
         .accessibilityLabel(Text("toolbar.sort"))
     }
 
+}
+
+// MARK: - Inline add context
+
+/// The list the inline "Add task" row creates into. It mirrors the sidebar selection
+/// so typing in Today lands in Today, typing in a list lands in that list, and typing
+/// in a tag applies the tag.
+struct InlineAddContext: Equatable {
+    var projectID: UUID?
+    var tags: [String] = []
+    var dueDate: Date?
+    var isAllDay = false
+    var label: String = ""
+
+    /// Archives and standalone modules do not get an inline capture row.
+    static func isAvailable(for selection: SidebarSelection) -> Bool {
+        switch selection {
+        case .completed, .wontDo, .archivedProjects, .summary, .matrix, .habit, .focus, .countdown:
+            return false
+        default:
+            return true
+        }
+    }
+
+    @MainActor
+    static func resolve(in model: AppModel, calendar: Calendar = .current) -> InlineAddContext {
+        func nineOClock(daysFromToday: Int) -> Date? {
+            let start = calendar.startOfDay(for: .now)
+            let day = calendar.date(byAdding: .day, value: daysFromToday, to: start) ?? start
+            return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)
+        }
+
+        let inboxLabel = String(localized: "sidebar.inbox")
+
+        switch model.selection {
+        case .project(let id):
+            let name = model.projects.first(where: { $0.id == id })?.name ?? ""
+            return InlineAddContext(projectID: id, label: name)
+
+        case .tag(let id):
+            let name = model.tags.first(where: { $0.id == id })?.name ?? ""
+            return InlineAddContext(
+                tags: name.isEmpty ? [] : [name],
+                label: name.isEmpty ? "" : "#\(name)"
+            )
+
+        case .today:
+            return InlineAddContext(
+                dueDate: nineOClock(daysFromToday: 0),
+                label: String(localized: "sidebar.today")
+            )
+
+        case .tomorrow:
+            return InlineAddContext(
+                dueDate: nineOClock(daysFromToday: 1),
+                label: String(localized: "sidebar.tomorrow")
+            )
+
+        case .upcoming:
+            // "Upcoming" starts tomorrow, so a task created here is due tomorrow.
+            return InlineAddContext(
+                dueDate: nineOClock(daysFromToday: 1),
+                label: String(localized: "sidebar.upcoming")
+            )
+
+        case .filter:
+            // A saved filter cannot be inverted into a task; the row is honest that
+            // the task lands in the Inbox.
+            return InlineAddContext(label: inboxLabel)
+
+        default:
+            return InlineAddContext(label: inboxLabel)
+        }
+    }
+}
+
+// MARK: - Inline add row
+
+/// Permanent capture row above the list (TickTick parity). Enter creates the task in
+/// the current context and keeps focus so several tasks can be added in a row.
+private struct InlineAddTaskRow: View {
+    let context: InlineAddContext
+    let onCreate: (String) -> Void
+
+    @State private var title = ""
+    @State private var isHovering = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus.circle")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(focused ? VeyraTheme.accent : Color.secondary)
+                .frame(width: 18)
+
+            TextField("task.inlineAdd.placeholder", text: $title)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .layoutPriority(1)
+                .focused($focused)
+                .onSubmit(submit)
+                .accessibilityLabel(Text("task.inlineAdd.placeholder"))
+                .accessibilityIdentifier("task.inlineAdd")
+
+            if !title.isEmpty {
+                Button {
+                    title = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("action.cancel"))
+            }
+
+            if !context.label.isEmpty {
+                Text(context.label)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .padding(.leading, 2)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(Color.primary.opacity(focused ? 0.055 : (isHovering ? 0.04 : 0.02)))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .strokeBorder(
+                    focused ? VeyraTheme.accent.opacity(0.55) : Color.clear,
+                    lineWidth: 1.5
+                )
+        )
+        .onHover { isHovering = $0 }
+        .onExitCommand { title = "" }
+        .animation(.easeOut(duration: 0.12), value: focused)
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+    }
+
+    private func submit() {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onCreate(trimmed)
+        title = ""
+        focused = true
+    }
 }
 
 // MARK: - List row wrapper

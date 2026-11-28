@@ -104,7 +104,7 @@ private struct CountdownListView: View {
             Button(role: .cancel) {
                 deleteTarget = nil
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: { countdown in
             Text(String(format: CountdownL10n.deleteMessage, countdown.name))
@@ -309,7 +309,7 @@ private struct CountdownDetailView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(VeyraL10n.text("action.close", en: "Close", zh: "关闭")))
+                .accessibilityLabel(Text(String(localized: "action.close")))
             }
             .padding(20)
 
@@ -370,6 +370,7 @@ private struct CountdownDetailView: View {
                     } label: {
                         Label(CountdownL10n.delete, systemImage: "trash")
                     }
+                    .tint(VeyraTheme.priorityHigh)
                 }
                 .padding(.top, 6)
             }
@@ -396,7 +397,7 @@ private struct CountdownDetailView: View {
             Button(role: .cancel) {
                 pendingDelete = false
             } label: {
-                Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                Text(String(localized: "action.cancel"))
             }
         } message: {
             Text(String(format: CountdownL10n.deleteMessage, countdown.name))
@@ -466,7 +467,7 @@ private struct CountdownEditorView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消")))
+                .accessibilityLabel(Text(String(localized: "action.cancel")))
             }
             .padding(20)
 
@@ -524,9 +525,12 @@ private struct CountdownEditorView: View {
                             }
                         }
 
-                        VStack(spacing: 4) {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.fixed(26), spacing: 6), count: 4),
+                            spacing: 6
+                        ) {
                             ForEach(VeyraTheme.projectPalette, id: \.self) { hex in
-                                ColorButton(hex: hex, selectedHex: $colorHex)
+                                ColorSwatch(hex: hex, selectedHex: $colorHex)
                             }
                         }
                     }
@@ -542,7 +546,7 @@ private struct CountdownEditorView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"))
+                    Text(String(localized: "action.cancel"))
                 }
                 .keyboardShortcut(.cancelAction)
 
@@ -590,44 +594,41 @@ private struct CountdownEditorView: View {
 // MARK: - Localization
 
 private enum CountdownL10n {
-    static var title: String { t("countdown.title", "Countdowns", "倒数日") }
-    static var subtitle: String { t("countdown.subtitle", "Days until the moments that matter.", "倒数着每一个重要日子。") }
-    static var add: String { t("countdown.add", "New Countdown", "新建倒数日") }
-    static var filterActive: String { t("countdown.filter.active", "Active", "进行中") }
-    static var filterArchived: String { t("countdown.filter.archived", "Archived", "已归档") }
-    static var countFormat: String { t("countdown.count.format", "%d countdowns", "%d 个倒数日") }
-    static var emptyTitle: String { t("countdown.empty.title", "No countdowns yet", "还没有倒数日") }
-    static var emptySubtitle: String { t("countdown.empty.subtitle", "Add a birthday, an exam or a launch date.", "添加生日、考试或发布日期。") }
-    static var emptyAction: String { t("countdown.empty.action", "Add a Countdown", "新建倒数日") }
-    static var emptyArchivedTitle: String { t("countdown.empty.archived.title", "No archived countdowns", "没有已归档的倒数日") }
-    static var emptyArchivedSubtitle: String { t("countdown.empty.archived.subtitle", "Archived countdowns stay out of the way.", "归档的倒数日不会出现在列表里。") }
-    static var unitDays: String { t("countdown.unit.days", "days", "天") }
-    static var unitAgo: String { t("countdown.unit.ago", "days ago", "天前") }
-    static var today: String { t("countdown.today", "Today", "就是今天") }
-    static var repeatYearly: String { t("countdown.repeatYearly", "Every year", "每年重复") }
-    static var edit: String { t("countdown.edit", "Edit", "编辑") }
-    static var openDetails: String { t("countdown.openDetails", "Open details", "打开详情") }
-    static var archive: String { t("countdown.archive", "Archive", "归档") }
-    static var unarchive: String { t("countdown.unarchive", "Unarchive", "取消归档") }
-    static var delete: String { t("countdown.delete", "Delete", "删除") }
-    static var pin: String { t("countdown.pin", "Pin", "置顶") }
-    static var unpin: String { t("countdown.unpin", "Unpin", "取消置顶") }
-    static var deleteTitle: String { t("countdown.delete.confirm.title", "Delete this countdown?", "删除这个倒数日？") }
-    static var deleteMessage: String { t("countdown.delete.confirm.message", "“%@” will be removed.", "“%@”将被移除。") }
-    static var save: String { t("countdown.save", "Save", "保存") }
-    static var createTitle: String { t("countdown.editor.create", "New Countdown", "新建倒数日") }
-    static var editTitle: String { t("countdown.editor.edit", "Edit Countdown", "编辑倒数日") }
-    static var fieldName: String { t("countdown.editor.name", "Name", "名称") }
-    static var fieldNamePlaceholder: String { t("countdown.editor.name.placeholder", "e.g. Graduation", "例如：毕业") }
-    static var fieldDate: String { t("countdown.editor.date", "Date", "日期") }
-    static var fieldRepeat: String { t("countdown.editor.repeat", "Repeat every year", "每年重复") }
-    static var fieldIconColor: String { t("countdown.editor.iconColor", "Icon & color", "图标与颜色") }
-    static var detailTitle: String { t("countdown.detail.title", "Countdown", "倒数日") }
-    static var breakdownDays: String { t("countdown.breakdown.days", "%d days", "%d 天") }
-    static var breakdownWeeks: String { t("countdown.breakdown.weeks", "%d weeks", "%d 周") }
-    static var breakdownMix: String { t("countdown.breakdown.mix", "%d weeks %d days", "%d 周 %d 天") }
+    static var title: String { String(localized: "countdown.title") }
+    static var subtitle: String { String(localized: "countdown.subtitle") }
+    static var add: String { String(localized: "countdown.add") }
+    static var filterActive: String { String(localized: "countdown.filter.active") }
+    static var filterArchived: String { String(localized: "countdown.filter.archived") }
+    static var countFormat: String { String(localized: "countdown.count.format") }
+    static var emptyTitle: String { String(localized: "countdown.empty.title") }
+    static var emptySubtitle: String { String(localized: "countdown.empty.subtitle") }
+    static var emptyAction: String { String(localized: "countdown.empty.action") }
+    static var emptyArchivedTitle: String { String(localized: "countdown.empty.archived.title") }
+    static var emptyArchivedSubtitle: String { String(localized: "countdown.empty.archived.subtitle") }
+    static var unitDays: String { String(localized: "countdown.unit.days") }
+    static var unitAgo: String { String(localized: "countdown.unit.ago") }
+    static var today: String { String(localized: "countdown.today") }
+    static var repeatYearly: String { String(localized: "countdown.repeatYearly") }
+    static var edit: String { String(localized: "countdown.edit") }
+    static var openDetails: String { String(localized: "countdown.openDetails") }
+    static var archive: String { String(localized: "countdown.archive") }
+    static var unarchive: String { String(localized: "countdown.unarchive") }
+    static var delete: String { String(localized: "countdown.delete") }
+    static var pin: String { String(localized: "countdown.pin") }
+    static var unpin: String { String(localized: "countdown.unpin") }
+    static var deleteTitle: String { String(localized: "countdown.delete.confirm.title") }
+    static var deleteMessage: String { String(localized: "countdown.delete.confirm.message") }
+    static var save: String { String(localized: "countdown.save") }
+    static var createTitle: String { String(localized: "countdown.editor.create") }
+    static var editTitle: String { String(localized: "countdown.editor.edit") }
+    static var fieldName: String { String(localized: "countdown.editor.name") }
+    static var fieldNamePlaceholder: String { String(localized: "countdown.editor.name.placeholder") }
+    static var fieldDate: String { String(localized: "countdown.editor.date") }
+    static var fieldRepeat: String { String(localized: "countdown.editor.repeat") }
+    static var fieldIconColor: String { String(localized: "countdown.editor.iconColor") }
+    static var detailTitle: String { String(localized: "countdown.detail.title") }
+    static var breakdownDays: String { String(localized: "countdown.breakdown.days") }
+    static var breakdownWeeks: String { String(localized: "countdown.breakdown.weeks") }
+    static var breakdownMix: String { String(localized: "countdown.breakdown.mix") }
 
-    private static func t(_ key: String, _ en: String, _ zh: String) -> String {
-        VeyraL10n.text(key, en: en, zh: zh)
-    }
 }

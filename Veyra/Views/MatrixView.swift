@@ -422,15 +422,13 @@ private struct MatrixQuadrantView: View {
             }
         }
         .background(
-            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
-                .fill(VeyraTheme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
-                        .fill(color.opacity(0.035))
-                )
+            // Flat tinted tile, matching TickTick's quadrant panels instead of a
+            // raised card: no white surface, no shadow, one hairline border.
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(color.opacity(0.06))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
                 .strokeBorder(
                     isTargeted ? VeyraTheme.accent : VeyraTheme.separator,
                     lineWidth: isTargeted ? 2 : 1

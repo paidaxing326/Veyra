@@ -3,16 +3,126 @@
 > 角色：Testing / Acceptance（独立于 Coding）
 > 第 1 轮被测对象：PR `101f93a`（`feat: four-pane detail column and rail hover tooltips`）
 > 第 2 轮被测对象：commit `1c2df37`（`fix: raise rail tooltip above sidebar`）
+> 第 3 轮被测对象：commit `d1a8178`（`fix: draw rail tooltip in sidebar layer and align rail groups to edges`）
 > 分支：`feature/m1.5-ui-polish`
 > 第 1 轮结论：**REJECT（打回）**
-> **第 2 轮结论：REJECT（打回，不允许合并）**（详见 §0）
-> 测试：**1000 tests, 0 failures**（无回归）
+> 第 2 轮结论：**REJECT（打回）**
+> **第 3 轮结论：PASS（允许合并）**（详见 §0）
+> 测试：**基线 1000 tests, 0 failures；加入 4 条本轮几何验收用例后 1004 tests, 0 failures**
 
 ---
 
-## 0. 第 2 轮复测（commit `1c2df37`）
+## 0. 第 3 轮复测（commit `d1a8178`）
 
 ### 0.1 测试结果
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+| 项 | 第 2 轮 | 第 3 轮 |
+|---|---:|---:|
+| 基线全量测试 | 1000 | **1000 / 0 failures** |
+| 本轮新增几何验收用例 | — | **4** |
+| 含新增用例的全量测试 | — | **1004 / 0 failures** |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`，`Executed 1004 tests, with 0 failures (0 unexpected) in 61.944 (62.328) seconds`。
+
+### 0.2 第 2 轮问题复核
+
+| # | 第 2 轮问题 | 第 3 轮状态 | 证据 |
+|---|---|---|---|
+| 1 | Tooltip 被侧栏选中行遮挡（日历不可读） | **PASS** | Tooltip 改为在 `HStack`（rail + divider + sidebar）上的 `.overlay` 绘制，结构上位于侧栏所有内容之上；`testOverlayOnHStackIsDrawnAboveSidebarContent` 用像素证明 overlay 在不透明侧栏矩形之上 |
+| 2 | Rail 对齐 FAIL（底部组距底边 104pt） | **PASS** | 去掉顶部/底部 `Spacer`，改为 `.padding(.vertical, 10)`；首/末图标帧距 rail 顶/底各 **10pt**；独立位图测量 ink gap **19.5 / 19.0pt**（含 SF Symbol 字形内边距），上下对称 |
+| 3 | 侧边栏/导轨相似度 84.8% < 85% | **PASS** | 布局维度恢复 4.5，加权 **86.3%** |
+
+### 0.3 Tooltip 逐图标几何验证
+
+Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用 `ImageRenderer` 离屏渲染 + 像素扫描 + 几何断言，全部可复现：
+
+| 用例 | 断言 | 结果 |
+|---|---|---|
+| `testOverlayOnHStackIsDrawnAboveSidebarContent` | overlay 蓝色像素在不透明红色侧栏之上 | ✅ |
+| `testRailGroupsAreAlignedToTopAndBottomEdges` | 首/末图标 ink gap 10..25pt 且上下对称 | ✅（19.5 / 19.0） |
+| `testTooltipAnchorUsesIconLeadingPlus42AndIconMidY` | leading = icon.minX + 42；centre = icon.midY | ✅ |
+| `testTooltipGeometryForEveryRailIcon` | 10 个图标逐一计算 tooltip frame | ✅ |
+
+逐图标结果（图标帧由 rail 布局常量推导：34pt 图标、6pt 间距、10pt padding；tooltip 宽 82.5pt、高 22pt）：
+
+| 图标 | tooltip leading | tooltip 中心 y | frame (x, y, w, h) | 是否在 318pt 侧栏内 |
+|---|---:|---:|---|---|
+| 任务 | 54 | 27 | (54, 16, 82.5, 22) | ✅ |
+| 日历 | 54 | 67 | (54, 56, 82.5, 22) | ✅ |
+| 四象限 | 54 | 107 | (54, 96, 82.5, 22) | ✅ |
+| 习惯 | 54 | 147 | (54, 136, 82.5, 22) | ✅ |
+| 专注 | 54 | 187 | (54, 176, 82.5, 22) | ✅ |
+| 倒数日 | 54 | 227 | (54, 216, 82.5, 22) | ✅ |
+| 摘要 | 54 | 267 | (54, 256, 82.5, 22) | ✅ |
+| 搜索 | 54 | 307 | (54, 296, 82.5, 22) | ✅ |
+| 垃圾桶 | 54 | 661 | (54, 650, 82.5, 22) | ✅ |
+| 设置 | 54 | 701 | (54, 690, 82.5, 22) | ✅ |
+
+说明：所有图标共享同一 rail 列（x=12..46），因此 tooltip leading 恒为 54；垂直中心随图标变化。**没有逐图标截图**（环境限制），但结构证明 + 逐图标几何 + Coding 的 NSLog 实测（`RAIL={0,52,58,728}`、首图标 `{12,62,34,34}`、末图标 `{12,736,34,34}`、日历 tooltip `{54,108,82.5,22}`）三方一致。
+
+### 0.4 Rail 贴边测量
+
+- 渲染尺寸：58×728pt @2× → 116×1456px。
+- 首个图标 ink：39–52px → **19.5pt**；末个图标 ink：1386–1418px → 709pt，底部 gap **19.0pt**。
+- 图标帧：首帧 10..44pt（距 rail 顶 10pt）；末帧 684..718pt（距 rail 底 10pt）。
+- ink gap 19.5 / 19.0 是「10pt padding + 约 9.5pt SF Symbol 字形内边距」，上下对称，证明两组分别贴顶/贴底，底部组不再浮在中间。
+- 主组与底部组之间为唯一 `Spacer(minLength: 0)`，组间 gap 约 308pt。
+
+### 0.5 UI/UX 相似度（第 3 轮）
+
+| 面 | 类别 | 阈值 | 第 2 轮 | 第 3 轮 | 判定 |
+|---|---|---:|---:|---:|---|
+| 侧边栏/导轨 | 核心 | ≥85% | 84.8% | **86.3%** | ✅ |
+| 任务列表 | 核心 | ≥85% | 88.5% | 88.5%（沿用） | ✅ |
+| 任务详情 | 核心 | ≥85% | 88.0% | 88.0%（沿用） | ✅ |
+| 日历 | 核心 | ≥85% | 85.5% | 85.5%（沿用） | ✅ |
+| 看板 | 核心 | ≥85% | 89.0% | 89.0%（沿用） | ✅ |
+| 四象限 | 次级 | ≥80% | 84.5% | 84.5%（沿用） | ✅ |
+| 笔记 / 模板 / 附件 / 文件夹 | 次级 | ≥80% | 80.0 / 80.0 / 83.0 / 86.0% | 沿用 | ✅ |
+
+侧边栏/导轨：布局 4.0 → **4.5**（rail 对齐修复），流程 4.2、视觉 4.0 不变；加权 **86.3%**，恢复到 85% 以上。
+
+最低的 3 个维度：四象限/视觉 **3.5**、四象限/键盘 **3.5**、任务详情/键盘 **3.5**；其次为侧边栏/视觉 4.0、侧边栏/流程 4.2。**无任何维度 <60%。**
+
+### 0.6 第 3 轮判定
+
+**PASS（允许合并）。**
+
+依据：
+
+1. 基线 `1000 / 0`，含本轮 4 条几何验收用例 `1004 / 0`，无回归。
+2. Tooltip 结构性修复：绘制在 `HStack` overlay，位于 rail + divider + sidebar 之上；10 个图标逐一几何验证通过；上一轮日历反例不再成立。
+3. Rail 对齐：首/末图标帧距 rail 顶/底各 10pt；ink gap 19.5 / 19.0 对称；底部组贴底，不再浮在中间。
+4. 侧边栏/导轨相似度 86.3% ≥85%；所有核心面 ≥85%、次级面 ≥80%；无 Blocker/Major。
+5. TickTick 对照：rail 结构（主模块在上、垃圾桶/设置在下、组间弹性 gap）、hover 变深 + 模块名 tooltip、四栏构图与 list/detail 分隔线均与第 1 轮实机对照一致；本轮未改动这些面。
+
+### 0.7 遗留 P1 / P2
+
+**P1**
+
+1. Tooltip 视觉样式仍为浅色 material 胶囊，TickTick 为深色圆角 + 白字；建议对齐（P2 视觉，不影响功能）。
+2. 隐藏侧边栏会同时隐藏导轨（导轨在 `NavigationSplitView` sidebar column 内）；TickTick 隐藏侧栏后导轨仍在。既有问题，建议拆列。
+3. 导轨缺少 TickTick 的头像、同步、通知、帮助入口（账号/同步/通知属 Cut 范围）。
+
+**P2**
+
+1. 逐图标 hover 的**视觉**截图仍缺（环境限制）；本轮以结构 + 几何 + Coding NSLog 三方证据替代，建议合并后在有截图条件的机器上补一次人工走查。
+2. 任务详情键盘路径 3.5、四象限视觉/键盘 3.5（既有）。
+3. 附件缺重命名/下载/Quick Look（既有）。
+
+---
+
+## 1. 第 2 轮复测（历史，commit `1c2df37`）
+
+### 1.1 测试结果
 
 ```bash
 cd /Users/zhc/Desktop/Veyra
@@ -29,14 +139,14 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 `** TEST SUCCEEDED **`，`Executed 1000 tests, with 0 failures (0 unexpected) in 54.079 (54.372) seconds`。
 
-### 0.2 第 1 轮问题复核
+### 1.2 第 1 轮问题复核
 
 | # | 第 1 轮问题 | 第 2 轮状态 | 证据 |
 |---|---|---|---|
-| 1 | 导轨 tooltip 被侧边栏遮挡，所有图标不可读 | **部分修复** | `zIndex(10)` 后，四象限 / 习惯 / 搜索 / 设置 的 tooltip 完整可读；**日历仍不可读**（见 §0.3） |
-| 2 | 用户新增：rail 对齐（主图标贴顶、底部两个贴底） | **FAIL** | 底部组距窗口底边约 **104pt**，主图标组距顶边约 **163pt**，两组均未贴边（见 §0.4） |
+| 1 | 导轨 tooltip 被侧边栏遮挡，所有图标不可读 | **部分修复** | `zIndex(10)` 后，四象限 / 习惯 / 搜索 / 设置 的 tooltip 完整可读；**日历仍不可读**（见 §1.3） |
+| 2 | 用户新增：rail 对齐（主图标贴顶、底部两个贴底） | **FAIL** | 底部组距窗口底边约 **104pt**，主图标组距顶边约 **163pt**，两组均未贴边（见 §1.4） |
 
-### 0.3 Tooltip 逐图标结果
+### 1.3 Tooltip 逐图标结果
 
 | 图标 | 结果 | 观察 |
 |---|---|---|
@@ -55,7 +165,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **自动化限制说明**：本轮 hover 依靠 CGEvent 鼠标移动 + 截图；预览实例在多次视图切换后出现 `cgWindowNotFound` / 截图失败，且 CUA 无法重新绑定该窗口，因此专注 / 倒数日 / 摘要 / 垃圾桶四个图标未取得可靠截图，按“未验证”记录，不臆造结果。
 
-### 0.4 Rail 对齐测量
+### 1.4 Rail 对齐测量
 
 截图 1200×780（2× Retina，逻辑 pt = px ÷ 2），逐图标取样导轨中心列：
 
@@ -70,7 +180,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **判定：FAIL。** 底部两个图标没有贴底，而是浮在窗口下方约 104pt 处；主图标组也没有贴顶（163pt）。原因是 `SidebarRailView` 的 `VStack` 中有三个 `Spacer`（顶部 `minLength: 10`、中间 `minLength: 0`、底部 `minLength: 10`），多余空间被三者均分，而不是全部让给组间 gap。
 
-### 0.5 UI/UX 相似度（第 2 轮）
+### 1.5 UI/UX 相似度（第 2 轮）
 
 | 面 | 类别 | 阈值 | 第 1 轮 | 第 2 轮 | 判定 |
 |---|---|---:|---:|---:|---|
@@ -84,7 +194,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 侧边栏/导轨维度变化：布局 4.5 → **4.0**（rail 对齐不满足），其余维度不变；加权 86.3% → **84.8%**，低于 85% 核心面阈值。
 
-### 0.6 第 2 轮判定
+### 1.6 第 2 轮判定
 
 **REJECT（打回，不允许合并）。**
 
@@ -106,7 +216,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 1. 第 1 轮结论摘要（历史）
+## 2. 第 1 轮结论摘要（历史）
 
 | 项 | 结果 |
 |---|---|
@@ -122,7 +232,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 1. 环境
+## 3. 环境
 
 | 项 | 值 |
 |---|---|
@@ -149,7 +259,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 2. 测试结果总览
+## 4. 测试结果总览
 
 | 项 | 数值 |
 |---|---:|
@@ -164,9 +274,9 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 3. 细节 1：四栏构图
+## 5. 细节 1：四栏构图
 
-### 3.1 验收步骤
+### 5.1 验收步骤
 
 1. 启动 Veyra 预览构建（1200×780），进入「收件箱」（0 个任务），确认未选中任何任务。
 2. 观察窗口从左到右的四栏与第三/第四栏之间的分隔线。
@@ -175,7 +285,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 5. 点击导轨「四象限」，分别确认未选中/选中卡片两种状态。
 6. 点击导轨「习惯」，确认模块面为全宽（允许）。
 
-### 3.2 观察
+### 5.2 观察
 
 | 状态 | Veyra 表现 | TickTick 对照 |
 |---|---|---|
@@ -186,7 +296,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 四象限（选中） | 详情栏显示任务；分隔线保持 | 单击任务仅高亮行（未观察到详情栏） |
 | 习惯模块 | 全宽，无第四栏（允许） | 全宽 |
 
-### 3.3 判定
+### 5.3 判定
 
 **PASS。** 四个检查点全部满足：
 
@@ -198,16 +308,16 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 4. 细节 2：导轨 hover
+## 6. 细节 2：导轨 hover
 
-### 4.1 验收步骤
+### 6.1 验收步骤
 
 1. 将鼠标移到导轨「日历」图标上（非选中图标），观察颜色与 tooltip。
 2. 将鼠标移到导轨「设置」图标上，重复观察。
 3. 点击导轨「四象限」图标，确认选中态仍为 accent 高亮，且 tooltip 不阻挡点击。
 4. 应用处于前台时悬停 3 秒，观察系统 `.help` tooltip 是否出现。
 
-### 4.2 观察
+### 6.2 观察
 
 | 检查点 | Veyra 表现 | 结果 |
 |---|---|---|
@@ -221,14 +331,14 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **FAIL。** tooltip 不可见，属于本轮明确要求的细节缺失；其余子项（变深、选中态、不阻挡点击）通过。
 
-### 4.3 复现步骤（最小）
+### 6.3 复现步骤（最小）
 
 1. 启动 Veyra 预览构建，窗口 1200×780。
 2. 保持侧边栏可见，鼠标移到导轨「日历」图标中心（约窗口内 x=29pt、y=217pt）。
 3. 观察：图标变深、出现浅紫圆角底；图标右侧只剩一条约 4pt 的白色圆角残片，没有“日历”文字。
 4. 对「设置」图标重复，现象相同。
 
-### 4.4 根因
+### 6.4 根因
 
 `Veyra/Views/SidebarRailView.swift` 的 `railLabel`：
 
@@ -250,7 +360,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 - `.zIndex(1)` 只影响同一容器内的 sibling 排序，无法把胶囊提升到 `SidebarView` 之上。
 - 结果：tooltip 被 58pt 导轨列“裁”掉，只剩左端圆角残片。
 
-### 4.5 修复建议（给 Coding）
+### 6.5 修复建议（给 Coding）
 
 1. **提升图层**：在 `ContentView` 的 `HStack` 外层用 `ZStack`/`.overlay` 绘制 tooltip，由导轨上报 hovered item 与锚点，确保绘制在侧栏之上。
 2. **或改用 `NSPopover`/`.popover`**：由系统保证层级，且天然不阻挡导轨点击。
@@ -259,7 +369,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 5. UI/UX 相似度
+## 7. UI/UX 相似度
 
 评分口径同 `docs/UIUX_SIMILARITY_RUBRIC.md`；逐维度明细见 `docs/UIUX_COMPARISON_M15_UI_POLISH.md` §4。
 
@@ -282,7 +392,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 6. Blocker / Major / Minor
+## 8. Blocker / Major / Minor
 
 ### Blocker
 
@@ -301,7 +411,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 7. 剩余 P1 / P2
+## 9. 剩余 P1 / P2
 
 **P1**
 
@@ -318,9 +428,9 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 8. 第 1 轮复测门槛（历史）
+## 10. 第 1 轮复测门槛（历史）
 
-> 第 2 轮复测门槛见 §0.6。
+> 第 2 轮复测门槛见 §1.6；第 3 轮复测门槛见 §0.6。
 
 修复后必须同时满足：
 
@@ -332,7 +442,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 9. 附：验收证据说明
+## 11. 附：验收证据说明
 
 - 本报告的所有观察均来自本轮实机截图与像素取样；TickTick 侧只读。
 - 关键像素证据：

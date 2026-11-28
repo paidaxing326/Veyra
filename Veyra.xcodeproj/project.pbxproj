@@ -1,0 +1,544 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0F65178829BCF407D9631373 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7064B211660C843E75AE09B /* CalendarView.swift */; };
+		119D0FCACEAFBD49B009A480 /* TaskFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04EFA503304533132DE7B469 /* TaskFilterTests.swift */; };
+		1431DC0B6768C67AD9DF9644 /* ChecklistItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4EFB9623A724F4F2420BDB /* ChecklistItem.swift */; };
+		1552E0AD42D411D8183EFF7F /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03A4D42A2D59D89EB0C5F9F /* SidebarView.swift */; };
+		15F70363866A2CF461C17F45 /* TaskListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51898026337D21592B4D7EE9 /* TaskListView.swift */; };
+		1EDF43C8197DE2ACA87D25E7 /* QuickAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809575FA29D78ECC0D43B6C0 /* QuickAddView.swift */; };
+		231ED9DB51CCDB4BED32A1EB /* VeyraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA366F61C2225CF449BE1C95 /* VeyraApp.swift */; };
+		3E2FA390B0075E503D5E390A /* TagItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB7F165C76778A0092140B13 /* TagItem.swift */; };
+		49876EB271EF9E9FE6CE23E1 /* TaskFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8193BABC801A6FD714C72C /* TaskFilter.swift */; };
+		52BEB99E1F9E22F47A8505B3 /* TaskSort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B36675AC0477529B6B67999 /* TaskSort.swift */; };
+		6B00E52D07207EA50E3C72E5 /* TaskSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EE9C56A253E767DDCA1752A /* TaskSnapshot.swift */; };
+		75AE6AFC9A6BD6E835E9EDFD /* Recurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6EB895A9CD033C10C73FAD /* Recurrence.swift */; };
+		8692000AA25AE923C19E2772 /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6430E6CE063A5F8530233B /* PersistenceTests.swift */; };
+		878BFF326FAD24EAC093DD72 /* TaskItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B3200DB289F95D7C320212 /* TaskItem.swift */; };
+		972E740CA0EDDDE974FF9886 /* ProjectItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DFE217629FA04E76A7A75C0 /* ProjectItem.swift */; };
+		9E135BB6E46B6AFE846CAD1F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69A7B7B8BD9F4176ECB189D /* SettingsView.swift */; };
+		B3C31125F44ED593E2D5B31A /* RecurrenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE14D19F8ABDC7906763185 /* RecurrenceTests.swift */; };
+		BB72A0363D5ED1A9E94E5A00 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB5AF7B3B7F1C4825AE48BB9 /* ContentView.swift */; };
+		BF6B20D340E605F0A0948BCB /* TaskDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEF368421197B10F8159DF08 /* TaskDetailView.swift */; };
+		E58762AFD6072F7E85D519CD /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C22E7804E66D4629300612 /* AppModel.swift */; };
+		F09C42A7EDA80D5A853C9133 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 76A96E5803C6355305B145F1 /* Assets.xcassets */; };
+		FB5685EEB196F511677291F8 /* TaskSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3511FD3DFC82B5C7617D573C /* TaskSortTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FFB2E4DCBA9D915ADB5A3809 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1E381E2805F0134CBA363BF4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD0F942C0AD87E0B0AFF0054;
+			remoteInfo = Veyra;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		04EFA503304533132DE7B469 /* TaskFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskFilterTests.swift; sourceTree = "<group>"; };
+		3511FD3DFC82B5C7617D573C /* TaskSortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSortTests.swift; sourceTree = "<group>"; };
+		3DFE217629FA04E76A7A75C0 /* ProjectItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectItem.swift; sourceTree = "<group>"; };
+		4EE9C56A253E767DDCA1752A /* TaskSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSnapshot.swift; sourceTree = "<group>"; };
+		51898026337D21592B4D7EE9 /* TaskListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListView.swift; sourceTree = "<group>"; };
+		5AD4D62E932DEF9B23BBB494 /* Veyra.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Veyra.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5AE14D19F8ABDC7906763185 /* RecurrenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecurrenceTests.swift; sourceTree = "<group>"; };
+		5C6EB895A9CD033C10C73FAD /* Recurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recurrence.swift; sourceTree = "<group>"; };
+		76A96E5803C6355305B145F1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		809575FA29D78ECC0D43B6C0 /* QuickAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickAddView.swift; sourceTree = "<group>"; };
+		85C22E7804E66D4629300612 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		8B36675AC0477529B6B67999 /* TaskSort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSort.swift; sourceTree = "<group>"; };
+		A4BD65B46FD66373C8E2FC27 /* VeyraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VeyraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AE8193BABC801A6FD714C72C /* TaskFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskFilter.swift; sourceTree = "<group>"; };
+		B7064B211660C843E75AE09B /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
+		C03A4D42A2D59D89EB0C5F9F /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		CC4EFB9623A724F4F2420BDB /* ChecklistItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklistItem.swift; sourceTree = "<group>"; };
+		DA366F61C2225CF449BE1C95 /* VeyraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeyraApp.swift; sourceTree = "<group>"; };
+		DB7F165C76778A0092140B13 /* TagItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagItem.swift; sourceTree = "<group>"; };
+		EB5AF7B3B7F1C4825AE48BB9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		EEF368421197B10F8159DF08 /* TaskDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailView.swift; sourceTree = "<group>"; };
+		F69A7B7B8BD9F4176ECB189D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F7B3200DB289F95D7C320212 /* TaskItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskItem.swift; sourceTree = "<group>"; };
+		FB6430E6CE063A5F8530233B /* PersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		37E3A2A1A0304EEC6DD2BE68 /* Domain */ = {
+			isa = PBXGroup;
+			children = (
+				5C6EB895A9CD033C10C73FAD /* Recurrence.swift */,
+				AE8193BABC801A6FD714C72C /* TaskFilter.swift */,
+				4EE9C56A253E767DDCA1752A /* TaskSnapshot.swift */,
+				8B36675AC0477529B6B67999 /* TaskSort.swift */,
+			);
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		4297135AEA32E195E760A3BD /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				B7064B211660C843E75AE09B /* CalendarView.swift */,
+				EB5AF7B3B7F1C4825AE48BB9 /* ContentView.swift */,
+				809575FA29D78ECC0D43B6C0 /* QuickAddView.swift */,
+				F69A7B7B8BD9F4176ECB189D /* SettingsView.swift */,
+				C03A4D42A2D59D89EB0C5F9F /* SidebarView.swift */,
+				EEF368421197B10F8159DF08 /* TaskDetailView.swift */,
+				51898026337D21592B4D7EE9 /* TaskListView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		60390A384346484DF051917E /* Veyra */ = {
+			isa = PBXGroup;
+			children = (
+				6BF00F2164F1077234E4467A /* App */,
+				37E3A2A1A0304EEC6DD2BE68 /* Domain */,
+				9B63AC2076AEC11C5FBE7006 /* Models */,
+				885698131CE32A42FC30CCDE /* Persistence */,
+				82922A97F4F2895C30525EFF /* Resources */,
+				4297135AEA32E195E760A3BD /* Views */,
+			);
+			path = Veyra;
+			sourceTree = "<group>";
+		};
+		6BF00F2164F1077234E4467A /* App */ = {
+			isa = PBXGroup;
+			children = (
+				DA366F61C2225CF449BE1C95 /* VeyraApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		773E60267FFC470804884D0E = {
+			isa = PBXGroup;
+			children = (
+				60390A384346484DF051917E /* Veyra */,
+				E556F9F3765E8E9FA06C1888 /* VeyraTests */,
+				9A3C0581C390F2BF0F5D02AC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		82922A97F4F2895C30525EFF /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				76A96E5803C6355305B145F1 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		885698131CE32A42FC30CCDE /* Persistence */ = {
+			isa = PBXGroup;
+			children = (
+				85C22E7804E66D4629300612 /* AppModel.swift */,
+			);
+			path = Persistence;
+			sourceTree = "<group>";
+		};
+		9A3C0581C390F2BF0F5D02AC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5AD4D62E932DEF9B23BBB494 /* Veyra.app */,
+				A4BD65B46FD66373C8E2FC27 /* VeyraTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9B63AC2076AEC11C5FBE7006 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				CC4EFB9623A724F4F2420BDB /* ChecklistItem.swift */,
+				3DFE217629FA04E76A7A75C0 /* ProjectItem.swift */,
+				DB7F165C76778A0092140B13 /* TagItem.swift */,
+				F7B3200DB289F95D7C320212 /* TaskItem.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		E556F9F3765E8E9FA06C1888 /* VeyraTests */ = {
+			isa = PBXGroup;
+			children = (
+				FB6430E6CE063A5F8530233B /* PersistenceTests.swift */,
+				5AE14D19F8ABDC7906763185 /* RecurrenceTests.swift */,
+				04EFA503304533132DE7B469 /* TaskFilterTests.swift */,
+				3511FD3DFC82B5C7617D573C /* TaskSortTests.swift */,
+			);
+			path = VeyraTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4A969BB7CEFF4B79563FA6F1 /* VeyraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 01B8520A7D01E50458FE964C /* Build configuration list for PBXNativeTarget "VeyraTests" */;
+			buildPhases = (
+				7D38B5D5847E648133FF084C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B0A5EF4150946E9C946975D2 /* PBXTargetDependency */,
+			);
+			name = VeyraTests;
+			packageProductDependencies = (
+			);
+			productName = VeyraTests;
+			productReference = A4BD65B46FD66373C8E2FC27 /* VeyraTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AD0F942C0AD87E0B0AFF0054 /* Veyra */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 34266A28DB1D4F0076B1CBA9 /* Build configuration list for PBXNativeTarget "Veyra" */;
+			buildPhases = (
+				F2643EBFC956F7E7C39D6AA9 /* Sources */,
+				5EF3E41CFE82AA0B1A5A6341 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Veyra;
+			packageProductDependencies = (
+			);
+			productName = Veyra;
+			productReference = 5AD4D62E932DEF9B23BBB494 /* Veyra.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1E381E2805F0134CBA363BF4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					4A969BB7CEFF4B79563FA6F1 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					AD0F942C0AD87E0B0AFF0054 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6C04186CA1194A681883AA26 /* Build configuration list for PBXProject "Veyra" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 773E60267FFC470804884D0E;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 9A3C0581C390F2BF0F5D02AC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AD0F942C0AD87E0B0AFF0054 /* Veyra */,
+				4A969BB7CEFF4B79563FA6F1 /* VeyraTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5EF3E41CFE82AA0B1A5A6341 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F09C42A7EDA80D5A853C9133 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7D38B5D5847E648133FF084C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8692000AA25AE923C19E2772 /* PersistenceTests.swift in Sources */,
+				B3C31125F44ED593E2D5B31A /* RecurrenceTests.swift in Sources */,
+				119D0FCACEAFBD49B009A480 /* TaskFilterTests.swift in Sources */,
+				FB5685EEB196F511677291F8 /* TaskSortTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F2643EBFC956F7E7C39D6AA9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E58762AFD6072F7E85D519CD /* AppModel.swift in Sources */,
+				0F65178829BCF407D9631373 /* CalendarView.swift in Sources */,
+				1431DC0B6768C67AD9DF9644 /* ChecklistItem.swift in Sources */,
+				BB72A0363D5ED1A9E94E5A00 /* ContentView.swift in Sources */,
+				972E740CA0EDDDE974FF9886 /* ProjectItem.swift in Sources */,
+				1EDF43C8197DE2ACA87D25E7 /* QuickAddView.swift in Sources */,
+				75AE6AFC9A6BD6E835E9EDFD /* Recurrence.swift in Sources */,
+				9E135BB6E46B6AFE846CAD1F /* SettingsView.swift in Sources */,
+				1552E0AD42D411D8183EFF7F /* SidebarView.swift in Sources */,
+				3E2FA390B0075E503D5E390A /* TagItem.swift in Sources */,
+				BF6B20D340E605F0A0948BCB /* TaskDetailView.swift in Sources */,
+				49876EB271EF9E9FE6CE23E1 /* TaskFilter.swift in Sources */,
+				878BFF326FAD24EAC093DD72 /* TaskItem.swift in Sources */,
+				15F70363866A2CF461C17F45 /* TaskListView.swift in Sources */,
+				6B00E52D07207EA50E3C72E5 /* TaskSnapshot.swift in Sources */,
+				52BEB99E1F9E22F47A8505B3 /* TaskSort.swift in Sources */,
+				231ED9DB51CCDB4BED32A1EB /* VeyraApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B0A5EF4150946E9C946975D2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AD0F942C0AD87E0B0AFF0054 /* Veyra */;
+			targetProxy = FFB2E4DCBA9D915ADB5A3809 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2B493C3FDE70E6835B6C1CE0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.veyra.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Veyra.app/Contents/MacOS/Veyra";
+			};
+			name = Release;
+		};
+		4DFDA6C816F221410BD8CA16 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Veyra;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Veyra";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.veyra.app;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		66D4087C872F0C5CDF716503 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.veyra.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Veyra.app/Contents/MacOS/Veyra";
+			};
+			name = Debug;
+		};
+		8CB2F79AD8FEAB46F7ED9425 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Veyra;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Veyra";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.veyra.app;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		AE67A89CD4FF76135B9D9C6E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		EFD74D07B3E86416F8B077C7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		01B8520A7D01E50458FE964C /* Build configuration list for PBXNativeTarget "VeyraTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				66D4087C872F0C5CDF716503 /* Debug */,
+				2B493C3FDE70E6835B6C1CE0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		34266A28DB1D4F0076B1CBA9 /* Build configuration list for PBXNativeTarget "Veyra" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DFDA6C816F221410BD8CA16 /* Debug */,
+				8CB2F79AD8FEAB46F7ED9425 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6C04186CA1194A681883AA26 /* Build configuration list for PBXProject "Veyra" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EFD74D07B3E86416F8B077C7 /* Debug */,
+				AE67A89CD4FF76135B9D9C6E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1E381E2805F0134CBA363BF4 /* Project object */;
+}

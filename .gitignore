@@ -1,0 +1,8 @@
+.DS_Store
+.tools/
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+docs/reverse-engineering/raw/
+*.log

@@ -1,0 +1,75 @@
+import Foundation
+
+public enum TaskFilter: Equatable, Sendable {
+    case inbox
+    case today
+    case upcoming(Int)
+    case all
+    case project(UUID)
+    case tag(String)
+    case priority(Int)
+    case search(String)
+
+    public var title: String {
+        switch self {
+        case .inbox: "Inbox"
+        case .today: "Today"
+        case .upcoming(let days): "Next \(days) Days"
+        case .all: "All Tasks"
+        case .project: "Project"
+        case .tag(let tag): "#\(tag)"
+        case .priority(let priority): priorityTitle(priority)
+        case .search(let query): "Search: \(query)"
+        }
+    }
+
+    private func priorityTitle(_ priority: Int) -> String {
+        switch priority {
+        case 3: "High Priority"
+        case 2: "Medium Priority"
+        case 1: "Low Priority"
+        default: "No Priority"
+        }
+    }
+}
+
+public enum TaskFilterEngine {
+    public static func matches(
+        _ task: TaskSnapshot,
+        filter: TaskFilter,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Bool {
+        if task.isCompleted { return false }
+
+        switch filter {
+        case .inbox:
+            return task.projectID == nil
+        case .today:
+            let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+            if let due = task.dueDate, due < endOfToday { return true }
+            if let start = task.startDate, start < endOfToday { return true }
+            return false
+        case .upcoming(let days):
+            guard let start = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
+                  let end = calendar.date(byAdding: .day, value: days, to: start) else { return false }
+            if let due = task.dueDate, due >= start && due < end { return true }
+            if let startDate = task.startDate, startDate >= start && startDate < end { return true }
+            return false
+        case .all:
+            return true
+        case .project(let id):
+            return task.projectID == id
+        case .tag(let tag):
+            return task.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+        case .priority(let priority):
+            return task.priority == priority
+        case .search(let query):
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return true }
+            return task.title.localizedCaseInsensitiveContains(trimmed)
+                || task.notes.localizedCaseInsensitiveContains(trimmed)
+                || task.tags.contains { $0.localizedCaseInsensitiveContains(trimmed) }
+        }
+    }
+}

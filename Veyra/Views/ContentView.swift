@@ -18,6 +18,9 @@ struct ContentView: View {
         NavigationSplitView {
             HStack(spacing: 0) {
                 SidebarRailView(showingTrash: $showingTrash)
+                    // Raise the rail above the sidebar so its hover tooltip can extend
+                    // past the 58pt column without being covered by the sidebar.
+                    .zIndex(10)
                 Divider()
                 SidebarView(showingTrash: $showingTrash)
             }

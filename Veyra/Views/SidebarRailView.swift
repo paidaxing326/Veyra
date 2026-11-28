@@ -247,7 +247,7 @@ struct SidebarRailView: View {
                 }
             }
             .animation(.easeOut(duration: 0.12), value: isHovered)
-            .help(Text(label))
+            .accessibilityHint(Text(label))
             .zIndex(1)
     }
 }

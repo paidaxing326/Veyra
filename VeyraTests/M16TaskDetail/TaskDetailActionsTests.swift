@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import UserNotifications
 @testable import Veyra
 
 /// M1.6-C: the model-level half of the new task-detail actions — subtasks, tags,
@@ -10,6 +11,9 @@ final class TaskDetailActionsTests: XCTestCase {
     private var task: TaskItem!
 
     override func setUp() async throws {
+        // The suite schedules real local notifications; a backlog makes
+        // UNUserNotificationCenter.add block for minutes in a long test run.
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         model = AppModel(inMemory: true)
         model.addTask(title: "Quarterly report", notes: "Summarise Q3.")
         task = model.tasks.first { $0.title == "Quarterly report" }

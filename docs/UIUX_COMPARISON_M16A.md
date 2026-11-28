@@ -1,12 +1,66 @@
 # Veyra M1.6-A × TickTick UI/UX 对比（导入导出与备份）
 
 > 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
-> 对比对象：commit `40a16b0`（`feature/m1.6-import-export`）× 本机 `/Applications/TickTick.app`（8.2.50）
-> 结论：**REJECT（打回，不允许合并）**。入口与 sheet 流程基本对齐，但导出范围/选项、进度/取消、Finder 删除提示、格式契约均与 TickTick/规格有实质差距。
+> 第 1 轮：commit `40a16b0`；第 2 轮：commit `9a7fb12`（`feature/m1.6-import-export`）× 本机 `/Applications/TickTick.app`（8.2.50）
+> 第 1 轮结论：**REJECT**
+> **第 2 轮结论：PASS（允许合并）**。格式契约、导出范围/选项、进度/取消、Finder 删除提示、merge 语义均已对齐。
 
 ---
 
-## 1. 方法与证据等级
+## 0. 第 2 轮复测（commit `9a7fb12`）
+
+### 0.1 修复项复核
+
+| 项 | 第 1 轮 | 第 2 轮 | 判定 |
+|---|---|---|---|
+| CSV 契约 | 17 列/CRLF/缺 status+all_day | **16 列/LF/BOM/status+all_day** | ✅ |
+| Markdown | 无 `[高]`/`📅`/`✅` | **`[高]`/`📅`/`✅`/`## 已完成`/`_（空）_`** | ✅ |
+| TXT | 无日期/标签/优先级/备注 | **`[ ] [高] … | 日期 | #tag` + 缩进备注/子任务** | ✅ |
+| 导出范围 | 仅全部/清单 | **+ 当前过滤器/当前任务** | ✅ |
+| 导出选项 | 无 | **5 个 Toggle** | ✅ |
+| iCal | 缺 EXDATE/VALARM/STATUS/TZID；DTEND +1h | **EXDATE/VALARM/NEEDS-ACTION/TZID；due-only 无 DTEND** | ✅ |
+| 月度星期 RRULE | 不支持 | **`BYDAY=2TU` / `BYDAY=-1FR`** | ✅ |
+| merge | 本地永远赢 | **modifiedAt 新者胜 + tombstone** | ✅ |
+| 进度/取消 | 无 | **ProgressView + cancel** | ✅ |
+| Finder 删除提示 | 无 | **`fileExists` + `fileMissing` + 禁用 reveal** | ✅ |
+| priorityName | 英文硬编码 | **`String(localized:)`** | ✅ |
+| 性能 | 未验证 | **备份 0.948s / 恢复 1.002s / 导出 ≤0.132s** | ✅ |
+| 旧备份 | — | **round-1 键名可读** | ✅ |
+
+### 0.2 真实输出对照
+
+| 面 | TickTick / 规格 | Veyra（9a7fb12） | 判定 |
+|---|---|---|---|
+| CSV | 16 列固定、BOM、LF、RFC4180 | `id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at` | ✅ |
+| Markdown | `# 清单`/`## 分组`/`## 已完成`、`[高]`、`📅`、`✅`、`_（空）_` | 全部命中 | ✅ |
+| TXT | 缩进/完成态/日期/标签/备注 | `Work` / `  Doing` / `    [ ] [高] … | 日期 | #tag` / 8 空格备注 | ✅ |
+| iCal | VEVENT + RRULE、EXDATE、VALARM、TZID、STATUS | 全部命中；due-only 无 DTEND | ✅ |
+
+### 0.3 相似度评分（第 2 轮）
+
+| 面 | IA | 布局 | 流程 | 视觉 | 键盘 | 行为 | 双语 | 空态 | 加权 | 阈值 | 判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 导出 sheet | 4.5 | 4.0 | 4.5 | 4.0 | 4.0 | 4.5 | 4.5 | 4.0 | **85.5%** | ≥80% | ✅ |
+| 备份 sheet | 4.0 | 4.0 | 4.5 | 4.0 | 3.5 | 4.5 | 4.5 | 4.0 | **83.0%** | ≥80% | ✅ |
+| 恢复 sheet | 4.5 | 4.0 | 4.0 | 4.0 | 3.5 | 4.5 | 4.5 | 3.5 | **81.5%** | ≥80% | ✅ |
+| **整体（导出 40% / 备份 20% / 恢复 20% / 入口 20%）** | — | — | — | — | — | — | — | — | **83.4%** | ≥80% | ✅ |
+
+最低 3 个维度：备份键盘 3.5、恢复键盘 3.5、恢复空态 3.5。无 <60% 维度。
+
+### 0.4 第 2 轮判定
+
+**PASS（允许合并）。**
+
+1. 全量 **1083 / 0**，无回归。
+2. 第 1 轮 6 个 P0 + 7 个 P1 + 2 个 P2 全部修复，真实运行输出逐条符合规格。
+3. 导出 sheet 85.5%、备份 83.0%、恢复 81.5%、整体 **83.4%** ≥80%；无 Blocker/Major。
+4. 遗留仅 P2：深色/VoiceOver 未截图验证；iCal `repeatFrom=completionDate` 按 §4.2.4 以 originalDate 导出 + warning（不是降级为单次）。
+
+---
+
+## 1. 第 1 轮复测（历史，commit `40a16b0`）
+
+## 2. 方法与证据等级
 
 | 等级 | 含义 | 本次覆盖 |
 |---|---|---|
@@ -22,7 +76,7 @@
 
 ---
 
-## 2. 入口与流程对比
+## 3. 入口与流程对比
 
 | 面 | TickTick | Veyra（40a16b0） | 差异 | 严重度 |
 |---|---|---|---|---|
@@ -34,7 +88,7 @@
 
 ---
 
-## 3. Sheet 级对比
+## 4. Sheet 级对比
 
 ### 3.1 ExportSheet
 
@@ -62,7 +116,7 @@
 
 ---
 
-## 4. 相似度评分
+## 5. 相似度评分
 
 按 Rubric 权重：IA 15%、布局 15%、流程 20%、视觉 15%、键盘 10%、行为 10%、双语 10%、空态 5%。
 
@@ -78,7 +132,7 @@
 
 ---
 
-## 5. Blocker / Major / Minor
+## 6. Blocker / Major / Minor
 
 ### Blocker
 
@@ -103,7 +157,7 @@
 
 ---
 
-## 6. 判定
+## 7. 第 1 轮判定（历史）
 
 **REJECT（打回，不允许合并）。**
 

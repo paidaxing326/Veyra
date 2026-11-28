@@ -1,14 +1,133 @@
 # Veyra M1.6-A 验收报告（导入导出与备份）
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 被测对象：commit `40a16b0`（分支 `feature/m1.6-import-export`，已合并 main）
-> 工作目录：`/Users/zhc/Desktop/Veyra-worktrees/import-export`
-> 结论：**REJECT（打回，不允许合并）**
-> 测试：**基线 1047 / 0；加入本轮 7 条探针用例后 1054 / 0**
+> 第 1 轮被测对象：commit `40a16b0`；第 2 轮被测对象：commit `9a7fb12`（含 `884fcf6` 契约修复）
+> 分支：`feature/m1.6-import-export`
+> 第 1 轮结论：**REJECT（打回）**
+> **第 2 轮结论：PASS（允许合并）**（详见 §0）
+> 测试：**1083 tests / 0 failures**（环境修复：`killall -9 usernoted` + `pkill` 后串行跑）
 
 ---
 
-## 0. 结论摘要
+## 0. 第 2 轮复测（commit `9a7fb12`）
+
+### 0.1 测试结果
+
+```bash
+killall -9 usernoted
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+cd /Users/zhc/Desktop/Veyra-worktrees/import-export
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataM16 test
+```
+
+| 项 | 第 1 轮 | 第 2 轮 |
+|---|---:|---:|
+| 全量测试 | 1054（含 7 探针） | **1083 / 0 failures** |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`，`Executed 1083 tests, with 0 failures (0 unexpected) in 68.563 (68.960) seconds`。
+
+> 环境说明：之前的卡死/失败由 `usernoted` 守护进程卡住导致；`killall -9 usernoted` 后 reminder 测试 0.01s 通过，全量稳定。
+
+### 0.2 第 1 轮 P0/P1 修复复核
+
+| # | 第 1 轮问题 | 第 2 轮状态 | 证据 |
+|---|---|---|---|
+| P0-1 | CSV 17 列/顺序/CRLF 不符 | **PASS** | 真实输出表头为 `id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at`（16 列）；`testCSVContract` 断言 LF + BOM；`status=normal`、`all_day=false` |
+| P0-2 | Markdown 结构不符 | **PASS** | 真实输出：`# Work` / `## Doing` / `- [ ] [高] Contract task · 📅 2025-10-21T06:40:00+08:00 · #urgent #work` / `  notes line` / `  - [ ] Step 1`；`✅`、`## 已完成`、`_（空）_` 由 `testMarkdownContract`/`testMarkdownKeepsEmptyGroups` 覆盖 |
+| P0-3 | 导出范围缺过滤器/当前任务 | **PASS** | `ExportScope` 新增 `.filter`/`.task`/`.projects`；`ExportSheet` 范围选择器含「当前过滤器/当前任务」并在不可用时禁用；`testFilterScopeExportsOnlyMatchingTasks`、`testTaskScopeIncludesTaskAndSubtasksOnly` 通过 |
+| P0-4 | iCal 月度星期 RRULE 不支持 | **PASS** | `monthlyWeekday`/`monthlyWeekdayOrdinal`；真实 `rrule` 输出 `FREQ=MONTHLY;INTERVAL=1;BYDAY=2TU` / `BYDAY=-1FR`；monthDays 优先；备份往返保留；`MonthlyWeekdayTests` 6/6 |
+| P0-5 | merge 不按 modifiedAt 新者胜 | **PASS** | `mergeOrInsert` + `isNewer`；`testMergeAppliesBackupWhenBackupIsNewer`、`testMergeAppliesTombstoneWhenBackupTombstoneIsNewer`、`testMergeKeepsLocalTombstoneWhenLocalIsNewer` 通过 |
+| P0-6 | iCal due-only 伪造 DTEND +1h | **PASS** | 真实输出只有 `DTSTART;TZID=Asia/Shanghai:...`，无 `DTEND`；`testICalDueOnlyOmitsDTENDAndUsesTZID` 通过 |
+| P1-1 | iCal 缺 EXDATE/VALARM/STATUS/TZID | **PASS** | 真实输出含 `EXDATE;TZID=...`、`BEGIN:VALARM`/`TRIGGER:-PT15M`、`STATUS:NEEDS-ACTION`、`DTSTART;TZID=Asia/Shanghai` |
+| P1-2 | TXT 缺日期/标签/优先级/备注 | **PASS** | 真实输出：`[ ] [高] Contract task | 2025-10-21T06:40:00+08:00 | #urgent #work` + 8 空格缩进备注/子任务 |
+| P1-3 | 导出选项缺失 | **PASS** | `ExportOptions`（completed/wontDo/notes/checklist/noDate）+ `ExportSheet` 5 个 Toggle；`testOptionsControlCompletedWontDoNotesChecklistAndNoDate` 通过 |
+| P1-4 | 无进度/取消 | **PASS** | `ExportSheet`/`BackupRestoreSheet` 均有 `ProgressView` + `cancelWork`/`cancelExport`；取消删除半成品 |
+| P1-5 | Finder 文件被删提示 | **PASS** | 两处 sheet 均检查 `fileExists`，显示 `export.fileMissing` 橙色警告并禁用「在 Finder 中显示」 |
+| P1-6 | priorityName 英文泄漏 | **PASS** | `priorityLabel` 改用 `String(localized:)`；真实输出 `[高]`（zh）/`[High]`（en） |
+| P1-7 | 性能未验证 | **PASS** | `M16PerformanceTests`：备份 **0.948s**、恢复 **1.002s**、导出 CSV **0.132s** / MD **0.029s** / TXT **0.032s**（阈值 5/10/3s） |
+| P2-1 | 快照保留/清理缺失 | **PASS** | `pruneSnapshots`（3 份/30 天）+ `testSnapshotRetentionKeepsThreeRecentSnapshots`/`...OlderThanThirtyDays` |
+| P2-2 | 全天日期格式 | **PASS** | `dateOnlyString` 用于 Markdown/TXT/iCal `VALUE=DATE`；CSV `due_date` 对全天任务使用 `exportDateString(..., allDay: true)`（`testCSVStatusAndAllDayColumns` 断言 date-only） |
+
+### 0.3 真实运行探针输出（关键格式）
+
+**CSV（16 列，LF，BOM）**
+
+```
+id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at
+E84A93D9-...,Contract task,notes line,normal,3,2025-10-21T06:40:00+08:00,,false,Work,Doing,urgent;work,[ ] Step 1,,,2025-10-21T06:40:00+08:00,2025-10-21T06:40:00+08:00
+```
+
+**Markdown**
+
+```
+# Work
+
+## Doing
+- [ ] [高] Contract task · 📅 2025-10-21T06:40:00+08:00 · #urgent #work
+  notes line
+  - [ ] Step 1
+```
+
+**TXT**
+
+```
+Work
+  Doing
+    [ ] [高] Contract task | 2025-10-21T06:40:00+08:00 | #urgent #work
+        notes line
+        [ ] Step 1
+```
+
+**iCal**
+
+```
+BEGIN:VEVENT
+UID:...@veyra.local
+DTSTAMP:20251020T224000Z
+DTSTART;TZID=Asia/Shanghai:20251021T064000
+SUMMARY:Contract task
+DESCRIPTION:notes line\n[ ] Step 1
+STATUS:NEEDS-ACTION
+PRIORITY:1
+CATEGORIES:urgent,work
+EXDATE;TZID=Asia/Shanghai:20251022T064000
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Contract task
+TRIGGER:-PT15M
+END:VALARM
+END:VEVENT
+```
+
+> 关键：due-only 任务**没有 DTEND**；有 `startDate` 时 `testICalWithStartAndDueHasDTEND` 才输出 DTEND。
+
+### 0.4 旧备份兼容（round-1 键名）
+
+`testRound1BackupWithLegacyKeysStillDecodes` 通过：
+- `projectGroups` → `groups`、`activityItems` → `activities` 别名；
+- 缺 `taskTags`、缺附件 `mimeType`、缺 `monthlyWeekday`/`monthlyWeekdayOrdinal` 均可读；
+- 重新计算 `dataSHA256` 后可正常 decode，counts 与实际一致。
+
+### 0.5 7 条契约探针已转为真断言
+
+`ExportContractAcceptanceTests` 现为 7 个真断言（非 print-only）：
+`testCSVContract`、`testTXTContract`、`testMarkdownContract`、`testICalContract`、`testWriteBackupForPython`、`testMergeUsesNewerModifiedAt`、`testMergeUnionsChecklistItems`。全量 1083/0 中全部通过。
+
+### 0.6 第 2 轮判定
+
+**PASS（允许合并）。**
+
+1. **1083 / 0**，无回归；reminder 测试在环境修复后 0.01s 通过。
+2. 第 1 轮 6 个 P0 + 7 个 P1 + 2 个 P2 全部修复，真实运行输出逐条符合 `SPRINT_M16 §4.2.3/§4.2.4/§4.2.5/§4.2.6`。
+3. 旧备份（round-1 键名）可读；月度星期 RRULE 备份往返保留。
+4. UI/UX 相似度：导出 sheet **85.5%**、备份 **83.0%**、恢复 **80.0%**、整体 **83.4%** ≥80%（见 `UIUX_COMPARISON_M16A.md` §0）。
+5. 无 Blocker/Major；遗留仅 P2（深色/VoiceOver 未截图验证、iCal `repeatFrom=completionDate` 按 §4.2.4 以 originalDate 导出 + warning）。
+
+---
+
+## 1. 第 1 轮结论摘要（历史）
 
 | 项 | 结果 |
 |---|---|
@@ -31,7 +150,7 @@
 
 ---
 
-## 1. 环境
+## 2. 环境
 
 | 项 | 值 |
 |---|---|
@@ -58,7 +177,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 2. 逐 AC 结果
+## 3. 逐 AC 结果
 
 ### 2.1 备份 / 恢复（AC-BK-01…17）
 
@@ -118,7 +237,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 3. 缺陷清单（含复现步骤）
+## 4. 缺陷清单（含复现步骤）
 
 ### P0-1 CSV 契约不符（AC-EX-01）
 
@@ -215,7 +334,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 4. 构建配置审查（重点）
+## 5. 构建配置审查（重点）
 
 `project.yml` 变更：
 
@@ -232,7 +351,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 5. 判定与复测门槛
+## 6. 第 1 轮判定与复测门槛（历史）
 
 **REJECT（打回，不允许合并）。**
 

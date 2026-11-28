@@ -10,6 +10,8 @@ enum SidebarSelection: Hashable {
     case completed
     case project(UUID)
     case tag(UUID)
+    /// A saved smart list (`FilterItem`).
+    case filter(UUID)
 }
 
 @MainActor
@@ -22,6 +24,9 @@ final class AppModel: ObservableObject {
     @Published var tags: [TagItem] = []
     @Published var checklistItems: [ChecklistItem] = []
     @Published var filters: [FilterItem] = []
+    /// Every repeat exception in the store, newest last. Small enough to keep in
+    /// memory so views can mark "this occurrence is an exception" without a fetch.
+    @Published var repeatExceptions: [RepeatException] = []
     @Published var selectedTaskID: UUID?
     @Published var selection: SidebarSelection = .inbox
     @Published var searchText: String = ""
@@ -54,13 +59,32 @@ final class AppModel: ObservableObject {
     /// two commands. Armed by a completion, disarmed on the next turn.
     private var completionCoalescingArmed = false
 
-    init(inMemory: Bool = false) {
+    /// How long a task stays in the Trash before it is purged automatically.
+    /// TickTick's default is 30 days; the requirement keeps the same figure.
+    static let trashRetention: TimeInterval = 30 * 24 * 60 * 60
+
+    /// - Parameters:
+    ///   - inMemory: use an ephemeral store (tests, previews).
+    ///   - storeURL: explicit store location. `nil` uses the app's default store.
+    ///   - autoPurgeTrash: run the 30-day Trash sweep during launch.
+    init(
+        inMemory: Bool = false,
+        storeURL: URL? = nil,
+        autoPurgeTrash: Bool = true
+    ) {
         let schema = Schema(VeyraSchema.entities)
-        let configuration = ModelConfiguration(
-            "Veyra",
-            schema: schema,
-            isStoredInMemoryOnly: inMemory
-        )
+        let configuration: ModelConfiguration
+        if let storeURL {
+            // Explicit location wins: used by migration tests and by any future
+            // "open a different library" affordance.
+            configuration = ModelConfiguration("Veyra", schema: schema, url: storeURL)
+        } else {
+            configuration = ModelConfiguration(
+                "Veyra",
+                schema: schema,
+                isStoredInMemoryOnly: inMemory
+            )
+        }
 
         do {
             container = try ModelContainer(for: schema, configurations: [configuration])
@@ -71,6 +95,14 @@ final class AppModel: ObservableObject {
         context = ModelContext(container)
         context.autosaveEnabled = false
         refresh()
+
+        // Backfill the tag join table for stores created before it existed, then
+        // sweep expired Trash. Both run before the first frame is drawn, so neither
+        // can block the UI; neither produces an undo entry.
+        reconcileTaskTagJoins()
+        if autoPurgeTrash {
+            purgeTrash(olderThan: Self.trashRetention)
+        }
     }
 
     // MARK: - Derived collections
@@ -116,6 +148,10 @@ final class AppModel: ObservableObject {
                 return .tag(tag.name)
             }
             return .all
+        case .filter(let id):
+            // A deleted smart list degrades to "All Tasks" instead of an empty screen.
+            guard filters.contains(where: { $0.id == id }) else { return .all }
+            return .savedFilter(id)
         }
     }
 
@@ -129,6 +165,19 @@ final class AppModel: ObservableObject {
 
     var filteredTasks: [TaskItem] {
         let filter = currentFilter
+
+        // Saved smart lists are evaluated from the rule stored on the `FilterItem`;
+        // `TaskFilterEngine` cannot see the store, so this case never reaches it.
+        if case .savedFilter(let id) = filter {
+            guard let item = filters.first(where: { $0.id == id }),
+                  let rule = item.rule else { return [] }
+            let includeCompleted = includesCompletedTasks
+            let matching = tasks(matching: rule).filter {
+                includeCompleted || (!$0.isCompleted && $0.status != .wontDo)
+            }
+            return applySort(matching)
+        }
+
         let candidates = activeTasks
         let snapshots = candidates.map(\.snapshot)
         let matchingIDs = Set(
@@ -153,6 +202,12 @@ final class AppModel: ObservableObject {
             }
         }
 
+        return applySort(matching)
+    }
+
+    /// Applies the current `sort` to an already-matched list, preserving order for
+    /// snapshots that compare equal.
+    private func applySort(_ matching: [TaskItem]) -> [TaskItem] {
         let sorted = matching.map(\.snapshot).sorted { sort.compare($0, $1) }
         let order = Dictionary(
             sorted.enumerated().map { ($1.id, $0) },
@@ -225,12 +280,16 @@ final class AppModel: ObservableObject {
         let filterDescriptor = FetchDescriptor<FilterItem>(
             sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
         )
+        let exceptionDescriptor = FetchDescriptor<RepeatException>(
+            sortBy: [SortDescriptor(\.originalDate), SortDescriptor(\.createdAt)]
+        )
 
         tasks = (try? context.fetch(taskDescriptor)) ?? []
         projects = (try? context.fetch(projectDescriptor)) ?? []
         tags = (try? context.fetch(tagDescriptor)) ?? []
         checklistItems = (try? context.fetch(checklistDescriptor)) ?? []
         filters = (try? context.fetch(filterDescriptor)) ?? []
+        repeatExceptions = (try? context.fetch(exceptionDescriptor)) ?? []
 
         registerForeignChangesIfNeeded()
         rebuildBaselines()
@@ -411,6 +470,8 @@ final class AppModel: ObservableObject {
             save()
             refresh()
         }
+        // Undo can restore a snapshot whose tags differ from the join rows.
+        reconcileTaskTagJoins()
     }
 
     // MARK: - Tasks
@@ -452,6 +513,7 @@ final class AppModel: ObservableObject {
             task.occurrenceIndex = 0
         }
         context.insert(task)
+        insertTaskTagRows(for: task)
         save()
         refresh()
         selectedTaskID = task.id
@@ -464,6 +526,7 @@ final class AppModel: ObservableObject {
     func deleteTask(_ task: TaskItem) {
         ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
         if selectedTaskID == task.id { selectedTaskID = nil }
+        deleteTaskTagRows(taskID: task.id)
         context.delete(task)
         save()
         refresh()
@@ -497,6 +560,7 @@ final class AppModel: ObservableObject {
         if selectedTaskID == task.id { selectedTaskID = nil }
         let taskID = task.id
         withAutoUndoSuppressed {
+            deleteTaskTagRows(taskID: taskID)
             context.delete(task)
             save()
             refresh()
@@ -511,6 +575,7 @@ final class AppModel: ObservableObject {
         let identifiers = trashed.map(\.id)
         withAutoUndoSuppressed {
             for task in trashed {
+                deleteTaskTagRows(taskID: task.id)
                 context.delete(task)
             }
             save()
@@ -521,6 +586,38 @@ final class AppModel: ObservableObject {
                 await ReminderService.shared.cancelAll(taskID: id)
             }
         }
+    }
+
+    /// Permanently deletes every task that has sat in the Trash longer than
+    /// `retention` (30 days by default). Returns how many rows were purged.
+    ///
+    /// Runs during launch, before the first frame is drawn, so the Trash never grows
+    /// without bound and the sweep cannot stall the UI. Also reusable for a manual
+    /// "clean now" action.
+    @discardableResult
+    func purgeTrash(
+        olderThan retention: TimeInterval = AppModel.trashRetention,
+        now: Date = .now
+    ) -> Int {
+        let cutoff = now.addingTimeInterval(-retention)
+        let expired = trashedTasks.filter { ($0.deletedAt ?? now) < cutoff }
+        guard !expired.isEmpty else { return 0 }
+
+        let identifiers = expired.map(\.id)
+        withAutoUndoSuppressed {
+            for task in expired {
+                deleteTaskTagRows(taskID: task.id)
+                context.delete(task)
+            }
+            save()
+            refresh()
+        }
+        Task { @MainActor in
+            for id in identifiers {
+                await ReminderService.shared.cancelAll(taskID: id)
+            }
+        }
+        return expired.count
     }
 
     func toggleCompletion(_ task: TaskItem) {
@@ -585,7 +682,16 @@ final class AppModel: ObservableObject {
         completedAt: Date
     ) -> TaskItem? {
         let engine = RecurrenceEngine(calendar: .current, timeZone: .current)
-        let anchor = task.dueDate ?? completedAt
+        let exceptions = task.seriesID.map { repeatExceptions(for: $0) } ?? []
+
+        // An occurrence that was moved by an override still advances from its
+        // *original* date, so the series stays on its own grid.
+        let anchor: Date
+        if let override = exceptions.first(where: { $0.taskID == task.id && $0.kind == .override }) {
+            anchor = override.originalDate
+        } else {
+            anchor = task.dueDate ?? completedAt
+        }
 
         // `originalDate` advances from the original due date. `completionDate` and
         // `calendarDefault` are measured from completion so expired occurrences are
@@ -596,9 +702,10 @@ final class AppModel: ObservableObject {
             after: reference,
             rule: rule,
             anchor: anchor,
-            completion: completedAt
+            completion: completedAt,
+            exceptions: exceptions.map(\.exception)
         ) else {
-            // The series has ended (count reached or until passed).
+            // The series has ended (count reached, until passed, or split).
             return nil
         }
 
@@ -626,6 +733,7 @@ final class AppModel: ObservableObject {
             reminderOffsets: task.reminderOffsets
         )
         context.insert(nextTask)
+        insertTaskTagRows(for: nextTask)
 
         // Carry the unfinished checklist over so a recurring task keeps its steps.
         let unfinished = checklistItems
@@ -766,6 +874,7 @@ final class AppModel: ObservableObject {
         }
         task.tags = normalized
         ensureTagsExist(normalized)
+        syncTaskTagJoin(for: task)
         task.modifiedAt = .now
         save()
         refresh()
@@ -779,6 +888,7 @@ final class AppModel: ObservableObject {
         }
         task.tags.append(trimmed)
         ensureTagsExist([trimmed])
+        syncTaskTagJoin(for: task)
         task.modifiedAt = .now
         save()
         refresh()
@@ -786,6 +896,7 @@ final class AppModel: ObservableObject {
 
     func removeTag(_ tag: String, from task: TaskItem) {
         task.tags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
+        syncTaskTagJoin(for: task)
         task.modifiedAt = .now
         save()
         refresh()
@@ -800,6 +911,309 @@ final class AppModel: ObservableObject {
             guard !name.isEmpty, existing.insert(name).inserted else { continue }
             context.insert(TagItem(name: name))
         }
+    }
+
+    // MARK: - TaskTag join
+
+    /// Every tag name indexed for a task. Mirrors `task.tags` by construction; read
+    /// `task.tags` for display and use this only for query-side work.
+    func tagNames(for taskID: UUID) -> [String] {
+        taskTagRows(taskID: taskID).map(\.tagName)
+    }
+
+    /// All `(taskID, tagName)` pairs in the store, for export and diagnostics.
+    var taskTagPairs: [(taskID: UUID, tagName: String)] {
+        let rows = (try? context.fetch(FetchDescriptor<TaskTag>())) ?? []
+        return rows.map { ($0.taskID, $0.tagName) }
+    }
+
+    private func taskTagRows(taskID: UUID) -> [TaskTag] {
+        var descriptor = FetchDescriptor<TaskTag>(sortBy: [SortDescriptor(\.createdAt)])
+        descriptor.predicate = #Predicate<TaskTag> { $0.taskID == taskID }
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Indexes a freshly created task's tags. Does not save; callers save once.
+    /// Duplicate spellings of the same tag collapse so the `(taskID, tagName)` pair
+    /// really is unique.
+    private func insertTaskTagRows(for task: TaskItem) {
+        let taskID = task.id
+        var seen = Set<String>()
+        for raw in task.tags {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, seen.insert(name.lowercased()).inserted else { continue }
+            context.insert(TaskTag(taskID: taskID, tagName: name))
+        }
+    }
+
+    /// Makes one task's join rows agree with `task.tags`. Idempotent: a task whose
+    /// tags did not change writes nothing.
+    private func syncTaskTagJoin(for task: TaskItem) {
+        guard !task.isDeleted else { return }
+        syncTaskTagJoin(for: task, existing: taskTagRows(taskID: task.id))
+    }
+
+    /// Same, with the rows supplied by the caller so a whole-store reconcile can share
+    /// one fetch instead of issuing one query per task.
+    private func syncTaskTagJoin(for task: TaskItem, existing rows: [TaskTag]) {
+        let taskID = task.id
+        let desired = task.tags
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        var present = Set<String>()
+        for row in rows {
+            guard let match = desired.first(where: {
+                $0.caseInsensitiveCompare(row.tagName) == .orderedSame
+            }) else {
+                context.delete(row)
+                continue
+            }
+            // The row mirrors the task's spelling, so a rename ("Urgent" → "URGENT")
+            // does not leave a stale label in the index.
+            if row.tagName != match { row.tagName = match }
+            present.insert(row.tagName.lowercased())
+        }
+        for name in desired where !present.contains(name.lowercased()) {
+            context.insert(TaskTag(taskID: taskID, tagName: name))
+            present.insert(name.lowercased())
+        }
+    }
+
+    /// Drops every join row of one task. Hard-deletion paths only — a soft-deleted
+    /// task keeps its rows so restoring it also restores its tags.
+    private func deleteTaskTagRows(taskID: UUID) {
+        for row in taskTagRows(taskID: taskID) {
+            context.delete(row)
+        }
+    }
+
+    /// Drops every join row of one tag, across every task that carried it.
+    private func deleteTaskTagRows(tagName: String) {
+        let rows = (try? context.fetch(FetchDescriptor<TaskTag>())) ?? []
+        for row in rows where row.tagName.caseInsensitiveCompare(tagName) == .orderedSame {
+            context.delete(row)
+        }
+    }
+
+    /// Rebuilds the whole join table from `TaskItem.tags` and removes orphans.
+    ///
+    /// Runs once per launch so a store written before the join table existed is
+    /// backfilled, and again after undo/redo (which restores `tags` from snapshots).
+    /// One fetch for all rows, one pass over the tasks: no per-task queries.
+    func reconcileTaskTagJoins() {
+        let allRows = (try? context.fetch(FetchDescriptor<TaskTag>())) ?? []
+        var rowsByTask: [UUID: [TaskTag]] = [:]
+        for row in allRows {
+            rowsByTask[row.taskID, default: []].append(row)
+        }
+
+        var liveTaskIDs = Set<UUID>()
+        for task in tasks where !task.isDeleted {
+            liveTaskIDs.insert(task.id)
+            syncTaskTagJoin(for: task, existing: rowsByTask[task.id] ?? [])
+        }
+
+        // Rows pointing at a task that no longer exists.
+        for row in allRows where !liveTaskIDs.contains(row.taskID) {
+            context.delete(row)
+        }
+
+        save()
+    }
+
+    // MARK: - Repeat exceptions
+
+    /// Every exception recorded for a series, oldest first.
+    func repeatExceptions(for seriesID: UUID) -> [RepeatException] {
+        repeatExceptions.filter { $0.seriesID == seriesID }
+    }
+
+    @discardableResult
+    func addRepeatException(
+        seriesID: UUID,
+        taskID: UUID,
+        originalDate: Date,
+        kind: RepeatExceptionKind,
+        newDate: Date? = nil
+    ) -> RepeatException {
+        let exception = insertRepeatException(
+            seriesID: seriesID,
+            taskID: taskID,
+            originalDate: originalDate,
+            kind: kind,
+            newDate: newDate
+        )
+        save()
+        refresh()
+        return exception
+    }
+
+    /// Inserts without saving so composite operations can batch their writes.
+    private func insertRepeatException(
+        seriesID: UUID,
+        taskID: UUID,
+        originalDate: Date,
+        kind: RepeatExceptionKind,
+        newDate: Date? = nil
+    ) -> RepeatException {
+        let exception = RepeatException(
+            seriesID: seriesID,
+            taskID: taskID,
+            originalDate: originalDate,
+            kind: kind,
+            newDate: newDate
+        )
+        context.insert(exception)
+        return exception
+    }
+
+    func updateRepeatException(
+        _ exception: RepeatException,
+        kind: RepeatExceptionKind,
+        newDate: Date?
+    ) {
+        guard !exception.isDeleted else { return }
+        exception.kind = kind
+        exception.newDate = newDate
+        exception.modifiedAt = .now
+        save()
+        refresh()
+    }
+
+    func deleteRepeatException(_ exception: RepeatException) {
+        guard !exception.isDeleted else { return }
+        context.delete(exception)
+        save()
+        refresh()
+    }
+
+    /// Moves `startDate` by the same number of *calendar days* the due date moved, so
+    /// the start keeps its wall-clock time instead of drifting by the raw interval
+    /// (which would turn 09:00 into 08:00 around a DST transition or a time change).
+    private func shiftStartDate(of task: TaskItem, from original: Date, to newDate: Date) {
+        guard let start = task.startDate else { return }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: original),
+            to: calendar.startOfDay(for: newDate)
+        ).day ?? 0
+        guard days != 0,
+              let shifted = calendar.date(byAdding: .day, value: days, to: start) else { return }
+        task.startDate = shifted
+    }
+
+    /// "Skip this occurrence" (REQ-REC-006).
+    ///
+    /// The current instance advances to the next valid occurrence and the skipped
+    /// date is recorded as an `exdate`, so the series keeps its own grid and future
+    /// completions never recreate the skipped occurrence.
+    ///
+    /// Returns `false` when the task is not part of a repeating series, or when the
+    /// skipped occurrence was the last one (nothing to advance to).
+    @discardableResult
+    func skipOccurrence(of task: TaskItem) -> Bool {
+        guard !task.isTrashed,
+              let rule = task.recurrenceRule,
+              let seriesID = task.seriesID,
+              let original = task.dueDate else { return false }
+
+        let engine = RecurrenceEngine(calendar: .current, timeZone: .current)
+        let existing = repeatExceptions(for: seriesID).map(\.exception)
+        guard let next = engine.nextOccurrence(
+            after: original,
+            rule: rule,
+            anchor: original,
+            exceptions: existing + [.exdate(original)]
+        ) else { return false }
+
+        _ = insertRepeatException(
+            seriesID: seriesID,
+            taskID: task.id,
+            originalDate: original,
+            kind: .exdate
+        )
+
+        task.dueDate = next
+        shiftStartDate(of: task, from: original, to: next)
+        task.occurrenceIndex += 1
+        task.modifiedAt = .now
+        save()
+        refresh()
+        scheduleReminderIfNeeded(for: task)
+        return true
+    }
+
+    /// "Only this occurrence" (REQ-REC-005): the instance moves, the series does not.
+    /// The override keeps the original date so the next completion still advances from
+    /// where the series expected this occurrence to be.
+    @discardableResult
+    func overrideOccurrence(of task: TaskItem, to newDate: Date) -> RepeatException? {
+        guard !task.isTrashed,
+              let seriesID = task.seriesID,
+              let original = task.dueDate else { return nil }
+
+        let exception = insertRepeatException(
+            seriesID: seriesID,
+            taskID: task.id,
+            originalDate: original,
+            kind: .override,
+            newDate: newDate
+        )
+
+        task.dueDate = newDate
+        shiftStartDate(of: task, from: original, to: newDate)
+        task.modifiedAt = .now
+        save()
+        refresh()
+        scheduleReminderIfNeeded(for: task)
+        return exception
+    }
+
+    /// "This and following" (REQ-REC-005): the occurrence at `task.dueDate` becomes
+    /// the first occurrence of a new series, and the old series ends there.
+    /// The remaining `count` carries over; `until` is untouched.
+    ///
+    /// Returns the new series identifier, or `nil` when the task is not repeating or
+    /// the series has no occurrences left after the split.
+    @discardableResult
+    func splitSeries(at task: TaskItem) -> UUID? {
+        guard !task.isTrashed,
+              let rule = task.recurrenceRule,
+              let oldSeriesID = task.seriesID else { return nil }
+
+        _ = insertRepeatException(
+            seriesID: oldSeriesID,
+            taskID: task.id,
+            originalDate: task.dueDate ?? .now,
+            kind: .split
+        )
+
+        var nextRule = rule
+        if let count = rule.count {
+            let remaining = count - task.occurrenceIndex
+            guard remaining > 0 else {
+                // Nothing follows the split: the series simply ends here.
+                task.recurrenceRule = nil
+                task.seriesID = nil
+                task.occurrenceIndex = 0
+                task.modifiedAt = .now
+                save()
+                refresh()
+                return nil
+            }
+            nextRule.count = remaining
+        }
+
+        let newSeriesID = UUID()
+        task.recurrenceRule = nextRule
+        task.seriesID = newSeriesID
+        task.occurrenceIndex = 0
+        task.modifiedAt = .now
+        save()
+        refresh()
+        return newSeriesID
     }
 
     // MARK: - Bulk operations
@@ -1037,8 +1451,10 @@ final class AppModel: ObservableObject {
         withAutoUndoSuppressed {
             for task in affected {
                 task.tags.removeAll { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+                syncTaskTagJoin(for: task)
                 task.modifiedAt = .now
             }
+            deleteTaskTagRows(tagName: tag.name)
             context.delete(tag)
             save()
             refresh()
@@ -1063,7 +1479,9 @@ final class AppModel: ObservableObject {
                             task.tags.removeAll {
                                 $0.caseInsensitiveCompare(tagSnapshot.name) == .orderedSame
                             }
+                            self.syncTaskTagJoin(for: task)
                         }
+                        self.deleteTaskTagRows(tagName: tagSnapshot.name)
                         if let tag = self.tags.first(where: { $0.id == tagSnapshot.id }) {
                             self.context.delete(tag)
                         }
@@ -1093,6 +1511,59 @@ final class AppModel: ObservableObject {
             sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.name)]
         )
         return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Lists that sit at the top level of the sidebar.
+    var ungroupedProjects: [ProjectItem] {
+        projects.filter { $0.groupID == nil }
+    }
+
+    /// Lists that belong to a folder.
+    func projects(in group: ProjectGroup) -> [ProjectItem] {
+        projects.filter { $0.groupID == group.id }
+    }
+
+    /// Lists that belong to `groupID`; `nil` means "top level".
+    func projects(inGroup groupID: UUID?) -> [ProjectItem] {
+        projects.filter { $0.groupID == groupID }
+    }
+
+    /// Moves a list into a folder, or out of every folder when `group` is `nil`.
+    /// Moving to the folder the list already sits in is a no-op.
+    func moveProject(_ project: ProjectItem, toGroup group: ProjectGroup?) {
+        let destination = group?.id
+        guard project.groupID != destination else { return }
+
+        let previousGroupID = project.groupID
+        let projectID = project.id
+        project.groupID = destination
+        save()
+        refresh()
+
+        undoStack.register(
+            UndoableChange(
+                name: "Move list",
+                undo: { [weak self] in
+                    guard let self,
+                          let project = self.projects.first(where: { $0.id == projectID }) else { return }
+                    self.withAutoUndoSuppressed {
+                        project.groupID = previousGroupID
+                        self.save()
+                        self.refresh()
+                    }
+                },
+                redo: { [weak self] in
+                    guard let self,
+                          let project = self.projects.first(where: { $0.id == projectID }) else { return }
+                    self.withAutoUndoSuppressed {
+                        project.groupID = destination
+                        self.save()
+                        self.refresh()
+                    }
+                }
+            )
+        )
+        undoRevision += 1
     }
 
     /// Adds a section (or kanban column) to a list.
@@ -1266,7 +1737,7 @@ extension TaskFilter {
     /// "Show Completed" is meaningful in these views (PRD P0-09 AC5).
     var supportsShowCompleted: Bool {
         switch self {
-        case .all, .search, .project, .tag: true
+        case .all, .search, .project, .tag, .savedFilter: true
         default: false
         }
     }

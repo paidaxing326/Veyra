@@ -168,26 +168,44 @@ struct PriorityIndicator: View {
 
 struct CheckboxButton: View {
     let isCompleted: Bool
+    /// Won't Do is a terminal state that must not read as "done": a muted circle with
+    /// a `nosign` glyph instead of the accent checkmark (REQ-TASK-007).
+    var isWontDo = false
     var size: CGFloat = 22
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isMarked: Bool { isCompleted || isWontDo }
+
+    private var fill: Color {
+        if isCompleted { return VeyraTheme.accent }
+        if isWontDo { return Color.secondary.opacity(0.18) }
+        return .clear
+    }
+
+    private var stroke: Color {
+        if isCompleted { return VeyraTheme.accent }
+        if isWontDo { return Color.secondary.opacity(0.55) }
+        return Color.secondary.opacity(0.45)
+    }
+
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(isCompleted ? VeyraTheme.accent : Color.clear)
+                    .fill(fill)
                 Circle()
-                    .strokeBorder(
-                        isCompleted ? VeyraTheme.accent : Color.secondary.opacity(0.45),
-                        lineWidth: 1.5
-                    )
+                    .strokeBorder(stroke, lineWidth: 1.5)
                 if isCompleted {
                     Image(systemName: "checkmark")
                         .font(.system(size: size * 0.48, weight: .bold))
                         .foregroundStyle(.white)
                         .transition(.scale.combined(with: .opacity))
+                } else if isWontDo {
+                    Image(systemName: "nosign")
+                        .font(.system(size: size * 0.44, weight: .bold))
+                        .foregroundStyle(.secondary)
                 }
             }
             .frame(width: size, height: size)
@@ -195,11 +213,15 @@ struct CheckboxButton: View {
                 reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.55),
                 value: isCompleted
             )
+            .animation(.easeOut(duration: 0.14), value: isWontDo)
         }
         .buttonStyle(SpringPressStyle())
-        .accessibilityLabel(
-            isCompleted ? Text("task.row.incomplete") : Text("task.row.complete")
-        )
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: Text {
+        if isWontDo { return Text("task.wontDo") }
+        return isCompleted ? Text("task.row.incomplete") : Text("task.row.complete")
     }
 }
 

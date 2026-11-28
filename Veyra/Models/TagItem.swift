@@ -48,3 +48,35 @@ final class TagItem {
         )
     }
 }
+
+/// The many-to-many link between a task and a tag.
+///
+/// `TaskItem.tags` remains the authoritative, user-visible list: it is what the UI
+/// renders and what export writes. The join table is the queryable index that turns
+/// "every task with tag X" into an indexed fetch instead of a scan, and it is what
+/// keeps tag deletion consistent across every task that referenced it.
+///
+/// SwiftData on macOS 14 has no composite-`#Unique` macro, so the
+/// `(taskID, tagName)` pair is enforced by `AppModel`'s sync layer rather than by the
+/// store. `id` is unique so a row can be addressed individually.
+@Model
+final class TaskTag {
+    @Attribute(.unique) var id: UUID
+    var taskID: UUID
+    /// Stored exactly as it appears on the task, so `task.tags` keeps the user's
+    /// spelling (the `TagItem` index is the one that lowercases).
+    var tagName: String
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        taskID: UUID,
+        tagName: String,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.taskID = taskID
+        self.tagName = tagName
+        self.createdAt = createdAt
+    }
+}

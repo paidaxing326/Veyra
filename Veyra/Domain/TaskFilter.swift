@@ -10,6 +10,9 @@ public enum TaskFilter: Equatable, Sendable {
     case tag(String)
     case priority(Int)
     case search(String)
+    /// A saved smart list. The rule itself lives in the store, so only `AppModel`
+    /// can evaluate this case (see `AppModel.filteredTasks`).
+    case savedFilter(UUID)
 
     public var title: String {
         switch self {
@@ -22,6 +25,7 @@ public enum TaskFilter: Equatable, Sendable {
         case .tag(let tag): "#\(tag)"
         case .priority(let priority): priorityTitle(priority)
         case .search(let query): "Search: \(query)"
+        case .savedFilter: "Smart List"
         }
     }
 
@@ -89,6 +93,12 @@ public enum TaskFilterEngine {
             return task.title.localizedCaseInsensitiveContains(trimmed)
                 || task.notes.localizedCaseInsensitiveContains(trimmed)
                 || task.tags.contains { $0.localizedCaseInsensitiveContains(trimmed) }
+        case .savedFilter:
+            // A saved filter's rule lives in `FilterItem`, not in this enum, so the
+            // pure matcher has nothing to evaluate. `AppModel.filteredTasks` resolves
+            // the id against the store before matching; calling this case directly
+            // matches nothing rather than guessing.
+            return false
         }
     }
 }

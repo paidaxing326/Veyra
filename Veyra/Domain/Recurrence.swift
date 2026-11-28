@@ -19,6 +19,39 @@ public enum RepeatFrom: Int, Codable, CaseIterable, Sendable {
     case calendarDefault = 2
 }
 
+/// A SwiftData-free description of one deviation from a repeating series.
+///
+/// The persistence layer owns `RepeatException`; the engine only needs these three
+/// fields, which keeps recurrence testable without a model container.
+public struct RecurrenceException: Equatable, Sendable {
+    public var kind: RepeatExceptionKind
+    /// The occurrence this exception replaces, as originally generated.
+    public var originalDate: Date
+    /// The replacement date. Only meaningful for `.override`.
+    public var newDate: Date?
+
+    public init(kind: RepeatExceptionKind, originalDate: Date, newDate: Date? = nil) {
+        self.kind = kind
+        self.originalDate = originalDate
+        self.newDate = newDate
+    }
+
+    /// Convenience for the common "skip this one" case.
+    public static func exdate(_ date: Date) -> RecurrenceException {
+        RecurrenceException(kind: .exdate, originalDate: date)
+    }
+
+    /// Convenience for "this occurrence moved to another day".
+    public static func override(original: Date, movedTo newDate: Date) -> RecurrenceException {
+        RecurrenceException(kind: .override, originalDate: original, newDate: newDate)
+    }
+
+    /// Convenience for "the series continues as a new series from here".
+    public static func split(at date: Date) -> RecurrenceException {
+        RecurrenceException(kind: .split, originalDate: date)
+    }
+}
+
 /// A small, deterministic RRULE-like rule used by Veyra.
 public struct RecurrenceRule: Codable, Equatable, Sendable {
     public var frequency: RecurrenceFrequency
@@ -57,8 +90,10 @@ public struct RecurrenceRule: Codable, Equatable, Sendable {
 /// Generates occurrences for a recurrence rule.
 ///
 /// The engine intentionally supports only the subset needed by Veyra:
-/// daily/weekly/monthly/yearly, interval, weekday, month-day, count and until.
-/// It does not implement BYSETPOS, RDATE, EXDATE, or timezone-rewriting rules.
+/// daily/weekly/monthly/yearly, interval, weekday, month-day, count and until,
+/// plus EXDATE / single-occurrence override / series split through
+/// `RecurrenceException`. It does not implement BYSETPOS, RDATE, or
+/// timezone-rewriting rules.
 public struct RecurrenceEngine: Sendable {
     public var calendar: Calendar
     public var timeZone: TimeZone
@@ -68,20 +103,38 @@ public struct RecurrenceEngine: Sendable {
         self.timeZone = timeZone
     }
 
-    /// Returns up to `limit` occurrences on or after `start`.
+    /// Returns up to `limit` occurrences on or after `start`, with exceptions applied.
     ///
-    /// - `start`: the inclusive lower bound. When `seriesAnchor` is `nil` it is also
-    ///   the first occurrence of the series and supplies the wall-clock time.
-    /// - `seriesAnchor`: the first occurrence of the series. It defines the interval
-    ///   grid (so `interval > 1` keeps working when expanding from a later date) and
-    ///   the time of day of every occurrence.
+    /// `exdate` removes an occurrence, `override` moves it to `newDate`, and `split`
+    /// ends the series at that occurrence (which belongs to the new series).
     public func occurrences(
         start: Date,
         rule: RecurrenceRule,
         limit: Int = 100,
-        seriesAnchor: Date? = nil
+        seriesAnchor: Date? = nil,
+        exceptions: [RecurrenceException] = []
     ) -> [Date] {
         guard rule.isEffective else { return [] }
+        guard !exceptions.isEmpty else {
+            return expand(start: start, rule: rule, limit: limit, seriesAnchor: seriesAnchor)
+        }
+        // Over-fetch so that removing exceptions still leaves `limit` results.
+        let raw = expand(
+            start: start,
+            rule: rule,
+            limit: limit + exceptions.count,
+            seriesAnchor: seriesAnchor
+        )
+        return Array(applying(exceptions, to: raw).prefix(limit))
+    }
+
+    /// Expands a rule without looking at exceptions.
+    private func expand(
+        start: Date,
+        rule: RecurrenceRule,
+        limit: Int,
+        seriesAnchor: Date?
+    ) -> [Date] {
 
         let anchorDate = seriesAnchor ?? start
         let anchorDay = calendar.startOfDay(for: anchorDate)
@@ -118,7 +171,7 @@ public struct RecurrenceEngine: Sendable {
         return result
     }
 
-    /// Returns the next occurrence for a repeating task.
+    /// Returns the next occurrence for a repeating task, skipping exceptions.
     ///
     /// - `.originalDate`: the next occurrence of the original series strictly after
     ///   `date` (the series grid stays anchored at `anchor`).
@@ -126,14 +179,55 @@ public struct RecurrenceEngine: Sendable {
     ///   the interval is measured from completion and the anchor's time of day is kept.
     /// - `.calendarDefault`: the next occurrence of the original series strictly after
     ///   `date`, which lets callers skip occurrences that expired before completion.
+    ///
+    /// `exdate` and `split` are honoured: a skipped occurrence is never returned, and a
+    /// series that was split returns `nil` once the split point is reached. `override`
+    /// is deliberately ignored here — an override moves an *already materialised*
+    /// instance, it does not move the grid the next instance is generated from.
     public func nextOccurrence(
         after date: Date,
         rule: RecurrenceRule,
         anchor: Date,
-        completion: Date? = nil
+        completion: Date? = nil,
+        exceptions: [RecurrenceException] = []
     ) -> Date? {
         guard rule.isEffective else { return nil }
 
+        // Wide enough that a run of exdates cannot exhaust the candidate window.
+        let window = max(8, min(64, (rule.count ?? 0) + exceptions.count + 4))
+        let candidates = rawNextOccurrences(
+            after: date,
+            rule: rule,
+            anchor: anchor,
+            completion: completion,
+            window: window
+        )
+
+        let excluded = exceptions.filter { $0.kind == .exdate || $0.kind == .split }
+        let splitStart = exceptions
+            .compactMap { $0.kind == .split ? calendar.startOfDay(for: $0.originalDate) : nil }
+            .min()
+
+        for candidate in candidates {
+            if let splitStart, calendar.startOfDay(for: candidate) >= splitStart {
+                return nil
+            }
+            if excluded.contains(where: { isSameDay($0.originalDate, candidate) }) {
+                continue
+            }
+            return candidate
+        }
+        return nil
+    }
+
+    /// Raw candidates for `nextOccurrence`, before exceptions are applied.
+    private func rawNextOccurrences(
+        after date: Date,
+        rule: RecurrenceRule,
+        anchor: Date,
+        completion: Date?,
+        window: Int
+    ) -> [Date] {
         switch rule.repeatFrom {
         case .completionDate:
             let completionDate = completion ?? date
@@ -143,12 +237,52 @@ public struct RecurrenceEngine: Sendable {
             // from completion, but the completion day itself is never returned.
             let seriesStart = occurrence(on: completionDay, time: anchorTime) ?? completionDate
             let nextDay = calendar.date(byAdding: .day, value: 1, to: completionDay) ?? completionDate
-            return occurrences(start: nextDay, rule: rule, limit: 2, seriesAnchor: seriesStart).first
+            return expand(start: nextDay, rule: rule, limit: window, seriesAnchor: seriesStart)
 
         case .originalDate, .calendarDefault:
-            return occurrences(start: date, rule: rule, limit: 2, seriesAnchor: anchor)
-                .first { $0 > date }
+            return expand(start: date, rule: rule, limit: window, seriesAnchor: anchor)
+                .filter { $0 > date }
         }
+    }
+
+    // MARK: - Exceptions
+
+    /// Applies exceptions to an already-expanded occurrence list.
+    ///
+    /// - `exdate`: the occurrence disappears.
+    /// - `override`: the occurrence is replaced by `newDate` (dropped when `nil`).
+    /// - `split`: the occurrence and everything after it leave this series.
+    public func applying(
+        _ exceptions: [RecurrenceException],
+        to dates: [Date]
+    ) -> [Date] {
+        guard !exceptions.isEmpty else { return dates }
+
+        let splitStart = exceptions
+            .compactMap { $0.kind == .split ? calendar.startOfDay(for: $0.originalDate) : nil }
+            .min()
+
+        var result: [Date] = []
+        for date in dates {
+            if let splitStart, calendar.startOfDay(for: date) >= splitStart { break }
+
+            guard let exception = exceptions.first(where: { isSameDay($0.originalDate, date) }) else {
+                result.append(date)
+                continue
+            }
+            switch exception.kind {
+            case .exdate, .split:
+                continue
+            case .override:
+                if let newDate = exception.newDate { result.append(newDate) }
+            }
+        }
+        return result.sorted()
+    }
+
+    /// Two timestamps belong to the same calendar day in the engine's calendar.
+    public func isSameDay(_ lhs: Date, _ rhs: Date) -> Bool {
+        calendar.isDate(lhs, inSameDayAs: rhs)
     }
 
     // MARK: - Matching

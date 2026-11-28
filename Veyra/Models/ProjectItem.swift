@@ -9,6 +9,8 @@ public struct ProjectSnapshot: Equatable, Sendable {
     public let sortOrder: Int
     public let createdAt: Date
     public let isArchived: Bool
+    /// The folder the list sits in, or `nil` when it is a top-level list.
+    public let groupID: UUID?
 
     public init(
         id: UUID,
@@ -16,7 +18,8 @@ public struct ProjectSnapshot: Equatable, Sendable {
         colorHex: String,
         sortOrder: Int,
         createdAt: Date,
-        isArchived: Bool
+        isArchived: Bool,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -24,6 +27,7 @@ public struct ProjectSnapshot: Equatable, Sendable {
         self.sortOrder = sortOrder
         self.createdAt = createdAt
         self.isArchived = isArchived
+        self.groupID = groupID
     }
 }
 
@@ -35,6 +39,11 @@ final class ProjectItem {
     var sortOrder: Int
     var createdAt: Date
     var isArchived: Bool
+    /// The folder (`ProjectGroup`) this list belongs to. `nil` = top level.
+    ///
+    /// Optional so a store created before folders existed migrates without a rewrite;
+    /// every existing list simply lands at the top level.
+    var groupID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -42,7 +51,8 @@ final class ProjectItem {
         colorHex: String = "#0A84FF",
         sortOrder: Int = 0,
         createdAt: Date = .now,
-        isArchived: Bool = false
+        isArchived: Bool = false,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -50,6 +60,7 @@ final class ProjectItem {
         self.sortOrder = sortOrder
         self.createdAt = createdAt
         self.isArchived = isArchived
+        self.groupID = groupID
     }
 
     var snapshot: ProjectSnapshot {
@@ -59,7 +70,8 @@ final class ProjectItem {
             colorHex: colorHex,
             sortOrder: sortOrder,
             createdAt: createdAt,
-            isArchived: isArchived
+            isArchived: isArchived,
+            groupID: groupID
         )
     }
 
@@ -70,7 +82,8 @@ final class ProjectItem {
             colorHex: snapshot.colorHex,
             sortOrder: snapshot.sortOrder,
             createdAt: snapshot.createdAt,
-            isArchived: snapshot.isArchived
+            isArchived: snapshot.isArchived,
+            groupID: snapshot.groupID
         )
     }
 }

@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// Presentation payload for the single filter sheet (create and edit share one
+/// modifier so SwiftUI never has two sheets racing on the same view).
+private enum FilterSheet: Identifiable {
+    case create
+    case edit(FilterItem)
+
+    var id: String {
+        switch self {
+        case .create: "create"
+        case .edit(let filter): "edit-\(filter.id.uuidString)"
+        }
+    }
+}
+
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -11,9 +25,12 @@ struct SidebarView: View {
     @State private var showingNewTag = false
     @State private var pendingProjectDeletion: ProjectItem?
     @State private var pendingTagDeletion: TagItem?
+    @State private var pendingFilterDeletion: FilterItem?
     @State private var renamingProject: ProjectItem?
     @State private var renamingTag: TagItem?
+    @State private var renamingFilter: FilterItem?
     @State private var recoloringProject: ProjectItem?
+    @State private var filterSheet: FilterSheet?
     @FocusState private var sidebarFocused: Bool
 
     var body: some View {
@@ -181,6 +198,20 @@ struct SidebarView: View {
                 if model.tags.isEmpty {
                     emptyHint("sidebar.noTags")
                 }
+
+                sectionHeader(
+                    String(localized: "sidebar.filters"),
+                    addAction: { filterSheet = .create },
+                    addHelp: "sidebar.addFilter"
+                )
+
+                ForEach(model.filters, id: \.id) { filter in
+                    filterRow(filter)
+                }
+
+                if model.filters.isEmpty {
+                    emptyHint("sidebar.noFilters")
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
@@ -248,6 +279,56 @@ struct SidebarView: View {
                 model.save()
                 model.refresh()
             }
+        }
+        .sheet(item: $filterSheet) { sheet in
+            switch sheet {
+            case .create:
+                FilterEditorView { created in
+                    selectFilter(created)
+                }
+            case .edit(let filter):
+                filterEditor(for: filter)
+            }
+        }
+        .sheet(item: $renamingFilter) { filter in
+            RenameSheet(
+                title: String(localized: "filter.rename.title"),
+                placeholder: "filter.name.placeholder",
+                initial: filter.name
+            ) { name in
+                // `updateFilter` silently rejects a duplicate name; surface it instead
+                // of closing the sheet as if the rename had worked.
+                let taken = model.filters.contains {
+                    $0.id != filter.id
+                        && $0.name.caseInsensitiveCompare(name) == .orderedSame
+                }
+                if taken {
+                    model.errorMessage = String(localized: "filter.error.duplicateName")
+                } else {
+                    model.updateFilter(filter, name: name)
+                }
+            }
+        }
+        .confirmationDialog(
+            "filter.delete.confirm.title",
+            isPresented: Binding(
+                get: { pendingFilterDeletion != nil },
+                set: { if !$0 { pendingFilterDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("filter.delete", role: .destructive) {
+                if let filter = pendingFilterDeletion {
+                    if model.selection == .filter(filter.id) { model.selection = .all }
+                    model.deleteFilter(filter)
+                }
+                pendingFilterDeletion = nil
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingFilterDeletion = nil
+            }
+        } message: {
+            Text("filter.delete.confirm.message")
         }
         .confirmationDialog(
             "sidebar.deleteProject.confirm.title",
@@ -352,6 +433,73 @@ struct SidebarView: View {
         .accessibilityAddTraits(model.selection == selection ? [.isSelected] : [])
     }
 
+    // MARK: - Saved filters
+
+    private func filterRow(_ filter: FilterItem) -> some View {
+        Button {
+            showingTrash = false
+            selectFilter(filter)
+        } label: {
+            SidebarRow(
+                title: filter.name,
+                systemImage: filter.icon.isEmpty
+                    ? "line.3.horizontal.decrease.circle"
+                    : filter.icon,
+                tint: VeyraTheme.projectColor(filter.colorHex),
+                count: model.filterCount(for: filter),
+                isSelected: model.selection == .filter(filter.id)
+            )
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(filter.name)
+        .accessibilityAddTraits(model.selection == .filter(filter.id) ? [.isSelected] : [])
+        .contextMenu {
+            Button {
+                model.showingNewTask = true
+            } label: {
+                Label("action.newTask", systemImage: "plus")
+            }
+
+            Divider()
+
+            Button {
+                filterSheet = .edit(filter)
+            } label: {
+                Label("filter.edit", systemImage: "slider.horizontal.3")
+            }
+
+            Button {
+                renamingFilter = filter
+            } label: {
+                Label("sidebar.rename", systemImage: "pencil")
+            }
+
+            Divider()
+
+            Button("filter.delete", role: .destructive) {
+                pendingFilterDeletion = filter
+            }
+        }
+    }
+
+    private func selectFilter(_ filter: FilterItem) {
+        model.selection = .filter(filter.id)
+    }
+
+    private func filterEditor(for filter: FilterItem) -> some View {
+        // Capture the id up front: after `deleteFilter` runs, the model object is
+        // invalidated and must not be read again.
+        let filterID = filter.id
+        return FilterEditorView(
+            filter: filter,
+            onSaved: { selectFilter($0) },
+            onDeleted: {
+                if model.selection == .filter(filterID) { model.selection = .all }
+            }
+        )
+    }
+
     private func sectionHeader(
         _ title: String,
         addAction: (() -> Void)? = nil,
@@ -411,6 +559,7 @@ struct SidebarView: View {
         var items: [SidebarSelection] = [.inbox, .today, .upcoming, .all, .completed]
         items.append(contentsOf: model.projects.map { .project($0.id) })
         items.append(contentsOf: model.tags.map { .tag($0.id) })
+        items.append(contentsOf: model.filters.map { .filter($0.id) })
         return items
     }
 

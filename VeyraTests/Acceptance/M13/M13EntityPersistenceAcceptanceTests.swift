@@ -31,9 +31,9 @@ final class M13EntityPersistenceAcceptanceTests: XCTestCase {
         try context.fetch(FetchDescriptor<T>()).count
     }
 
-    func testSchemaVersionIsTwoAndRegistersEveryEntity() {
-        XCTAssertEqual(VeyraSchema.version, 2)
-        XCTAssertEqual(VeyraSchema.entities.count, 19)
+    func testSchemaVersionIsThreeAndRegistersEveryEntity() {
+        XCTAssertEqual(VeyraSchema.version, 3)
+        XCTAssertEqual(VeyraSchema.entities.count, 20)
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == ProjectGroup.self })
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == SectionItem.self })
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == FilterItem.self })
@@ -49,6 +49,7 @@ final class M13EntityPersistenceAcceptanceTests: XCTestCase {
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == MatrixProfile.self })
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == MatrixQuadrant.self })
         XCTAssertTrue(VeyraSchema.entities.contains { $0 == ActivityItem.self })
+        XCTAssertTrue(VeyraSchema.entities.contains { $0 == TaskTag.self })
     }
 
     func testEveryV2EntityRoundTripsAcrossAReopenedStore() throws {

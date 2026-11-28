@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// The icon rail on the far left (UI/UX gate M1.3-B §2.1).
+/// The icon rail on the far left (UI/UX gate M1.3-B §2.1, M1.3-C §1).
 ///
-/// TickTick puts the *modules* (tasks / calendar / search / settings) in a narrow
-/// icon column and keeps the list tree in the sidebar next to it. Veyra mirrors that
-/// split: this view is the module switcher, `SidebarView` is the navigation tree.
+/// TickTick puts the *modules* in a narrow icon column and keeps the list tree in the
+/// sidebar next to it. Veyra mirrors that split: this view is the module switcher,
+/// `SidebarView` is the navigation tree. Module order follows TickTick: tasks,
+/// calendar, matrix, habits, focus, countdown, then search; trash and settings stay at
+/// the bottom.
 struct SidebarRailView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var showingTrash: Bool
@@ -14,7 +16,7 @@ struct SidebarRailView: View {
             Spacer(minLength: 10)
 
             railButton(
-                isSelected: !model.showingCalendar && !showingTrash,
+                isSelected: isTaskSurface,
                 systemImage: "checklist",
                 label: "rail.tasks",
                 action: showTasks
@@ -25,6 +27,41 @@ struct SidebarRailView: View {
                 systemImage: "calendar",
                 label: "rail.calendar",
                 action: showCalendar
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .matrix,
+                systemImage: "square.grid.2x2",
+                label: "rail.matrix",
+                action: { showModule(.matrix) }
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .habit,
+                systemImage: "circle.dotted",
+                label: "rail.habit",
+                action: { showModule(.habit) }
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .focus,
+                systemImage: "timer",
+                label: "rail.focus",
+                action: { showModule(.focus) }
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .countdown,
+                systemImage: "hourglass",
+                label: "rail.countdown",
+                action: { showModule(.countdown) }
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .summary,
+                systemImage: "chart.bar.doc.horizontal",
+                label: "rail.summary",
+                action: { showModule(.summary) }
             )
 
             railButton(
@@ -56,14 +93,39 @@ struct SidebarRailView: View {
         .background(.ultraThinMaterial)
     }
 
+    // MARK: - Selection helpers
+
+    /// The Tasks rail icon owns every list surface (smart lists, lists, tags, filters)
+    /// but none of the standalone modules.
+    private var isTaskSurface: Bool {
+        if model.showingCalendar || showingTrash { return false }
+        switch model.selection {
+        case .matrix, .summary, .habit, .focus, .countdown, .archivedProjects:
+            return false
+        default:
+            return true
+        }
+    }
+
+    private func isModule(_ selection: SidebarSelection) -> Bool {
+        switch selection {
+        case .matrix, .summary, .habit, .focus, .countdown: true
+        default: false
+        }
+    }
+
+    /// Archived Lists is a task-adjacent screen but not a list the Tasks rail owns.
+    private func resetsToAll(_ selection: SidebarSelection) -> Bool {
+        if case .archivedProjects = selection { return true }
+        return isModule(selection)
+    }
+
     // MARK: - Actions
 
     private func showTasks() {
         showingTrash = false
         model.showingCalendar = false
-        // Summary / Archived Lists are not task lists; fall back to the widest scope.
-        if case .summary = model.selection { model.selection = .all }
-        if case .archivedProjects = model.selection { model.selection = .all }
+        if resetsToAll(model.selection) { model.selection = .all }
     }
 
     private func showCalendar() {
@@ -71,11 +133,16 @@ struct SidebarRailView: View {
         model.showingCalendar = true
     }
 
+    private func showModule(_ selection: SidebarSelection) {
+        showingTrash = false
+        model.showingCalendar = false
+        model.selection = selection
+    }
+
     private func focusSearch() {
         showingTrash = false
         model.showingCalendar = false
-        if case .summary = model.selection { model.selection = .all }
-        if case .archivedProjects = model.selection { model.selection = .all }
+        if resetsToAll(model.selection) { model.selection = .all }
         model.searchFocusRequest += 1
     }
 

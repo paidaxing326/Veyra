@@ -17,6 +17,14 @@ enum SidebarSelection: Hashable {
     case archivedProjects
     /// The daily summary. Same fallback as `archivedProjects`.
     case summary
+    /// Eisenhower matrix module. Tasks stay in their lists; the matrix is a view.
+    case matrix
+    /// Habit tracker module (Workstream F).
+    case habit
+    /// Focus / Pomodoro module (Workstream F).
+    case focus
+    /// Countdown module (Workstream F).
+    case countdown
     case project(UUID)
     case tag(UUID)
     /// A saved smart list (`FilterItem`).
@@ -162,6 +170,10 @@ final class AppModel: ObservableObject {
         case .wontDo: return .wontDo
         case .archivedProjects: return .all
         case .summary: return .all
+        case .matrix: return .all
+        case .habit: return .all
+        case .focus: return .all
+        case .countdown: return .all
         case .project(let id): return .project(id)
         case .tag(let id):
             if let tag = tags.first(where: { $0.id == id }) {

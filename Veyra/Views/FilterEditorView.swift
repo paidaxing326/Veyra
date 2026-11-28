@@ -33,7 +33,7 @@ struct FilterEditorView: View {
         self.onSaved = onSaved
         self.onDeleted = onDeleted
         _state = State(
-            initialValue: filter.map { FilterEditorState(filter: $0) } ?? FilterEditorState()
+            initialValue: filter.map { FilterEditorState(filter: $0, editingMode: .advanced) } ?? FilterEditorState()
         )
     }
 
@@ -153,6 +153,8 @@ struct FilterEditorView: View {
 
                 Spacer()
 
+                FilterNotToggle(isOn: $state.rootNegated)
+
                 Picker("filter.match", selection: $state.matchAll) {
                     Text("filter.match.all").tag(true)
                     Text("filter.match.any").tag(false)
@@ -173,7 +175,7 @@ struct FilterEditorView: View {
 
                 ScrollView {
                     VStack(spacing: 6) {
-                        if state.rows.isEmpty {
+                        if state.rows.isEmpty, state.groups.isEmpty {
                             Text("filter.noConditions")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.tertiary)
@@ -192,14 +194,48 @@ struct FilterEditorView: View {
                             )
                         }
 
-                        Button { state.addRow() } label: {
-                            Label("filter.addCondition", systemImage: "plus")
-                                .font(.system(size: 11, weight: .medium))
+                        ForEach($state.groups) { $group in
+                            FilterGroupEditorView(
+                                group: $group,
+                                depth: 2,
+                                projects: model.projects,
+                                tags: model.tags,
+                                manualTagRows: $manualTagRows,
+                                onRemove: { state.removeGroup(id: group.id) }
+                            )
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(VeyraTheme.accent)
+
+                        HStack(spacing: 14) {
+                            Button { state.addRow() } label: {
+                                Label("filter.addCondition", systemImage: "plus")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(VeyraTheme.accent)
+                            .accessibilityIdentifier("filter.addCondition")
+
+                            Button { state.addGroup() } label: {
+                                Label(
+                                    VeyraL10n.text("filter.addGroup", en: "Add Group", zh: "添加条件组"),
+                                    systemImage: "square.stack.3d.up"
+                                )
+                                .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(VeyraTheme.accent)
+                            .disabled(!state.canAddGroup())
+                            .help(
+                                Text(
+                                    VeyraL10n.text(
+                                        "filter.addGroup.help",
+                                        en: "Nest conditions inside a group (up to 3 levels).",
+                                        zh: "在条件组内嵌套条件（最多 3 层）。"
+                                    )
+                                )
+                            )
+                            .accessibilityIdentifier("filter.addGroup")
+                        }
                         .padding(.horizontal, 4)
-                        .accessibilityIdentifier("filter.addCondition")
                     }
                     .padding(.vertical, 2)
                     .animation(.easeOut(duration: 0.15), value: state.rows.count)
@@ -223,10 +259,16 @@ struct FilterEditorView: View {
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.secondary)
 
-            Text("filter.locked.message")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                VeyraL10n.text(
+                    "filter.locked.tooDeep",
+                    en: "This filter nests more than 3 levels, which the editor can't display. You can still rename or delete it.",
+                    zh: "这个过滤器的嵌套超过 3 层，编辑器无法显示。你仍可以重命名或删除它。"
+                )
+            )
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -270,6 +312,17 @@ struct FilterEditorView: View {
             )
             .font(.system(size: 11))
             .foregroundStyle(VeyraTheme.priorityMedium)
+        } else if state.emptyGroupCount > 0 {
+            Label(
+                VeyraL10n.text(
+                    "filter.error.emptyGroup",
+                    en: "A group needs at least one condition.",
+                    zh: "条件组至少需要一个条件。"
+                ),
+                systemImage: "exclamationmark.circle"
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(VeyraTheme.priorityHigh)
         } else if let error = state.validationErrors.first {
             Label(error.localizedMessage, systemImage: "exclamationmark.circle")
                 .font(.system(size: 11))
@@ -300,7 +353,7 @@ struct FilterEditorView: View {
 
             if rule == nil {
                 Text(
-                    state.rows.isEmpty
+                    state.rows.isEmpty && state.groups.isEmpty
                         ? String(localized: "filter.preview.noConditions")
                         : String(localized: "filter.preview.incomplete")
                 )
@@ -419,6 +472,8 @@ private struct FilterConditionRowView: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            FilterNotToggle(isOn: $row.negated)
+
             fieldPicker
             operatorPicker
             valueControl
@@ -440,7 +495,7 @@ private struct FilterConditionRowView: View {
             }
         }
         .pickerStyle(.menu)
-        .frame(width: 138)
+        .frame(width: 130)
         .accessibilityLabel(Text("filter.field"))
         .onChange(of: row.field) { _, _ in
             row.fieldDidChange()
@@ -454,7 +509,7 @@ private struct FilterConditionRowView: View {
             }
         }
         .pickerStyle(.menu)
-        .frame(width: 128)
+        .frame(width: 118)
         .accessibilityLabel(Text("filter.operator"))
     }
 
@@ -575,6 +630,185 @@ private struct FilterConditionRowView: View {
                 .help(Text("filter.value.otherTag"))
                 .accessibilityLabel(Text("filter.value.otherTag"))
             }
+        }
+    }
+}
+
+// MARK: - NOT toggle
+
+/// Compact `NOT` switch shown on condition rows and on groups.
+///
+/// Negation is a first-class part of the builder (REQ-FLT-002 AC-2), so it stays
+/// visible at all times instead of hiding behind the operator menu.
+private struct FilterNotToggle: View {
+    @Binding var isOn: Bool
+
+    private var label: String {
+        VeyraL10n.text("filter.not", en: "NOT", zh: "非")
+    }
+
+    private var help: String {
+        VeyraL10n.text(
+            "filter.not.help",
+            en: "Negate this condition or group",
+            zh: "否定这个条件或条件组"
+        )
+    }
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            Text(label)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(isOn ? Color.white : Color.secondary)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(
+                    Capsule().fill(isOn ? VeyraTheme.accent : Color.primary.opacity(0.07))
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(Text(help))
+        .accessibilityLabel(Text(help))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+// MARK: - Group editor
+
+/// One nested condition group: its own NOT + AND/OR switch, rows, child groups.
+private struct FilterGroupEditorView: View {
+    @Binding var group: FilterEditorGroup
+    /// Nesting level of this group (root children are `2`).
+    let depth: Int
+    let projects: [ProjectItem]
+    let tags: [TagItem]
+    @Binding var manualTagRows: Set<UUID>
+    /// Removes this group from its parent.
+    let onRemove: () -> Void
+
+    private var canAddNestedGroup: Bool {
+        depth < FilterEditorState.maxGroupDepth
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+
+            ForEach($group.rows) { $row in
+                FilterConditionRowView(
+                    row: $row,
+                    projects: projects,
+                    tags: tags,
+                    isManualTag: manualTagRows.contains(row.id),
+                    onSwitchToManualTag: { manualTagRows.insert(row.id) },
+                    onRemove: { removeRow(row) }
+                )
+            }
+
+            if !group.groups.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach($group.groups) { $nested in
+                        FilterGroupEditorView(
+                            group: $nested,
+                            depth: depth + 1,
+                            projects: projects,
+                            tags: tags,
+                            manualTagRows: $manualTagRows,
+                            onRemove: { group.groups.removeAll { $0.id == nested.id } }
+                        )
+                    }
+                }
+                .padding(.leading, 12)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(group.negated ? VeyraTheme.priorityHigh.opacity(0.55) : VeyraTheme.accent.opacity(0.30))
+                .padding(.vertical, 6)
+                .frame(width: 2)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            Text(
+                VeyraL10n.text(
+                    "filter.group.accessibility",
+                    en: "Condition group",
+                    zh: "条件组"
+                )
+            )
+        )
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            FilterNotToggle(isOn: $group.negated)
+
+            Picker("filter.match", selection: $group.matchAll) {
+                Text("filter.match.all").tag(true)
+                Text("filter.match.any").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 118)
+            .accessibilityLabel(Text("filter.match"))
+
+            Spacer(minLength: 0)
+
+            Button { group.addRow() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(VeyraTheme.accent)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text("filter.addCondition"))
+            .accessibilityLabel(Text("filter.addCondition"))
+
+            if canAddNestedGroup {
+                Button { group.groups.append(.init()) } label: {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(VeyraTheme.accent)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Text(VeyraL10n.text("filter.addGroup", en: "Add Group", zh: "添加条件组")))
+                .accessibilityLabel(
+                    Text(VeyraL10n.text("filter.addGroup", en: "Add Group", zh: "添加条件组"))
+                )
+            }
+
+            Button(action: onRemove) {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text(VeyraL10n.text("filter.removeGroup", en: "Remove Group", zh: "删除条件组")))
+            .accessibilityLabel(
+                Text(VeyraL10n.text("filter.removeGroup", en: "Remove Group", zh: "删除条件组"))
+            )
+        }
+    }
+
+    /// Removes a row and, when the group becomes empty, removes the group itself so
+    /// the document never keeps an empty group blocking Save.
+    private func removeRow(_ row: FilterConditionRow) {
+        group.rows.removeAll { $0.id == row.id }
+        if group.rows.isEmpty, group.groups.isEmpty {
+            onRemove()
         }
     }
 }

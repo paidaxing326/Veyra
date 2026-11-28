@@ -1402,6 +1402,17 @@ private struct YearDayCell: View {
                 onDropTask(task, date)
             }
         )
+        .contextMenu {
+            if tasks.isEmpty {
+                Text(VeyraL10n.text("calendar.task.noTasks", en: "No tasks", zh: "暂无任务"))
+            } else {
+                ForEach(tasks, id: \.id) { task in
+                    Menu(task.title) {
+                        CalendarTaskMenu(task: task)
+                    }
+                }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             String(
@@ -1778,6 +1789,161 @@ private struct CalendarDayPopover: View {
     }
 }
 
+// MARK: - Task chip actions
+
+/// Everything the calendar task context menu can do.
+///
+/// A value type (not a closure) so the menu stays a thin wrapper and the behaviour
+/// is unit-testable without spinning up a SwiftUI menu.
+enum CalendarTaskAction: Equatable, Sendable {
+    /// Complete, reopen, or reopen a Won't Do task — whichever applies.
+    case toggleCompletion
+    case dueToday
+    case dueTomorrow
+    /// `nil` moves the task to the Inbox.
+    case move(UUID?)
+    case delete
+    case openDetail
+
+    func title(for task: TaskItem) -> String {
+        switch self {
+        case .toggleCompletion:
+            if task.status == .wontDo {
+                return String(localized: "task.wontDo.reopen")
+            }
+            return task.isCompleted
+                ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成")
+        case .dueToday:
+            return String(localized: "task.due.today")
+        case .dueTomorrow:
+            return String(localized: "task.due.tomorrow")
+        case .move:
+            return VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到")
+        case .delete:
+            return String(localized: "action.delete")
+        case .openDetail:
+            return VeyraL10n.text("calendar.task.openDetail", en: "Open Detail", zh: "打开详情")
+        }
+    }
+
+    /// SF Symbol for the menu item. Completion is state-dependent (Reopen glyph).
+    func systemImage(for task: TaskItem) -> String {
+        switch self {
+        case .toggleCompletion:
+            task.status == .wontDo || task.isCompleted
+                ? "arrow.uturn.backward.circle"
+                : "checkmark.circle"
+        case .dueToday: "sun.max"
+        case .dueTomorrow: "arrow.right.circle"
+        case .move: "folder"
+        case .delete: "trash"
+        case .openDetail: "sidebar.right"
+        }
+    }
+
+    /// Applies the action through the same undoable `AppModel` paths the task list
+    /// uses, so a calendar edit lands on the undo stack exactly like a list edit.
+    @MainActor
+    func apply(to task: TaskItem, model: AppModel) {
+        switch self {
+        case .toggleCompletion:
+            if task.status == .wontDo {
+                model.setWontDo(false, for: task)
+            } else {
+                model.toggleCompletion(task)
+            }
+        case .dueToday:
+            TaskActions.reschedule(task, toDay: .now, model: model)
+        case .dueTomorrow:
+            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+            TaskActions.reschedule(task, toDay: tomorrow, model: model)
+        case .move(let projectID):
+            TaskActions.move(task, toProject: projectID, model: model)
+        case .delete:
+            model.requestDelete(task)
+        case .openDetail:
+            model.selectedTaskID = task.id
+        }
+    }
+}
+
+/// Right-click menu for a calendar task chip. Mirrors the task-row menu so the same
+/// intent works in both surfaces (UX_FLOWS §15 / REQ-VIEW-006).
+private struct CalendarTaskMenu: View {
+    @EnvironmentObject private var model: AppModel
+    let task: TaskItem
+
+    var body: some View {
+        Button {
+            CalendarTaskAction.toggleCompletion.apply(to: task, model: model)
+        } label: {
+            Label(
+                CalendarTaskAction.toggleCompletion.title(for: task),
+                systemImage: CalendarTaskAction.toggleCompletion.systemImage(for: task)
+            )
+        }
+
+        Divider()
+
+        Button {
+            CalendarTaskAction.dueToday.apply(to: task, model: model)
+        } label: {
+            Label(
+                CalendarTaskAction.dueToday.title(for: task),
+                systemImage: CalendarTaskAction.dueToday.systemImage(for: task)
+            )
+        }
+
+        Button {
+            CalendarTaskAction.dueTomorrow.apply(to: task, model: model)
+        } label: {
+            Label(
+                CalendarTaskAction.dueTomorrow.title(for: task),
+                systemImage: CalendarTaskAction.dueTomorrow.systemImage(for: task)
+            )
+        }
+
+        Divider()
+
+        Menu {
+            Button("detail.project.inbox") {
+                CalendarTaskAction.move(nil).apply(to: task, model: model)
+            }
+            ForEach(model.projects, id: \.id) { project in
+                Button(project.name) {
+                    CalendarTaskAction.move(project.id).apply(to: task, model: model)
+                }
+            }
+        } label: {
+            Label(
+                CalendarTaskAction.move(nil).title(for: task),
+                systemImage: CalendarTaskAction.move(nil).systemImage(for: task)
+            )
+        }
+
+        Divider()
+
+        Button {
+            CalendarTaskAction.openDetail.apply(to: task, model: model)
+        } label: {
+            Label(
+                CalendarTaskAction.openDetail.title(for: task),
+                systemImage: CalendarTaskAction.openDetail.systemImage(for: task)
+            )
+        }
+
+        Button(role: .destructive) {
+            CalendarTaskAction.delete.apply(to: task, model: model)
+        } label: {
+            Label(
+                CalendarTaskAction.delete.title(for: task),
+                systemImage: CalendarTaskAction.delete.systemImage(for: task)
+            )
+        }
+    }
+}
+
 // MARK: - Task chip
 
 struct CalendarChip: View {
@@ -1798,7 +1964,13 @@ struct CalendarChip: View {
 
     var body: some View {
         Button {
-            action?()
+            if let action {
+                action()
+            } else {
+                // All-day and hour-grid chips have no explicit select callback; the
+                // tap should still open the task in the inspector.
+                model.selectedTaskID = task.id
+            }
         } label: {
             HStack(spacing: 3) {
                 Circle()
@@ -1831,6 +2003,9 @@ struct CalendarChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            CalendarTaskMenu(task: task)
+        }
         .modifier(CalendarDragModifier(task: task, isEnabled: isDraggable))
         .help(task.title)
         .accessibilityLabel(accessibilityText)
@@ -2182,6 +2357,9 @@ private struct AgendaRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            CalendarTaskMenu(task: task)
+        }
         .help(task.title)
     }
 }

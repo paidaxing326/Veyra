@@ -222,8 +222,9 @@ private struct NotesSplitView: View {
     var body: some View {
         Group {
             // With no notes at all there is nothing to split: a single, full-width
-            // empty state reads better than two half-width ones side by side.
-            if store.notes.isEmpty {
+            // empty state reads better than two half-width ones side by side. A blank
+            // draft still needs the editor, so it counts as "something to show".
+            if store.notes.isEmpty && store.draftNote == nil {
                 emptyLibrary
             } else {
                 split

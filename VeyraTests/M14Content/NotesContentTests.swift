@@ -40,7 +40,23 @@ final class NotesContentTests: XCTestCase {
 
         XCTAssertEqual(note.title, "", "the editor must show a real placeholder, not a baked-in title")
         XCTAssertTrue(note.body.isEmpty)
-        XCTAssertEqual(store.activeNotes.count, 1)
+        // The draft is a pure in-memory placeholder until the user writes something.
+        XCTAssertTrue(store.activeNotes.isEmpty)
+        XCTAssertEqual(store.note(withID: note.id)?.id, note.id, "the editor must still resolve the draft")
+    }
+
+    /// REQ-NOTE-001 "空笔记不保存": an untouched draft must never be persisted as an
+    /// empty row. The editor opens on the draft, but nothing reaches the store.
+    func testAnUntouchedBlankDraftIsNotKeptAsAnEmptyNote() {
+        let draft = store.addBlankNote()
+
+        XCTAssertTrue(draft.title.isEmpty)
+        XCTAssertTrue(draft.body.isEmpty)
+        XCTAssertFalse(
+            store.activeNotes.contains { $0.id == draft.id },
+            "an untouched blank draft must not be persisted as an empty note"
+        )
+        XCTAssertTrue(store.notes.isEmpty)
     }
 
     func testATitledDraftCanBeWrittenAfterCreation() throws {
@@ -50,6 +66,37 @@ final class NotesContentTests: XCTestCase {
 
         XCTAssertEqual(note.title, "Named later")
         XCTAssertEqual(note.body, "body")
+        XCTAssertEqual(store.activeNotes.map(\.id), [note.id], "the first save inserts the draft")
+        XCTAssertNil(store.draftNote, "once persisted it is a normal note, not a draft")
+    }
+
+    func testWritingOnlyWhitespaceDoesNotPersistTheDraft() {
+        let note = store.addBlankNote()
+
+        store.updateNote(note, title: "   ", body: "  \n ")
+
+        XCTAssertTrue(store.activeNotes.isEmpty)
+        XCTAssertEqual(store.note(withID: note.id)?.id, note.id)
+    }
+
+    func testDeletingAnUntouchedDraftJustDropsIt() {
+        let note = store.addBlankNote()
+
+        store.softDeleteNote(note)
+
+        XCTAssertNil(store.draftNote)
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertTrue(store.trashedNotes.isEmpty)
+    }
+
+    func testLeavingTheEditorWithoutTypingDoesNotCreateAnEmptyNote() {
+        let note = store.addBlankNote()
+
+        // NoteDetailView.onDisappear flushes the (still empty) draft.
+        store.updateNote(note, title: "", body: "")
+
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertTrue(store.activeNotes.isEmpty)
     }
 
     func testTagsAreTrimmedAndDeDuplicatedCaseInsensitively() throws {

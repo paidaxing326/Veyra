@@ -84,6 +84,16 @@ struct SidebarView: View {
                     systemImage: "chart.bar.doc.horizontal",
                     tint: VeyraTheme.accent
                 )
+                // TickTick keeps notes inside the list tree (they are a list type),
+                // so Notes is a sidebar row rather than a rail module (UI/UX gate
+                // M1.4 §2.1). No count: the notes store is a separate observable and a
+                // stale number would be worse than none.
+                sidebarButton(
+                    .notes,
+                    title: String(localized: "sidebar.notes"),
+                    systemImage: "note.text",
+                    tint: .yellow
+                )
 
                 listsSectionHeader
 
@@ -827,7 +837,7 @@ struct SidebarView: View {
 
     /// Follows the visual order top-to-bottom, including the terminal group.
     private var selectionOrder: [SidebarSelection] {
-        var items: [SidebarSelection] = [.all, .today, .tomorrow, .upcoming, .inbox, .summary]
+        var items: [SidebarSelection] = [.all, .today, .tomorrow, .upcoming, .inbox, .summary, .notes]
         // Follow the visual order: folder contents first, then top-level lists.
         for group in model.groups {
             items.append(

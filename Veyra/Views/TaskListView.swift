@@ -20,6 +20,9 @@ struct TaskListView: View {
     @State private var selectedIDs: Set<UUID> = []
     @State private var anchorIndex: Int?
     @State private var pendingBatchDeletion = false
+    /// The synthetic "Ungrouped" bucket has no `SectionItem` row to persist its
+    /// collapse state on, so it lives in `UserDefaults` keyed by list.
+    @State private var ungroupedCollapsed = false
 
     private var isMultiSelecting: Bool { selectedIDs.count > 1 }
 
@@ -56,6 +59,7 @@ struct TaskListView: View {
             }
         }
         .onAppear {
+            reloadUngroupedCollapse()
             if model.searchFocusRequest > 0 {
                 focusSearch()
             }
@@ -90,13 +94,35 @@ struct TaskListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(Array(displayedTasks.enumerated()), id: \.element.id) { index, task in
-                        TaskListRow(
-                            task: task,
-                            isMultiSelected: selectedIDs.contains(task.id),
-                            onClick: { handleRowClick(task, at: index) }
-                        )
-                        .padding(.horizontal, 10)
+                    if showsSectionGroups {
+                        ForEach(sectionGroups) { group in
+                            TaskListSectionGroupView(
+                                group: group,
+                                indexByID: taskIndexByID,
+                                isMultiSelected: { selectedIDs.contains($0) },
+                                onToggle: { toggleSectionGroup(group) },
+                                onRowClick: { task, index in handleRowClick(task, at: index) }
+                            )
+                        }
+                    } else {
+                        ForEach(Array(displayedTasks.enumerated()), id: \.element.id) { index, task in
+                            TaskListRow(
+                                task: task,
+                                isMultiSelected: selectedIDs.contains(task.id),
+                                onClick: { handleRowClick(task, at: index) }
+                            )
+                            .padding(.horizontal, 10)
+                        }
+                    }
+
+                    // A grouped list keeps its headers even when every group is empty,
+                    // so the big empty-state illustration must not sit on top of them.
+                    if showsSectionGroups && displayedTasks.isEmpty {
+                        Text(String(localized: "task.empty.title"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
                     }
                 }
                 .padding(.vertical, 8)
@@ -143,16 +169,78 @@ struct TaskListView: View {
             }
             .onChange(of: model.selection) { _, _ in
                 clearSelection()
+                reloadUngroupedCollapse()
             }
             .onChange(of: displayedTasks.count) { _, _ in
                 pruneMultiSelection()
             }
             .overlay {
-                if displayedTasks.isEmpty {
+                if displayedTasks.isEmpty && !showsSectionGroups {
                     emptyState
                 }
             }
         }
+    }
+
+    // MARK: - Sections
+
+    /// Sections are a per-list concept: only a selected list can be grouped. Tags,
+    /// smart lists and filters stay flat even when some list happens to have sections.
+    private var currentProjectID: UUID? {
+        if case .project(let id) = model.selection { return id }
+        return nil
+    }
+
+    private var currentSections: [SectionItem] {
+        guard let projectID = currentProjectID else { return [] }
+        return model.sections(for: projectID)
+    }
+
+    /// Grouping is suppressed while searching so a match is never hidden inside a
+    /// collapsed header, and only when the list actually has sections.
+    private var showsSectionGroups: Bool {
+        guard !isSearching, let projectID = currentProjectID else { return false }
+        return !model.sections(for: projectID).isEmpty
+    }
+
+    private var sectionGroups: [TaskListSectionGroup] {
+        TaskListSectioning.groups(
+            for: displayedTasks,
+            sections: currentSections,
+            ungroupedCollapsed: ungroupedCollapsed
+        )
+    }
+
+    /// Shift-click ranges are indexed on the flat display order, so the grouped
+    /// renderer needs the same indices the flat renderer would have used.
+    private var taskIndexByID: [UUID: Int] {
+        Dictionary(
+            displayedTasks.enumerated().map { ($1.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    private func toggleSectionGroup(_ group: TaskListSectionGroup) {
+        if let sectionID = group.sectionID,
+           let section = currentSections.first(where: { $0.id == sectionID }) {
+            section.isCollapsed.toggle()
+            model.save()
+            model.refresh()
+        } else if let projectID = currentProjectID {
+            let collapsed = !group.isCollapsed
+            TaskListSectionCollapseStore.setUngroupedCollapsed(collapsed, projectID: projectID)
+            ungroupedCollapsed = collapsed
+        }
+    }
+
+    private func reloadUngroupedCollapse() {
+        guard let projectID = currentProjectID else {
+            ungroupedCollapsed = false
+            return
+        }
+        ungroupedCollapsed = TaskListSectionCollapseStore.isUngroupedCollapsed(
+            projectID: projectID
+        )
     }
 
     // MARK: - Inline add
@@ -671,6 +759,17 @@ private struct TaskRowMenu: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
 
+    /// Only a selected list can be grouped, so this is empty on smart lists and tags
+    /// and the "Move to Section" submenu simply does not appear.
+    private var moveableSections: [SectionItem] {
+        guard case .project(let id) = model.selection else { return [] }
+        return TaskListSectionMove.targets(
+            for: task,
+            selection: model.selection,
+            sections: model.sections(for: id)
+        )
+    }
+
     var body: some View {
         if task.status == .wontDo {
             // REQ-TASK-007 AC-2: a Won't Do task is reopened, never "completed".
@@ -732,6 +831,38 @@ private struct TaskRowMenu: View {
                 VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"),
                 systemImage: "folder"
             )
+        }
+
+        // TickTick's list view groups by section, so the row menu has to offer the
+        // same move the board offers by drag (REQ-VIEW-003, UI/UX gate M1.4 §2.2).
+        if !moveableSections.isEmpty {
+            Menu {
+                Button {
+                    model.setSection(nil, for: task)
+                } label: {
+                    Label(
+                        String(localized: "board.noSection"),
+                        systemImage: task.sectionID == nil ? "checkmark" : "tray"
+                    )
+                }
+                ForEach(moveableSections, id: \.id) { section in
+                    Button {
+                        model.setSection(section.id, for: task)
+                    } label: {
+                        Label(
+                            section.name,
+                            systemImage: task.sectionID == section.id
+                                ? "checkmark"
+                                : "rectangle.grid.1x2"
+                        )
+                    }
+                }
+            } label: {
+                Label(
+                    VeyraL10n.text("task.moveToSection", en: "Move to Section", zh: "移动到分组"),
+                    systemImage: "rectangle.grid.1x2"
+                )
+            }
         }
 
         Divider()
@@ -1287,5 +1418,208 @@ private struct TrashRow: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
+    }
+}
+
+// MARK: - List sections (UI/UX gate M1.4 §2.2)
+
+/// One collapsible group in the list view.
+///
+/// TickTick treats the kanban column and the list section as the same object, so
+/// `sectionID == nil` is the synthetic "Ungrouped" bucket rather than a fourth kind
+/// of section.
+struct TaskListSectionGroup: Identifiable {
+    let id: String
+    let sectionID: UUID?
+    let title: String
+    let isCollapsed: Bool
+    let tasks: [TaskItem]
+
+    var count: Int { tasks.count }
+}
+
+/// Pure grouping rules, kept out of the view so they can be unit tested.
+@MainActor
+enum TaskListSectioning {
+    /// Partitions `tasks` (already in display order) into section order, then appends
+    /// the "Ungrouped" bucket when at least one task has no section.
+    ///
+    /// Empty sections are kept: like an empty kanban column, they are part of the
+    /// list's structure and the place a new task would land.
+    static func groups(
+        for tasks: [TaskItem],
+        sections: [SectionItem],
+        ungroupedCollapsed: Bool = false
+    ) -> [TaskListSectionGroup] {
+        var bySection: [UUID?: [TaskItem]] = [:]
+        for task in tasks {
+            bySection[task.sectionID, default: []].append(task)
+        }
+
+        var result: [TaskListSectionGroup] = []
+        for section in sections {
+            result.append(
+                TaskListSectionGroup(
+                    id: "section:\(section.id.uuidString)",
+                    sectionID: section.id,
+                    title: section.name,
+                    isCollapsed: section.isCollapsed,
+                    tasks: bySection[section.id] ?? []
+                )
+            )
+        }
+
+        if let ungrouped = bySection[nil], !ungrouped.isEmpty {
+            result.append(
+                TaskListSectionGroup(
+                    id: "ungrouped",
+                    sectionID: nil,
+                    title: String(localized: "board.noSection"),
+                    isCollapsed: ungroupedCollapsed,
+                    tasks: ungrouped
+                )
+            )
+        }
+
+        return result
+    }
+}
+
+/// The sections a task may be moved to.
+///
+/// Only the *selected* list's sections are offered, and only when the task belongs to
+/// that list: a search can surface tasks from other lists, and offering them a section
+/// from the selected list would write a cross-list reference.
+@MainActor
+enum TaskListSectionMove {
+    static func targets(
+        for task: TaskItem,
+        selection: SidebarSelection,
+        sections: [SectionItem]
+    ) -> [SectionItem] {
+        guard case .project(let projectID) = selection, task.projectID == projectID else {
+            return []
+        }
+        return sections
+    }
+}
+
+/// Persists the synthetic "Ungrouped" group's collapse state. Real sections keep
+/// `isCollapsed` on `SectionItem`; the ungrouped bucket has no row of its own, so it
+/// is keyed by list in `UserDefaults`.
+enum TaskListSectionCollapseStore {
+    private static func key(_ projectID: UUID) -> String {
+        "taskList.ungroupedCollapsed.\(projectID.uuidString)"
+    }
+
+    static func isUngroupedCollapsed(
+        projectID: UUID,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.bool(forKey: key(projectID))
+    }
+
+    static func setUngroupedCollapsed(
+        _ collapsed: Bool,
+        projectID: UUID,
+        defaults: UserDefaults = .standard
+    ) {
+        if collapsed {
+            defaults.set(true, forKey: key(projectID))
+        } else {
+            defaults.removeObject(forKey: key(projectID))
+        }
+    }
+}
+
+/// A section header plus its rows. The whole group is a drop target so a card can be
+/// dragged onto the header as well as into the row area.
+private struct TaskListSectionGroupView: View {
+    @EnvironmentObject private var model: AppModel
+    let group: TaskListSectionGroup
+    let indexByID: [UUID: Int]
+    let isMultiSelected: (UUID) -> Bool
+    let onToggle: () -> Void
+    let onRowClick: (TaskItem, Int) -> Void
+
+    @State private var isDropTargeted = false
+    @State private var isHeaderHovering = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            header
+
+            if !group.isCollapsed {
+                ForEach(group.tasks, id: \.id) { task in
+                    TaskListRow(
+                        task: task,
+                        isMultiSelected: isMultiSelected(task.id),
+                        onClick: { onRowClick(task, indexByID[task.id] ?? 0) }
+                    )
+                    .padding(.horizontal, 10)
+                    .draggable(BoardDragPayload.task(task.id))
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(isDropTargeted ? VeyraTheme.accentSoft.opacity(0.55) : Color.clear)
+        )
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first else { return false }
+            guard let taskID = BoardDragPayload.parse(raw).task,
+                  let task = model.tasks.first(where: { $0.id == taskID }),
+                  case .project(let projectID) = model.selection,
+                  task.projectID == projectID
+            else { return false }
+            model.setSection(group.sectionID, for: task)
+            return true
+        } isTargeted: { targeted in
+            isDropTargeted = targeted
+        }
+    }
+
+    /// `⌄ 分组名 计数` — 12pt semibold, secondary, exactly like TickTick's list
+    /// headers, and the whole strip is the click target.
+    private var header: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 6) {
+                Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
+
+                Text(group.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Text("\(group.count)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
+                    .fill(isHeaderHovering ? Color.primary.opacity(0.045) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHeaderHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHeaderHovering)
+        .accessibilityLabel(Text(verbatim: "\(group.title), \(group.count)"))
+        .accessibilityValue(
+            Text(
+                group.isCollapsed
+                    ? String(localized: "section.collapsed")
+                    : String(localized: "section.expanded")
+            )
+        )
+        .accessibilityAddTraits(.isButton)
     }
 }

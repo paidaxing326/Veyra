@@ -109,8 +109,12 @@ enum MarkdownParser {
             if let first = parseListItem(trimmed) {
                 var items = [first]
                 index += 1
+                // A change of marker starts a *new* list in Markdown. Without this the
+                // bullet block and the numbered block merge, and the renderer numbers
+                // the first ordered item "3." instead of "1.".
                 while index < lines.count,
-                      let next = parseListItem(lines[index].trimmingCharacters(in: .whitespaces)) {
+                      let next = parseListItem(lines[index].trimmingCharacters(in: .whitespaces)),
+                      next.ordered == first.ordered {
                     items.append(next)
                     index += 1
                 }
@@ -240,7 +244,7 @@ private struct MarkdownBlockView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(item.ordered ? "\(offset + 1)." : "•")
+                        Text(item.ordered ? "\(ordinal(offset, in: items))." : "•")
                             .font(.system(size: 12.5).monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: item.ordered ? 20 : 12, alignment: .trailing)
@@ -291,6 +295,19 @@ private struct MarkdownBlockView: View {
         case .rule:
             Divider()
         }
+    }
+
+    /// Numbers each ordered item inside its own contiguous run, so a list that starts
+    /// after a bullet block (or after a paragraph) always restarts at 1.
+    private func ordinal(_ index: Int, in items: [MarkdownListItem]) -> Int {
+        guard items[index].ordered else { return 0 }
+        var count = 0
+        var cursor = index
+        while cursor >= 0, items[cursor].ordered {
+            count += 1
+            cursor -= 1
+        }
+        return count
     }
 
     private func headingFont(_ level: Int) -> Font {

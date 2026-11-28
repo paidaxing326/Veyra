@@ -8,6 +8,9 @@ struct TaskDetailView: View {
     @State private var tagInput = ""
     @State private var draftTitle = ""
     @State private var draftNotes = ""
+    @State private var showingSaveAsTemplate = false
+    @State private var showingTemplateManager = false
+    @State private var showingConversionError = false
     @FocusState private var titleFocused: Bool
     @FocusState private var notesFocused: Bool
 
@@ -502,12 +505,43 @@ struct TaskDetailView: View {
 
             Divider()
 
+            // Task-level content actions (TickTick's task `…` menu). These used to be
+            // reachable only from the standalone Notes / Templates modules.
+            Button {
+                showingSaveAsTemplate = true
+            } label: {
+                Label(ContentL10n.saveAsTemplate, systemImage: "doc.badge.plus")
+            }
+
+            Button {
+                convertToNote()
+            } label: {
+                Label(
+                    VeyraL10n.text("note.convert.title", en: "Convert to Note", zh: "转为笔记"),
+                    systemImage: "note.text"
+                )
+            }
+            .disabled(!model.canConvertTaskToNote(task))
+
             Button {
                 TaskActions.duplicate(task, model: model)
             } label: {
                 Label(
                     VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"),
                     systemImage: "plus.square.on.square"
+                )
+            }
+
+            Button {
+                showingTemplateManager = true
+            } label: {
+                Label(
+                    VeyraL10n.text(
+                        "template.manage",
+                        en: "Manage Templates…",
+                        zh: "管理模板…"
+                    ),
+                    systemImage: "square.grid.2x2"
                 )
             }
 
@@ -547,6 +581,44 @@ struct TaskDetailView: View {
         .accessibilityLabel(
             Text(VeyraL10n.text("detail.moreActions", en: "More actions", zh: "更多操作"))
         )
+        .sheet(isPresented: $showingSaveAsTemplate) {
+            SaveTaskAsTemplateSheet(task: task)
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $showingTemplateManager) {
+            NavigationStack {
+                TemplatesView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(TemplateL10n.dismiss) {
+                                showingTemplateManager = false
+                            }
+                        }
+                    }
+            }
+            .environmentObject(model)
+            .frame(minWidth: 760, minHeight: 540)
+        }
+        .alert(
+            String(localized: "error.general"),
+            isPresented: $showingConversionError,
+            actions: {
+                Button(String(localized: "action.ok")) {
+                    model.contentStore.errorMessage = nil
+                }
+            },
+            message: {
+                Text(model.contentStore.errorMessage ?? "")
+            }
+        )
+    }
+
+    /// TickTick's "转换为笔记": the task becomes a note in the same list. A task with
+    /// subtasks can't be converted — the menu item is disabled and `createNote` refuses.
+    private func convertToNote() {
+        if model.createNote(from: task) == nil {
+            showingConversionError = true
+        }
     }
 
     // MARK: - Editable text (undoable)

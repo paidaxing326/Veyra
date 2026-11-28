@@ -4,7 +4,7 @@ import XCTest
 /// M1.4-K — Sections / board columns.
 ///
 /// A `SectionItem` is both a list section and a kanban column, so the ordering rules
-/// have to hold for the board even though the list view does not render headers yet.
+/// have to hold for the board and for the grouped list view alike.
 @MainActor
 final class SectionAndBoardTests: XCTestCase {
 
@@ -221,5 +221,220 @@ final class SectionAndBoardTests: XCTestCase {
     func testTaskAndColumnPayloadsNeverCollide() {
         let id = UUID()
         XCTAssertNotEqual(BoardDragPayload.task(id), BoardDragPayload.column(id))
+    }
+
+    // MARK: - List view grouping (M1.4 fix round)
+
+    private func groupedProject() throws -> (AppModel, ProjectItem, SectionItem, SectionItem) {
+        let model = makeModel()
+        let project = try makeProject(model)
+        let todo = try XCTUnwrap(model.addSection(name: "To Do", to: project.id, kind: .listSection))
+        let doing = try XCTUnwrap(model.addSection(name: "Doing", to: project.id, kind: .listSection))
+        // `filteredTasks` is scoped by the sidebar selection, exactly like the view.
+        model.selection = .project(project.id)
+        return (model, project, todo, doing)
+    }
+
+    func testListGroupsFollowSectionOrderAndAppendUngrouped() throws {
+        let (model, project, todo, doing) = try groupedProject()
+        model.addTask(title: "First", projectID: project.id, sectionID: doing.id)
+        model.addTask(title: "Second", projectID: project.id, sectionID: todo.id)
+        model.addTask(title: "Loose", projectID: project.id)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+
+        let ungrouped = String(localized: "board.noSection")
+        XCTAssertEqual(groups.map(\.title), ["To Do", "Doing", ungrouped])
+        XCTAssertEqual(groups.map(\.sectionID), [todo.id, doing.id, nil])
+        XCTAssertEqual(groups.map(\.count), [1, 1, 1])
+        XCTAssertEqual(try XCTUnwrap(groups.first).tasks.map(\.title), ["Second"])
+        XCTAssertEqual(try XCTUnwrap(groups.dropFirst().first).tasks.map(\.title), ["First"])
+        XCTAssertEqual(try XCTUnwrap(groups.last).tasks.map(\.title), ["Loose"])
+    }
+
+    func testListGroupsKeepTheDisplayOrderInsideASection() throws {
+        let (model, project, todo, _) = try groupedProject()
+        model.addTask(title: "A", projectID: project.id, sectionID: todo.id)
+        model.addTask(title: "B", projectID: project.id, sectionID: todo.id)
+        model.addTask(title: "C", projectID: project.id, sectionID: todo.id)
+
+        let ordered = model.filteredTasks
+        let groups = TaskListSectioning.groups(
+            for: ordered,
+            sections: model.sections(for: project.id)
+        )
+
+        XCTAssertEqual(groups.first?.tasks.map(\.id), ordered.map(\.id))
+    }
+
+    func testAnEmptySectionStillProducesItsHeader() throws {
+        let (model, project, _, _) = try groupedProject()
+        model.addTask(title: "Only ungrouped", projectID: project.id)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+
+        let ungrouped = String(localized: "board.noSection")
+        XCTAssertEqual(groups.map(\.title), ["To Do", "Doing", ungrouped])
+        let first = try XCTUnwrap(groups.first)
+        XCTAssertTrue(first.tasks.isEmpty)
+        XCTAssertEqual(first.count, 0)
+    }
+
+    func testNoUngroupedBucketWhenEveryTaskHasASection() throws {
+        let (model, project, todo, doing) = try groupedProject()
+        model.addTask(title: "A", projectID: project.id, sectionID: todo.id)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+
+        XCTAssertEqual(groups.map(\.sectionID), [todo.id, doing.id])
+        XCTAssertFalse(groups.contains { $0.sectionID == nil })
+    }
+
+    func testGroupsWithoutSectionsProduceOnlyUngrouped() throws {
+        let model = makeModel()
+        let project = try makeProject(model)
+        model.selection = .project(project.id)
+        model.addTask(title: "A", projectID: project.id)
+        model.addTask(title: "B", projectID: project.id)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+
+        XCTAssertEqual(groups.count, 1)
+        let only = try XCTUnwrap(groups.first)
+        XCTAssertNil(only.sectionID)
+        XCTAssertEqual(only.count, 2)
+    }
+
+    func testCollapseStateComesFromTheSectionModel() throws {
+        let (model, project, todo, doing) = try groupedProject()
+        todo.isCollapsed = true
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertTrue(try XCTUnwrap(groups.first).isCollapsed)
+        XCTAssertFalse(try XCTUnwrap(groups.last).isCollapsed)
+        _ = doing
+    }
+
+    func testMovingATaskBetweenSectionsRegroupsIt() throws {
+        let (model, project, todo, doing) = try groupedProject()
+        model.addTask(title: "A", projectID: project.id, sectionID: todo.id)
+        let task = try XCTUnwrap(model.filteredTasks.first)
+
+        model.setSection(doing.id, for: task)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+        // The task left Ungrouped when it moved, so only the two sections remain.
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(try XCTUnwrap(groups.first).count, 0)
+        XCTAssertEqual(try XCTUnwrap(groups.dropFirst().first).tasks.map(\.id), [task.id])
+    }
+
+    func testMovingATaskBackToUngroupedRestoresTheBucket() throws {
+        let (model, project, todo, _) = try groupedProject()
+        model.addTask(title: "A", projectID: project.id, sectionID: todo.id)
+        let task = try XCTUnwrap(model.filteredTasks.first)
+
+        model.setSection(nil, for: task)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+        XCTAssertNil(groups.last?.sectionID)
+        XCTAssertEqual(groups.last?.tasks.map(\.id), [task.id])
+    }
+
+    func testCompletedTasksStayInTheirSectionWhenShown() throws {
+        let (model, project, todo, _) = try groupedProject()
+        model.addTask(title: "A", projectID: project.id, sectionID: todo.id)
+        let task = try XCTUnwrap(model.filteredTasks.first)
+        model.toggleCompletion(task)
+        model.showCompleted = true
+        model.selection = .project(project.id)
+
+        let groups = TaskListSectioning.groups(
+            for: model.filteredTasks,
+            sections: model.sections(for: project.id)
+        )
+        XCTAssertEqual(groups.first?.tasks.map(\.id), [task.id])
+    }
+
+    func testUngroupedCollapseRoundTripsThroughDefaults() throws {
+        let suite = "M14K2.sectionCollapse.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let projectID = UUID()
+
+        XCTAssertFalse(TaskListSectionCollapseStore.isUngroupedCollapsed(projectID: projectID, defaults: defaults))
+
+        TaskListSectionCollapseStore.setUngroupedCollapsed(true, projectID: projectID, defaults: defaults)
+        XCTAssertTrue(TaskListSectionCollapseStore.isUngroupedCollapsed(projectID: projectID, defaults: defaults))
+
+        TaskListSectionCollapseStore.setUngroupedCollapsed(false, projectID: projectID, defaults: defaults)
+        XCTAssertFalse(TaskListSectionCollapseStore.isUngroupedCollapsed(projectID: projectID, defaults: defaults))
+    }
+
+    func testUngroupedCollapseIsScopedToOneList() throws {
+        let suite = "M14K2.sectionCollapse.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = UUID()
+        let second = UUID()
+
+        TaskListSectionCollapseStore.setUngroupedCollapsed(true, projectID: first, defaults: defaults)
+
+        XCTAssertTrue(TaskListSectionCollapseStore.isUngroupedCollapsed(projectID: first, defaults: defaults))
+        XCTAssertFalse(TaskListSectionCollapseStore.isUngroupedCollapsed(projectID: second, defaults: defaults))
+    }
+
+    func testMoveTargetsRequireTheTaskToBelongToTheSelectedList() throws {
+        let model = makeModel()
+        let work = try makeProject(model)
+        model.addProject(name: "Home")
+        let home = try XCTUnwrap(model.projects.first { $0.id != work.id })
+        let section = try XCTUnwrap(model.addSection(name: "To Do", to: work.id, kind: .listSection))
+
+        model.selection = .project(work.id)
+        let ownTask = TaskItem(title: "Own", projectID: work.id)
+        let foreignTask = TaskItem(title: "Foreign", projectID: home.id)
+
+        XCTAssertEqual(
+            TaskListSectionMove.targets(for: ownTask, selection: .project(work.id), sections: [section]).map(\.id),
+            [section.id]
+        )
+        XCTAssertTrue(
+            TaskListSectionMove.targets(for: foreignTask, selection: .project(work.id), sections: [section]).isEmpty
+        )
+    }
+
+    func testMoveTargetsAreEmptyOutsideAList() throws {
+        let model = makeModel()
+        let work = try makeProject(model)
+        let section = try XCTUnwrap(model.addSection(name: "To Do", to: work.id, kind: .listSection))
+        let task = TaskItem(title: "Own", projectID: work.id)
+
+        XCTAssertTrue(TaskListSectionMove.targets(for: task, selection: .today, sections: [section]).isEmpty)
+        XCTAssertTrue(TaskListSectionMove.targets(for: task, selection: .all, sections: [section]).isEmpty)
+        XCTAssertTrue(TaskListSectionMove.targets(for: task, selection: .inbox, sections: [section]).isEmpty)
     }
 }

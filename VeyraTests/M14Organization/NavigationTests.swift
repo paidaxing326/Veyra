@@ -110,4 +110,29 @@ final class NavigationTests: XCTestCase {
         model.selection = .today
         XCTAssertEqual(model.currentFilter, .today)
     }
+
+    // MARK: - Rail information architecture (M1.4 fix round)
+
+    /// TickTick has no Notes or Templates icon in the rail: notes are a list type in
+    /// the sidebar tree and templates are a task-level action. The rail must therefore
+    /// not grow either entry (UI/UX gate M1.4 §2.1).
+    func testRailModulesExcludeNotesAndTemplates() {
+        XCTAssertFalse(SidebarRailView.railModules.contains(.notes))
+        XCTAssertFalse(SidebarRailView.railModules.contains(.templates))
+    }
+
+    func testRailModulesKeepEveryDeliveredModule() {
+        let modules = SidebarRailView.railModules
+        for selection in [SidebarSelection.matrix, .habit, .focus, .countdown, .summary] {
+            XCTAssertTrue(modules.contains(selection), "\(selection) dropped out of the rail")
+        }
+        XCTAssertEqual(modules.count, Set(modules).count, "a module appears twice in the rail")
+    }
+
+    func testNotesIsStillASelectableSidebarEntry() {
+        let model = makeModel()
+        model.selection = .notes
+        XCTAssertEqual(model.selection, .notes)
+        XCTAssertEqual(model.currentFilter, .all)
+    }
 }

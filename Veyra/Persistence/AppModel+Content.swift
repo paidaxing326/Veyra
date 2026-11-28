@@ -122,6 +122,12 @@ enum NoteText {
 final class ContentStore: ObservableObject {
     @Published private(set) var notes: [NoteItem] = []
     @Published private(set) var templates: [TemplateItem] = []
+    /// The blank note currently open in the editor but not yet written to the store.
+    ///
+    /// REQ-NOTE-001 "空笔记不保存": a note the user never typed into must not survive
+    /// as an empty row, so the draft lives *outside* the context until the first
+    /// non-empty save. `note(withID:)` resolves it so the editor can still bind to it.
+    @Published private(set) var draftNote: NoteItem?
     /// Surfaced by the notes and templates screens as an alert. Cleared by the view.
     @Published var errorMessage: String?
 
@@ -172,7 +178,8 @@ final class ContentStore: ObservableObject {
     var templateCount: Int { activeTemplates.count }
 
     func note(withID id: UUID) -> NoteItem? {
-        notes.first { $0.id == id }
+        if let draftNote, draftNote.id == id { return draftNote }
+        return notes.first { $0.id == id }
     }
 
     func template(withID id: UUID) -> TemplateItem? {
@@ -239,24 +246,32 @@ final class ContentStore: ObservableObject {
 
     /// Creates an empty draft for the "New Note" button.
     ///
-    /// The title stays empty in the store so the editor can show a real placeholder and
-    /// put the cursor in the title field; the list falls back to the localized
-    /// "New Note" until the user types one.
+    /// The draft is deliberately **not** inserted into the context: an untouched blank
+    /// note must never reach the store (REQ-NOTE-001). The title stays empty so the
+    /// editor can show a real placeholder and put the cursor in the title field;
+    /// `updateNote` inserts the object the first time real content is written.
     @discardableResult
     func addBlankNote() -> NoteItem {
+        // Only one untouched draft can be open at a time. The previous one was never
+        // persisted, so dropping the reference is the whole cleanup.
+        if let previous = draftNote, previous.modelContext == nil {
+            draftNote = nil
+        }
+
         let note = NoteItem(
             title: "",
             body: "",
             sortOrder: nextNoteSortOrder()
         )
-        context.insert(note)
-        persist()
+        draftNote = note
         return note
     }
 
     /// Rewrites the editable text. A no-op when nothing changed, so the editor can
     /// debounce-save on every keystroke without churning `modifiedAt`.
     func updateNote(_ note: NoteItem, title: String, body: String) {
+        guard !note.isDeleted else { return }
+
         let nextTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         // An emptied title resolves to the first line of the body, so the comparison has
         // to use the resolved value: otherwise every keystroke in a title-less note would
@@ -264,10 +279,22 @@ final class ContentStore: ObservableObject {
         let resolvedTitle = nextTitle.isEmpty
             ? NoteText.title(fromBody: body, fallback: note.title)
             : nextTitle
-        if note.title == resolvedTitle && note.body == body { return }
+        let isDraft = note.modelContext == nil
+        if !isDraft, note.title == resolvedTitle, note.body == body { return }
+
         note.title = resolvedTitle
         note.body = body
         note.modifiedAt = .now
+
+        if isDraft {
+            // A draft is only allowed into the store once it says something. Until then
+            // it stays a purely in-memory placeholder that disappears with the editor.
+            let hasContent = !resolvedTitle.isEmpty
+                || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard hasContent else { return }
+            context.insert(note)
+            if draftNote === note { draftNote = nil }
+        }
         persist()
     }
 
@@ -295,6 +322,11 @@ final class ContentStore: ObservableObject {
 
     func softDeleteNote(_ note: NoteItem) {
         guard !note.isTrashed else { return }
+        // An untouched draft was never persisted, so there is nothing to trash.
+        guard note.modelContext != nil else {
+            if draftNote === note { draftNote = nil }
+            return
+        }
         note.deletedAt = .now
         note.isPinned = false
         note.modifiedAt = .now
@@ -309,6 +341,10 @@ final class ContentStore: ObservableObject {
     }
 
     func permanentlyDeleteNote(_ note: NoteItem) {
+        guard note.modelContext != nil else {
+            if draftNote === note { draftNote = nil }
+            return
+        }
         context.delete(note)
         persist()
     }
@@ -592,11 +628,76 @@ extension AppModel {
             return nil
         }
 
+        // `addTask` already pushed an "Add task" entry whose undo removes the task row
+        // only, and whose *redo* is the only public way to re-insert a task with its
+        // original identifier. Checklist rows are a separate entity with no cascade, so
+        // that entry would leave them orphaned. Reuse both closures (they run under the
+        // model's auto-undo suppression, so they don't push a second-hand entry) and
+        // layer a composite entry on top that owns the task *and* its checklist.
+        let autoEntry = undoStack.undoEntries.last
+        let removeTask = autoEntry?.undo
+        let restoreTask = autoEntry?.redo
+
         for item in template.checklist {
             addChecklistItem(to: task, title: item)
         }
 
+        if !template.checklist.isEmpty {
+            registerTemplateApplicationUndo(
+                taskID: task.id,
+                removeTask: removeTask,
+                restoreTask: restoreTask
+            )
+        }
+
         return task
+    }
+
+    /// One ⌘Z must remove a task created from a template *together with* the checklist
+    /// rows the template produced (they are separate entities, so nothing cascades).
+    private func registerTemplateApplicationUndo(
+        taskID: UUID,
+        removeTask: (@MainActor () -> Void)?,
+        restoreTask: (@MainActor () -> Void)?
+    ) {
+        let checklistSnapshots = checklistItems
+            .filter { $0.taskID == taskID }
+            .sorted { $0.sortOrder < $1.sortOrder }
+            .map { ($0.id, $0.title) }
+        guard !checklistSnapshots.isEmpty else { return }
+
+        undoStack.register(
+            UndoableChange(
+                name: "Add task from template",
+                undo: { [weak self] in
+                    guard let self else { return }
+                    let ids = Set(checklistSnapshots.map { $0.0 })
+                    // Look each row up again: deleting one refreshes the store, and the
+                    // objects captured before the loop may already be gone.
+                    for id in ids {
+                        if let item = self.checklistItems.first(where: { $0.id == id }) {
+                            self.deleteChecklistItem(item)
+                        }
+                    }
+                    if let removeTask {
+                        removeTask()
+                    } else if let task = self.tasks.first(where: { $0.id == taskID }) {
+                        self.deleteTask(task)
+                    }
+                },
+                redo: { [weak self] in
+                    guard let self else { return }
+                    restoreTask?()
+                    guard let task = self.tasks.first(where: { $0.id == taskID }) else { return }
+                    for snapshot in checklistSnapshots {
+                        self.addChecklistItem(to: task, title: snapshot.1)
+                    }
+                }
+            )
+        )
+        // `undoRevision` is `private(set)` in `AppModel`; the stack change still has to
+        // reach SwiftUI so the Edit menu re-renders with the new entry.
+        objectWillChange.send()
     }
 
     /// Saves the current task as a reusable template.

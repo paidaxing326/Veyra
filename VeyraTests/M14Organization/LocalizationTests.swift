@@ -45,6 +45,10 @@ final class M14OrganizationLocalizationTests: XCTestCase {
         "sidebar.expandAllFolders",
         "rail.notes",
         "rail.templates",
+        "sidebar.notes",
+        "task.moveToSection",
+        "section.collapsed",
+        "section.expanded",
     ]
 
     func testEveryOrganizationKeyExistsInBothLanguages() throws {

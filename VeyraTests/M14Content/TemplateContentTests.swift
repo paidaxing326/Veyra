@@ -143,6 +143,74 @@ final class TemplateContentTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { !$0.isCompleted })
     }
 
+    /// Undoing a template application must remove the task *and* the checklist rows it
+    /// produced. They are separate entities, so nothing cascades on its own.
+    func testUndoAfterApplyingATemplateRemovesTheTaskAndItsChecklist() throws {
+        let template = try XCTUnwrap(
+            store.addTemplate(name: "T", taskTitle: "Task", checklist: ["One", "Two"])
+        )
+
+        let task = try XCTUnwrap(model.applyTemplate(template))
+        let checklistIDs = Set(
+            model.checklistItems.filter { $0.taskID == task.id }.map(\.id)
+        )
+        XCTAssertEqual(checklistIDs.count, 2)
+
+        model.undo()
+
+        XCTAssertNil(model.tasks.first { $0.id == task.id })
+        XCTAssertTrue(
+            model.checklistItems.filter { checklistIDs.contains($0.id) }.isEmpty,
+            "undo must remove the checklist rows the template created, not orphan them"
+        )
+    }
+
+    func testUndoingATemplateApplicationDoesNotPushASpuriousDeleteEntry() throws {
+        let template = try XCTUnwrap(
+            store.addTemplate(name: "T", taskTitle: "Task", checklist: ["One"])
+        )
+        let task = try XCTUnwrap(model.applyTemplate(template))
+
+        model.undo()
+
+        XCTAssertNil(model.tasks.first { $0.id == task.id })
+        XCTAssertEqual(model.nextRedoName, "Add task from template")
+        // A second ⌘Z lands on the (now no-op) "Add task" entry and must not resurrect
+        // the task or its checklist.
+        model.undo()
+        XCTAssertNil(model.tasks.first { $0.id == task.id })
+        XCTAssertTrue(model.checklistItems.filter { $0.taskID == task.id }.isEmpty)
+    }
+
+    func testRedoAfterUndoingATemplateApplicationRestoresTaskAndChecklist() throws {
+        let template = try XCTUnwrap(
+            store.addTemplate(name: "T", taskTitle: "Task", checklist: ["One", "Two"])
+        )
+
+        let task = try XCTUnwrap(model.applyTemplate(template))
+        model.undo()
+        XCTAssertNil(model.tasks.first { $0.id == task.id })
+
+        model.redo()
+
+        let restored = try XCTUnwrap(model.tasks.first { $0.id == task.id })
+        XCTAssertEqual(restored.title, "Task")
+        XCTAssertEqual(
+            model.checklistItems.filter { $0.taskID == task.id }.map(\.title),
+            ["One", "Two"]
+        )
+    }
+
+    func testApplyingATemplateWithoutAChecklistStaysASingleUndoStep() throws {
+        let template = try XCTUnwrap(store.addTemplate(name: "T", taskTitle: "Task"))
+
+        let task = try XCTUnwrap(model.applyTemplate(template))
+        model.undo()
+
+        XCTAssertNil(model.tasks.first { $0.id == task.id })
+        XCTAssertFalse(model.canUndo, "a checklist-less template needs no composite entry")
+    }
+
     func testApplyingSetsAnAllDayDueDateFromTheOffset() throws {
         let template = try XCTUnwrap(store.addTemplate(
             name: "Follow up",

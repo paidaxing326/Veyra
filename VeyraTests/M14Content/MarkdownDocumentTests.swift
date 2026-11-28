@@ -74,6 +74,65 @@ final class MarkdownDocumentTests: XCTestCase {
         ])
     }
 
+    /// A change of marker starts a new list in Markdown. Mixing both into one block
+    /// made the renderer number the first ordered item "3." instead of "1.".
+    func testMarkdownParserProducesHeadingsListsCodeQuotesAndRules() {
+        let source = """
+        # Title
+        ## Sub
+        - one
+        - two
+        1. first
+        2. second
+        > quoted
+        ---
+        ```swift
+        let x = 1
+        ```
+        Plain **bold** text
+        """
+
+        let blocks = MarkdownParser.parse(source)
+
+        guard blocks.count == 8 else {
+            XCTFail("expected 8 blocks (separate bullet and numbered lists), got \(blocks.count): \(blocks)")
+            return
+        }
+        XCTAssertEqual(blocks[0], .heading(level: 1, text: "Title"))
+        XCTAssertEqual(blocks[1], .heading(level: 2, text: "Sub"))
+        XCTAssertEqual(blocks[2], .list(items: [
+            MarkdownListItem(ordered: false, text: "one"),
+            MarkdownListItem(ordered: false, text: "two")
+        ]))
+        XCTAssertEqual(blocks[3], .list(items: [
+            MarkdownListItem(ordered: true, text: "first"),
+            MarkdownListItem(ordered: true, text: "second")
+        ]))
+        XCTAssertEqual(blocks[4], .quote("quoted"))
+        XCTAssertEqual(blocks[5], .rule)
+        XCTAssertEqual(blocks[6], .code(language: "swift", code: "let x = 1"))
+        XCTAssertEqual(blocks[7], .paragraph("Plain **bold** text"))
+    }
+
+    func testAnOrderedListAfterBulletsRestartsAtOne() {
+        let blocks = MarkdownDocument(source: "- bullet\n1. first\n2. second").blocks
+
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks[1], .list(items: [
+            MarkdownListItem(ordered: true, text: "first"),
+            MarkdownListItem(ordered: true, text: "second")
+        ]))
+    }
+
+    func testBulletAfterNumbersAlsoSplitsTheList() {
+        let blocks = MarkdownDocument(source: "1. first\n- bullet").blocks
+
+        XCTAssertEqual(blocks, [
+            .list(items: [MarkdownListItem(ordered: true, text: "first")]),
+            .list(items: [MarkdownListItem(ordered: false, text: "bullet")])
+        ])
+    }
+
     func testAYearIsNotAnOrderedListItem() {
         let blocks = MarkdownDocument(source: "2024 was a good year").blocks
 

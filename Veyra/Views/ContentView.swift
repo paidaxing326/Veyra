@@ -7,6 +7,9 @@ struct ContentView: View {
     /// Workstream A). Selecting any list clears it.
     @State private var showingTrash = false
 
+    /// Hovered rail item, used to draw the tooltip above both the rail and sidebar.
+    @State private var railHover: RailHover?
+
     /// List vs kanban for the selected list (UI/UX gate M1.3-B §2.2). List stays the
     /// default; the toggle only appears where a board makes sense.
     @State private var listMode: TaskListMode = .list
@@ -21,16 +24,38 @@ struct ContentView: View {
                 Divider()
                 SidebarView(showingTrash: $showingTrash)
             }
+            .coordinateSpace(name: "content")
+            .onPreferenceChange(RailHoverKey.self) { railHover = $0 }
+            .overlay(alignment: .topLeading) {
+                if let hover = railHover {
+                    // Anchor the tooltip so its *leading edge* starts just past the rail
+                    // (icon leading + 42) and its vertical centre sits on the icon centre.
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .overlay(alignment: .leading) {
+                            RailTooltip(label: LocalizedStringKey("rail.\(hover.id)"))
+                        }
+                        .position(x: hover.frame.minX + 42, y: hover.frame.midY)
+                }
+            }
             .navigationSplitViewColumnWidth(min: 278, ideal: 318, max: 398)
         } detail: {
             HStack(spacing: 0) {
                 detailContent
 
-                if showInspector, let task = model.selectedTask {
+                // TickTick keeps a fourth column reserved for the inspector, even when
+                // nothing is selected. The divider stays visible so the layout reads as
+                // rail / sidebar / list / detail instead of collapsing to three panes.
+                if showInspector {
                     Divider()
-                    TaskDetailView(task: task)
-                        .id(task.id)
-                        .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    if let task = model.selectedTask {
+                        TaskDetailView(task: task)
+                            .id(task.id)
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    } else {
+                        DetailPlaceholderView()
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    }
                 }
             }
             .toolbar {
@@ -222,5 +247,35 @@ private func isModule(_ selection: SidebarSelection) -> Bool {
         return true
     default:
         return false
+    }
+}
+
+
+/// The empty fourth column. TickTick leaves this pane blank while nothing is
+/// selected; the divider is what preserves the four-pane composition.
+private struct DetailPlaceholderView: View {
+    var body: some View {
+        VeyraTheme.windowBackground
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A small module-name tooltip drawn in the sidebar container layer, above both the
+/// rail and the sidebar list. The rail itself is only 58pt wide, so a local overlay
+/// would be covered by the sidebar.
+private struct RailTooltip: View {
+    let label: LocalizedStringKey
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+            .fixedSize()
+            .allowsHitTesting(false)
+            .transition(.opacity)
     }
 }

@@ -1,7 +1,7 @@
 import XCTest
 @testable import Veyra
 
-/// IMP-01/02/03/04/10: Markdown, CSV, iCal and TXT rendering plus the 20-line preview.
+/// SPRINT_M16 §4.2.3/§4.2.4/§4.2.5/§4.2.6 and §4.2.2 (scope/options).
 @MainActor
 final class ExportServiceTests: XCTestCase {
     private var model: AppModel!
@@ -26,7 +26,8 @@ final class ExportServiceTests: XCTestCase {
             priority: 3,
             projectID: work.id,
             tags: ["urgent", "work"],
-            recurrence: RecurrenceRule(frequency: .weekly, interval: 2, weekdays: [2, 4], count: 5)
+            recurrence: RecurrenceRule(frequency: .weekly, interval: 2, weekdays: [2, 4], count: 5),
+            reminderMinutesBefore: 15
         )
         parent = model.tasks.first { $0.title == "Parent task" }
         model.setSection(doing.id, for: parent)
@@ -50,7 +51,7 @@ final class ExportServiceTests: XCTestCase {
 
     // MARK: CSV
 
-    func testCSVHasHeaderBOMAndEscaping() throws {
+    func testCSVHasExactSixteenColumnsLFAndBOM() throws {
         model.addTask(
             title: "He said \"hello\", world",
             notes: "comma, quote \" and\nnewline",
@@ -59,16 +60,57 @@ final class ExportServiceTests: XCTestCase {
         let snapshot = ExportService.snapshot(from: model, scope: .all)
         let csv = ExportService.render(snapshot, format: .csv)
 
-        let expectedHeader = "ID,Title,List,Section,Tags,Priority,Due Date,Start Date,Completed At,Recurrence,Notes,Is Completed,Parent ID,Kind,Created At,Modified At,Checklist"
-        XCTAssertEqual(csv.components(separatedBy: "\r\n").first, expectedHeader)
+        let expectedHeader = "id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at"
+        XCTAssertEqual(csv.components(separatedBy: "\n").first, expectedHeader)
+        XCTAssertFalse(csv.contains("\r\n"), "CSV export must use LF")
         XCTAssertTrue(csv.contains("\"He said \"\"hello\"\", world\""))
         XCTAssertTrue(csv.contains("\"comma, quote \"\" and\nnewline\""))
         XCTAssertTrue(csv.contains("Parent task"))
         XCTAssertTrue(csv.contains("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=5"))
+        XCTAssertTrue(csv.contains("normal"))
+        XCTAssertTrue(csv.contains("false"))
 
         let data = ExportService.data(snapshot, format: .csv)
         XCTAssertEqual(Array(data.prefix(3)), [0xEF, 0xBB, 0xBF], "CSV must carry a UTF-8 BOM")
-        XCTAssertTrue(String(decoding: data.dropFirst(3), as: UTF8.self).hasPrefix("ID,Title"))
+        XCTAssertTrue(String(decoding: data.dropFirst(3), as: UTF8.self).hasPrefix("id,title,notes,status"))
+    }
+
+    func testCSVStatusAndAllDayColumns() throws {
+        let allDay = TaskItem(
+            title: "All day task",
+            dueDate: BackupTestSupport.fixedDate,
+            isAllDay: true,
+            projectID: work.id
+        )
+        model.addTask(title: "Temporary", projectID: work.id)
+        let temporary = model.tasks.first { $0.title == "Temporary" }!
+        temporary.isAllDay = true
+        temporary.dueDate = BackupTestSupport.fixedDate
+        temporary.completedAt = BackupTestSupport.fixedDate
+        model.save()
+        model.refresh()
+        _ = allDay
+
+        let csv = ExportService.render(
+            ExportService.snapshot(
+                from: model,
+                scope: .all,
+                options: ExportOptions(includeCompleted: true)
+            ),
+            format: .csv
+        )
+        let rows = ExportService.parseCSV(csv, limit: 100)
+        let header = rows[0]
+        let statusIndex = header.firstIndex(of: "status")!
+        let allDayIndex = header.firstIndex(of: "all_day")!
+        let dueIndex = header.firstIndex(of: "due_date")!
+        let completedIndex = header.firstIndex(of: "completed_at")!
+
+        let allDayRow = rows.first { $0[1] == "Temporary" }!
+        XCTAssertEqual(allDayRow[statusIndex], "completed")
+        XCTAssertEqual(allDayRow[allDayIndex], "true")
+        XCTAssertEqual(allDayRow[dueIndex], ExportService.dateOnlyString(BackupTestSupport.fixedDate))
+        XCTAssertEqual(allDayRow[completedIndex], ExportService.isoDateString(BackupTestSupport.fixedDate))
     }
 
     func testCSVEscapesChineseAndQuotes() throws {
@@ -79,6 +121,13 @@ final class ExportServiceTests: XCTestCase {
         )
         XCTAssertTrue(csv.contains("\"中文, 标题\""))
         XCTAssertTrue(csv.contains("\"引号 \"\" 和换行\n第二行\""))
+    }
+
+    func testCSVPreviewParserHandlesQuotedCommas() {
+        let rows = ExportService.parseCSV("a,b\n\"x,y\",\"he said \"\"hi\"\"\"\n", limit: 10)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[0], ["a", "b"])
+        XCTAssertEqual(rows[1], ["x,y", "he said \"hi\""])
     }
 
     // MARK: iCal
@@ -101,8 +150,7 @@ final class ExportServiceTests: XCTestCase {
         for event in events {
             XCTAssertTrue(event.contains("UID:"), "VEVENT must have a UID")
             XCTAssertTrue(event.contains("DTSTAMP:"), "VEVENT must have DTSTAMP")
-            XCTAssertTrue(event.contains("DTSTART:"), "VEVENT must have DTSTART")
-            XCTAssertTrue(event.contains("DTEND:"), "VEVENT must have DTEND")
+            XCTAssertTrue(event.contains("DTSTART"), "VEVENT must have DTSTART")
             XCTAssertTrue(event.contains("SUMMARY:"), "VEVENT must have SUMMARY")
         }
 
@@ -115,12 +163,16 @@ final class ExportServiceTests: XCTestCase {
         )
     }
 
-    func testICalMapsRRULEAllDayAndCompletion() throws {
-        model.addTask(title: "Temporary placeholder", projectID: personal.id)
-        let placeholder = model.tasks.first { $0.title == "Temporary placeholder" }!
-        placeholder.isAllDay = true
-        placeholder.dueDate = BackupTestSupport.fixedDate
-        placeholder.recurrenceRule = RecurrenceRule(frequency: .daily, interval: 3)
+    func testICalDueOnlyOmitsDTENDAndUsesTZID() throws {
+        let dueOnly = TaskItem(
+            title: "Due only",
+            dueDate: BackupTestSupport.fixedDate,
+            projectID: work.id
+        )
+        _ = dueOnly
+        model.addTask(title: "Due only", projectID: work.id)
+        let task = model.tasks.first { $0.title == "Due only" }!
+        task.dueDate = BackupTestSupport.fixedDate
         model.save()
         model.refresh()
 
@@ -128,14 +180,96 @@ final class ExportServiceTests: XCTestCase {
             ExportService.snapshot(from: model, scope: .all),
             format: .ical
         )
-        XCTAssertTrue(ical.contains("DTSTART;VALUE=DATE:"))
-        XCTAssertTrue(ical.contains("DTEND;VALUE=DATE:"))
+        let event = ical
+            .components(separatedBy: "BEGIN:VEVENT")
+            .first { $0.contains("SUMMARY:Due only") }!
+        XCTAssertTrue(event.contains("DTSTART;TZID="))
+        XCTAssertFalse(event.contains("DTEND"), "due-only task must not be extended by one hour")
+        XCTAssertTrue(event.contains("STATUS:NEEDS-ACTION"))
+    }
+
+    func testICalWithStartAndDueHasDTEND() throws {
+        model.addTask(title: "Timed", projectID: work.id)
+        let task = model.tasks.first { $0.title == "Timed" }!
+        task.startDate = BackupTestSupport.fixedDate
+        task.dueDate = BackupTestSupport.fixedDate.addingTimeInterval(3600)
+        model.save()
+        model.refresh()
+
+        let ical = ExportService.render(
+            ExportService.snapshot(from: model, scope: .all),
+            format: .ical
+        )
+        let event = ical
+            .components(separatedBy: "BEGIN:VEVENT")
+            .first { $0.contains("SUMMARY:Timed") }!
+        XCTAssertTrue(event.contains("DTSTART;TZID="))
+        XCTAssertTrue(event.contains("DTEND;TZID="))
+    }
+
+    func testICalRRULEExdateValarmAndStatus() throws {
+        model.addRepeatException(
+            seriesID: parent.seriesID!,
+            taskID: parent.id,
+            originalDate: BackupTestSupport.fixedDate,
+            kind: .exdate
+        )
+        model.addTask(title: "Wont do", projectID: personal.id)
+        let wontDo = model.tasks.first { $0.title == "Wont do" }!
+        wontDo.wontDoAt = BackupTestSupport.fixedDate
+        model.save()
+        model.refresh()
+        let ical = ExportService.render(
+            ExportService.snapshot(
+                from: model,
+                scope: .all,
+                options: ExportOptions(includeCompleted: true, includeWontDo: true)
+            ),
+            format: .ical
+        )
         XCTAssertTrue(ical.contains("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=5"))
-        XCTAssertTrue(ical.contains("RRULE:FREQ=DAILY;INTERVAL=3"))
+        XCTAssertTrue(ical.contains("EXDATE;TZID="))
+        XCTAssertTrue(ical.contains("BEGIN:VALARM"))
+        XCTAssertTrue(ical.contains("ACTION:DISPLAY"))
+        XCTAssertTrue(ical.contains("TRIGGER:-PT15M"))
+        XCTAssertTrue(ical.contains("END:VALARM"))
         XCTAssertTrue(ical.contains("STATUS:COMPLETED"))
         XCTAssertTrue(ical.contains("COMPLETED:"))
-        XCTAssertTrue(ical.contains("BEGIN:VTODO"))
+        XCTAssertTrue(ical.contains("STATUS:CANCELLED"))
         XCTAssertTrue(ical.contains("STATUS:NEEDS-ACTION"))
+    }
+
+    func testICalAllDayUsesValueDateAndNextDayDTEND() throws {
+        model.addTask(title: "All day", projectID: work.id)
+        let task = model.tasks.first { $0.title == "All day" }!
+        task.isAllDay = true
+        task.dueDate = BackupTestSupport.fixedDate
+        model.save()
+        model.refresh()
+
+        let ical = ExportService.render(
+            ExportService.snapshot(from: model, scope: .all),
+            format: .ical
+        )
+        let event = ical
+            .components(separatedBy: "BEGIN:VEVENT")
+            .first { $0.contains("SUMMARY:All day") }!
+        XCTAssertTrue(event.contains("DTSTART;VALUE=DATE:\(ExportService.icalDate(BackupTestSupport.fixedDate))"))
+        XCTAssertTrue(event.contains("DTEND;VALUE=DATE:\(ExportService.icalDate(ExportService.nextDay(BackupTestSupport.fixedDate)))"))
+    }
+
+    func testICalMonthlyAndYearlyRRULE() {
+        let monthly = RecurrenceRule(frequency: .monthly, interval: 1, monthDays: [15])
+        XCTAssertEqual(ExportService.rrule(monthly), "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=15")
+
+        let yearly = RecurrenceRule(frequency: .yearly, interval: 1)
+        let anchor = BackupTestSupport.fixedDate
+        let expectedMonth = Calendar.current.component(.month, from: anchor)
+        let expectedDay = Calendar.current.component(.day, from: anchor)
+        XCTAssertEqual(
+            ExportService.rrule(yearly, anchor: anchor),
+            "FREQ=YEARLY;INTERVAL=1;BYMONTH=\(expectedMonth);BYMONTHDAY=\(expectedDay)"
+        )
     }
 
     func testICalFoldsLongLinesAtSeventyFiveOctets() throws {
@@ -173,7 +307,6 @@ final class ExportServiceTests: XCTestCase {
             ExportService.snapshot(from: model, scope: .all),
             format: .ical
         )
-        // Unfold continuation lines (CRLF + space) before parsing.
         let unfolded = ical
             .replacingOccurrences(of: "\r\n ", with: "")
             .components(separatedBy: "\r\n")
@@ -202,37 +335,59 @@ final class ExportServiceTests: XCTestCase {
 
     // MARK: Markdown / TXT
 
-    func testMarkdownPreservesHierarchyTagsDatesAndCompletion() throws {
+    func testMarkdownContract() throws {
+        let markdown = ExportService.render(
+            ExportService.snapshot(
+                from: model,
+                scope: .all,
+                options: ExportOptions(includeCompleted: true)
+            ),
+            format: .markdown
+        )
+        XCTAssertTrue(markdown.contains("# Work"))
+        XCTAssertTrue(markdown.contains("## Doing"))
+        XCTAssertTrue(markdown.contains("- [ ] [\(ExportService.priorityLabel(3))] Parent task"))
+        XCTAssertTrue(markdown.contains("📅 \(ExportService.dateTimeString(BackupTestSupport.fixedDate))"))
+        XCTAssertTrue(markdown.contains("#urgent"))
+        XCTAssertTrue(markdown.contains("  line one"))
+        XCTAssertTrue(markdown.contains("  line two"))
+        XCTAssertTrue(markdown.contains("  - [ ] Step 1"))
+        XCTAssertTrue(markdown.contains("  - [ ] Child task"))
+        XCTAssertTrue(markdown.contains("- [x]"))
+        XCTAssertTrue(markdown.contains("✅ \(ExportService.dateOnlyString(BackupTestSupport.fixedDate.addingTimeInterval(3600)))"))
+        XCTAssertTrue(markdown.contains("## \(ExportService.completedName)"))
+    }
+
+    func testMarkdownKeepsEmptyGroups() {
+        model.addProject(name: "Empty list")
         let markdown = ExportService.render(
             ExportService.snapshot(from: model, scope: .all),
             format: .markdown
         )
-        XCTAssertTrue(markdown.contains("## Work"))
-        XCTAssertTrue(markdown.contains("### Doing"))
-        XCTAssertTrue(markdown.contains("- [ ] Parent task"))
-        XCTAssertTrue(markdown.contains("  - [ ] Child task"), "subtasks must be nested")
-        XCTAssertTrue(markdown.contains("- [x] Completed task"))
-        XCTAssertTrue(markdown.contains("#urgent"))
-        XCTAssertTrue(markdown.contains("#work"))
-        XCTAssertTrue(markdown.contains(ExportService.isoDateString(BackupTestSupport.fixedDate)))
-        XCTAssertTrue(markdown.contains("> line one"))
-        XCTAssertTrue(markdown.contains("> line two"))
-        XCTAssertTrue(markdown.contains("- [ ] Step 1"))
-        XCTAssertTrue(markdown.contains("- [ ] Step 2"))
+        XCTAssertTrue(markdown.contains("# Empty list"))
+        XCTAssertTrue(markdown.contains("_（空）_"))
     }
 
-    func testTXTGroupsByListAndMarksCompletion() throws {
+    func testTXTContract() throws {
         let text = ExportService.render(
-            ExportService.snapshot(from: model, scope: .all),
+            ExportService.snapshot(
+                from: model,
+                scope: .all,
+                options: ExportOptions(includeCompleted: true)
+            ),
             format: .txt
         )
         XCTAssertTrue(text.contains("Work"))
-        XCTAssertTrue(text.contains("Personal"))
-        XCTAssertTrue(text.contains("[ ] Parent task"))
-        XCTAssertTrue(text.contains("    [ ] Child task"), "subtasks must be indented")
-        XCTAssertTrue(text.contains("[x] Completed task"))
-        XCTAssertFalse(text.contains("#urgent"), "TXT is a plain title list")
+        XCTAssertTrue(text.contains("  Doing"))
+        XCTAssertTrue(text.contains("    [ ] [\(ExportService.priorityLabel(3))] Parent task"))
+        XCTAssertTrue(text.contains("| \(ExportService.dateTimeString(BackupTestSupport.fixedDate)) |"))
+        XCTAssertTrue(text.contains("#urgent"))
+        XCTAssertTrue(text.contains("        line one"))
+        XCTAssertTrue(text.contains("        [ ] Step 1"))
+        XCTAssertTrue(text.contains("    [x]"))
     }
+
+    // MARK: Scope / options
 
     func testProjectScopeIncludesSubtasksButExcludesOtherLists() throws {
         let snapshot = ExportService.snapshot(from: model, scope: .project(work.id))
@@ -243,6 +398,61 @@ final class ExportServiceTests: XCTestCase {
         XCTAssertFalse(titles.contains("Completed task"))
         XCTAssertFalse(titles.contains("Undated task"))
         XCTAssertEqual(snapshot.projects.map(\.name), ["Work"])
+    }
+
+    func testFilterScopeExportsOnlyMatchingTasks() throws {
+        model.addTask(title: "High priority", priority: 3, projectID: work.id)
+        let filter = model.addFilter(
+            name: "High only",
+            rule: .condition(.init(field: .priority, matcher: .equals(.number(3))))
+        )!
+
+        let snapshot = ExportService.snapshot(from: model, scope: .filter(filter.id))
+        XCTAssertTrue(snapshot.tasks.contains { $0.title == "High priority" })
+        XCTAssertTrue(snapshot.tasks.contains { $0.title == "Parent task" })
+        XCTAssertTrue(snapshot.tasks.contains { $0.title == "Child task" }, "subtasks of a matching parent are included")
+        XCTAssertFalse(snapshot.tasks.contains { $0.title == "Undated task" })
+    }
+
+    func testTaskScopeIncludesTaskAndSubtasksOnly() throws {
+        let snapshot = ExportService.snapshot(from: model, scope: .task(parent.id))
+        XCTAssertEqual(Set(snapshot.tasks.map(\.title)), ["Parent task", "Child task"])
+    }
+
+    func testOptionsControlCompletedWontDoNotesChecklistAndNoDate() throws {
+        let defaultSnapshot = ExportService.snapshot(from: model, scope: .all)
+        XCTAssertFalse(defaultSnapshot.tasks.contains { $0.title == "Completed task" })
+        XCTAssertTrue(defaultSnapshot.tasks.contains { $0.title == "Undated task" })
+
+        let includeCompleted = ExportService.snapshot(
+            from: model,
+            scope: .all,
+            options: ExportOptions(includeCompleted: true)
+        )
+        XCTAssertTrue(includeCompleted.tasks.contains { $0.title == "Completed task" })
+
+        let noNotes = ExportService.snapshot(
+            from: model,
+            scope: .all,
+            options: ExportOptions(includeNotes: false)
+        )
+        XCTAssertTrue(ExportService.render(noNotes, format: .csv).contains("Parent task"))
+        XCTAssertFalse(ExportService.render(noNotes, format: .markdown).contains("line one"))
+
+        let noChecklist = ExportService.snapshot(
+            from: model,
+            scope: .all,
+            options: ExportOptions(includeChecklist: false)
+        )
+        XCTAssertFalse(noChecklist.tasks.contains { $0.title == "Child task" })
+        XCTAssertFalse(ExportService.render(noChecklist, format: .csv).contains("Step 1"))
+
+        let noDate = ExportService.snapshot(
+            from: model,
+            scope: .all,
+            options: ExportOptions(includeNoDate: false)
+        )
+        XCTAssertFalse(noDate.tasks.contains { $0.title == "Undated task" })
     }
 
     // MARK: Preview
@@ -276,7 +486,8 @@ final class ExportServiceTests: XCTestCase {
 
         XCTAssertTrue(snapshot.tasks.isEmpty)
         let csv = ExportService.render(snapshot, format: .csv)
-        XCTAssertEqual(csv.components(separatedBy: "\r\n").count, 2, "header + trailing CRLF")
+        XCTAssertEqual(csv.components(separatedBy: "\n").count, 2, "header + trailing LF")
+        XCTAssertFalse(csv.contains("\r\n"))
 
         let ical = ExportService.render(snapshot, format: .ical)
         XCTAssertTrue(ical.hasPrefix("BEGIN:VCALENDAR\r\n"))

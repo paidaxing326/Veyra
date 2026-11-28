@@ -36,27 +36,66 @@ public enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Which tasks an export covers.
+/// Which tasks an export covers (SPRINT_M16 §4.2.2).
 public enum ExportScope: Hashable, Sendable {
     case all
+    /// The currently selected list.
     case project(UUID)
+    /// A folder: every list inside it.
+    case projects([UUID])
+    /// The currently selected smart list / saved filter.
+    case filter(UUID)
+    /// Task detail → Export…: one task plus its subtasks.
+    case task(UUID)
+}
+
+/// Per-export switches (SPRINT_M16 §4.2.2).
+public struct ExportOptions: Equatable, Sendable {
+    public var includeCompleted: Bool
+    public var includeWontDo: Bool
+    public var includeNotes: Bool
+    public var includeChecklist: Bool
+    public var includeNoDate: Bool
+
+    public init(
+        includeCompleted: Bool = false,
+        includeWontDo: Bool = false,
+        includeNotes: Bool = true,
+        includeChecklist: Bool = true,
+        includeNoDate: Bool = true
+    ) {
+        self.includeCompleted = includeCompleted
+        self.includeWontDo = includeWontDo
+        self.includeNotes = includeNotes
+        self.includeChecklist = includeChecklist
+        self.includeNoDate = includeNoDate
+    }
 }
 
 // MARK: - Snapshot
 
 /// A value-type projection of the library used by every renderer.
-///
-/// Building this once keeps the format-specific code free of SwiftData and makes the
-/// preview and the written file agree byte for byte.
 public struct ExportSnapshot: Equatable, Sendable {
     public var generatedAt: Date
     public var projects: [ExportProject]
     public var tasks: [ExportTask]
+    public var options: ExportOptions
+    /// `repeatFrom == .completionDate` cannot be expressed in iCal; these rules are
+    /// exported from their original date and surfaced as a warning.
+    public var recurrenceWarnings: Int
 
-    public init(generatedAt: Date = .now, projects: [ExportProject], tasks: [ExportTask]) {
+    public init(
+        generatedAt: Date = .now,
+        projects: [ExportProject],
+        tasks: [ExportTask],
+        options: ExportOptions = ExportOptions(),
+        recurrenceWarnings: Int = 0
+    ) {
         self.generatedAt = generatedAt
         self.projects = projects
         self.tasks = tasks
+        self.options = options
+        self.recurrenceWarnings = recurrenceWarnings
     }
 }
 
@@ -129,6 +168,9 @@ public struct ExportTask: Identifiable, Equatable, Sendable {
     public var createdAt: Date
     public var modifiedAt: Date
     public var wontDoAt: Date?
+    public var deletedAt: Date?
+    public var reminderOffsets: [Int]
+    public var exdates: [Date]
     /// Zero for a top-level task, one for its child, and so on.
     public var depth: Int
 
@@ -152,6 +194,9 @@ public struct ExportTask: Identifiable, Equatable, Sendable {
         createdAt: Date,
         modifiedAt: Date,
         wontDoAt: Date?,
+        deletedAt: Date? = nil,
+        reminderOffsets: [Int] = [],
+        exdates: [Date] = [],
         depth: Int
     ) {
         self.id = id
@@ -173,6 +218,9 @@ public struct ExportTask: Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.wontDoAt = wontDoAt
+        self.deletedAt = deletedAt
+        self.reminderOffsets = reminderOffsets
+        self.exdates = exdates
         self.depth = depth
     }
 }
@@ -180,25 +228,21 @@ public struct ExportTask: Identifiable, Equatable, Sendable {
 // MARK: - Service
 
 /// Renders the library to Markdown, CSV, iCal and plain text.
-///
-/// Everything is derived from an `ExportSnapshot`, so the same snapshot can be
-/// previewed and then written without re-reading the store.
 @MainActor
 public enum ExportService {
     public static let utf8BOM = Data([0xEF, 0xBB, 0xBF])
 
     // MARK: Snapshot
 
-    /// Collects the tasks in `scope`, including subtasks whose parent is in scope.
-    static func snapshot(from model: AppModel, scope: ExportScope) -> ExportSnapshot {
+    static func snapshot(
+        from model: AppModel,
+        scope: ExportScope,
+        options: ExportOptions = ExportOptions()
+    ) -> ExportSnapshot {
         let allTasks = model.tasks.filter { !$0.isTrashed }
-        let selected: [TaskItem]
 
-        switch scope {
-        case .all:
-            selected = allTasks
-        case .project(let projectID):
-            var ids = Set(allTasks.filter { $0.projectID == projectID }.map(\.id))
+        func includeDescendants(_ seeds: [TaskItem]) -> [TaskItem] {
+            var ids = Set(seeds.map(\.id))
             var changed = true
             while changed {
                 changed = false
@@ -210,7 +254,35 @@ public enum ExportService {
                     changed = true
                 }
             }
-            selected = allTasks.filter { ids.contains($0.id) }
+            return allTasks.filter { ids.contains($0.id) }
+        }
+
+        var selected: [TaskItem]
+        switch scope {
+        case .all:
+            selected = allTasks
+        case .project(let projectID):
+            selected = includeDescendants(allTasks.filter { $0.projectID == projectID })
+        case .projects(let projectIDs):
+            let ids = Set(projectIDs)
+            selected = includeDescendants(allTasks.filter { ids.contains($0.projectID ?? UUID()) })
+        case .filter(let filterID):
+            if let filter = model.filters.first(where: { $0.id == filterID }),
+               let rule = filter.rule {
+                selected = includeDescendants(model.tasks(matching: rule))
+            } else {
+                selected = []
+            }
+        case .task(let taskID):
+            selected = includeDescendants(allTasks.filter { $0.id == taskID })
+        }
+
+        selected = selected.filter { task in
+            if !options.includeCompleted, task.isCompleted { return false }
+            if !options.includeWontDo, task.wontDoAt != nil { return false }
+            if !options.includeNoDate, task.dueDate == nil, task.startDate == nil { return false }
+            if !options.includeChecklist, task.parentID != nil { return false }
+            return true
         }
 
         let projectItems: [ProjectItem]
@@ -219,15 +291,29 @@ public enum ExportService {
             projectItems = model.projects
         case .project(let projectID):
             projectItems = model.projects.filter { $0.id == projectID }
+        case .projects(let projectIDs):
+            let ids = Set(projectIDs)
+            projectItems = model.projects.filter { ids.contains($0.id) }
+        case .filter, .task:
+            let ids = Set(selected.compactMap(\.projectID))
+            projectItems = model.projects.filter { ids.contains($0.id) }
         }
 
         let sectionByProject = Dictionary(
-            uniqueKeysWithValues: projectItems.map { project in
+            projectItems.map { project in
                 (project.id, model.sections(for: project.id))
-            }
+            },
+            uniquingKeysWith: { first, _ in first }
         )
 
-        let checklistByTask = Dictionary(grouping: model.checklistItems, by: \.taskID)
+        let checklistByTask = options.includeChecklist
+            ? Dictionary(grouping: model.checklistItems, by: \.taskID)
+            : [:]
+
+        let exdateByTask = Dictionary(
+            grouping: model.repeatExceptions.filter { $0.kind == .exdate },
+            by: \.taskID
+        )
 
         let taskByID = Dictionary(uniqueKeysWithValues: selected.map { ($0.id, $0) })
         let children = Dictionary(
@@ -245,7 +331,6 @@ public enum ExportService {
         var visited = Set<UUID>()
 
         func append(_ task: TaskItem, depth: Int) {
-            // A corrupt parent cycle must not hang the export.
             guard visited.insert(task.id).inserted else { return }
             flattened.append(
                 ExportTask(
@@ -268,6 +353,9 @@ public enum ExportService {
                     createdAt: task.createdAt,
                     modifiedAt: task.modifiedAt,
                     wontDoAt: task.wontDoAt,
+                    deletedAt: task.deletedAt,
+                    reminderOffsets: task.effectiveReminderOffsets,
+                    exdates: (exdateByTask[task.id] ?? []).map(\.originalDate).sorted(),
                     depth: depth
                 )
             )
@@ -287,41 +375,49 @@ public enum ExportService {
             append(root, depth: 0)
         }
 
-        let projects: [ExportProject] = projectItems
-            .sorted { lhs, rhs in
-                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
-            .map { project in
-                ExportProject(
-                    id: project.id,
-                    name: project.name,
-                    sortOrder: project.sortOrder,
-                    isArchived: project.isArchived,
-                    sections: (sectionByProject[project.id] ?? [])
-                        .sorted { $0.sortOrder < $1.sortOrder }
-                        .map { section in
-                            ExportSection(
-                                id: section.id,
-                                name: section.name,
-                                sortOrder: section.sortOrder,
-                                kind: section.kind
-                            )
-                        }
-                )
-            }
+        let sortedProjects = projectItems.sorted { lhs, rhs in
+            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        var orderedProjects: [ExportProject] = sortedProjects.map { project in
+            let sections = (sectionByProject[project.id] ?? [])
+                .sorted { $0.sortOrder < $1.sortOrder }
+                .map { section in
+                    ExportSection(
+                        id: section.id,
+                        name: section.name,
+                        sortOrder: section.sortOrder,
+                        kind: section.kind
+                    )
+                }
+            return ExportProject(
+                id: project.id,
+                name: project.name,
+                sortOrder: project.sortOrder,
+                isArchived: project.isArchived,
+                sections: sections
+            )
+        }
 
-        // The built-in Inbox is always first so the output is stable even when the
-        // library only contains tasks with no list.
-        var orderedProjects = projects
-        if scope == .all, !orderedProjects.contains(where: { $0.id == nil }) {
+        let needsInbox = scope == .all || selected.contains { $0.projectID == nil }
+        if needsInbox, !orderedProjects.contains(where: { $0.id == nil }) {
             orderedProjects.insert(
                 ExportProject(id: nil, name: inboxName, sortOrder: -1, isArchived: false, sections: []),
                 at: 0
             )
         }
 
-        return ExportSnapshot(generatedAt: .now, projects: orderedProjects, tasks: flattened)
+        let recurrenceWarnings = selected.filter {
+            $0.recurrenceRule?.repeatFrom == .completionDate
+        }.count
+
+        return ExportSnapshot(
+            generatedAt: .now,
+            projects: orderedProjects,
+            tasks: flattened,
+            options: options,
+            recurrenceWarnings: recurrenceWarnings
+        )
     }
 
     private static func taskOrder(_ lhs: TaskItem, _ rhs: TaskItem) -> Bool {
@@ -366,196 +462,126 @@ public enum ExportService {
         return "Veyra-Export-\(stamp).\(format.fileExtension)"
     }
 
-    // MARK: Markdown
-
-    static func markdown(_ snapshot: ExportSnapshot) -> String {
-        var lines: [String] = []
-        lines.append("# \(VeyraL10n.text("export.md.title", en: "Veyra Tasks", zh: "Veyra 任务"))")
-        lines.append("")
-        lines.append(
-            "> " + String(
-                format: VeyraL10n.text(
-                    "export.md.exportedAt",
-                    en: "Exported %@",
-                    zh: "导出时间 %@"
-                ),
-                isoDateString(snapshot.generatedAt)
-            )
-        )
-        lines.append("")
-
-        for project in snapshot.projects {
-            let projectTasks = snapshot.tasks.filter { $0.projectID == project.id }
-            if projectTasks.isEmpty { continue }
-
-            var heading = project.name
-            if project.isArchived {
-                heading += " " + VeyraL10n.text(
-                    "export.md.archived",
-                    en: "(archived)",
-                    zh: "（已归档）"
-                )
-            }
-            lines.append("## \(heading)")
-            lines.append("")
-
-            for group in groupedTasks(projectTasks, sections: project.sections) {
-                if let section = group.section {
-                    lines.append("### \(section.name)")
-                    lines.append("")
-                }
-                for task in group.tasks {
-                    appendMarkdown(task, into: &lines)
-                }
-                lines.append("")
-            }
-        }
-
-        if snapshot.tasks.isEmpty {
-            lines.append(
-                VeyraL10n.text(
-                    "export.md.empty",
-                    en: "No tasks to export.",
-                    zh: "没有可导出的任务。"
-                )
-            )
-            lines.append("")
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    private static func appendMarkdown(_ task: ExportTask, into lines: inout [String]) {
-        let indent = String(repeating: "  ", count: task.depth)
-        let marker = task.isCompleted ? "- [x]" : "- [ ]"
-        var line = "\(indent)\(marker) \(task.title)"
-        if !task.tags.isEmpty {
-            line += "  " + task.tags.map { "#\($0)" }.joined(separator: " ")
-        }
-        lines.append(line)
-
-        if let due = task.dueDate {
-            lines.append(
-                "\(indent)  - " + String(
-                    format: VeyraL10n.text("export.md.due", en: "due %@", zh: "到期 %@"),
-                    isoDateString(due)
-                )
-            )
-        }
-        if let completed = task.completedAt {
-            lines.append(
-                "\(indent)  - " + String(
-                    format: VeyraL10n.text(
-                        "export.md.completedAt",
-                        en: "completed %@",
-                        zh: "完成于 %@"
-                    ),
-                    isoDateString(completed)
-                )
-            )
-        }
-        if task.priority > 0 {
-            lines.append(
-                "\(indent)  - " + String(
-                    format: VeyraL10n.text(
-                        "export.md.priority",
-                        en: "priority %@",
-                        zh: "优先级 %@"
-                    ),
-                    priorityName(task.priority)
-                )
-            )
-        }
-        for noteLine in task.notes.components(separatedBy: .newlines) {
-            lines.append("\(indent)  > \(noteLine)")
-        }
-        for item in task.checklist {
-            let marker = item.isCompleted ? "x" : " "
-            lines.append("\(indent)  - [\(marker)] \(item.title)")
-        }
-    }
-
-    // MARK: TXT
-
-    static func txt(_ snapshot: ExportSnapshot) -> String {
-        var lines: [String] = []
-        for project in snapshot.projects {
-            let projectTasks = snapshot.tasks.filter { $0.projectID == project.id }
-            if projectTasks.isEmpty { continue }
-
-            lines.append(project.name)
-            for group in groupedTasks(projectTasks, sections: project.sections) {
-                if let section = group.section {
-                    lines.append("  \(section.name)")
-                }
-                for task in group.tasks {
-                    let indent = String(repeating: "  ", count: task.depth + 1)
-                    let marker = task.isCompleted ? "[x]" : "[ ]"
-                    lines.append("\(indent)\(marker) \(task.title)")
-                }
-            }
-            lines.append("")
-        }
-        return lines.joined(separator: "\n")
-    }
-
     // MARK: CSV
 
-    static let csvHeader = [
-        "ID", "Title", "List", "Section", "Tags", "Priority", "Due Date",
-        "Start Date", "Completed At", "Recurrence", "Notes", "Is Completed",
-        "Parent ID", "Kind", "Created At", "Modified At", "Checklist"
+    /// SPRINT_M16 §4.2.3: exactly 16 columns in this order.
+    public static let csvHeader = [
+        "id", "title", "notes", "status", "priority", "due_date", "start_date",
+        "all_day", "project", "section", "tags", "checklist", "recurrence",
+        "completed_at", "created_at", "modified_at"
     ]
 
     static func csv(_ snapshot: ExportSnapshot) -> String {
         let projectNames = Dictionary(
-            uniqueKeysWithValues: snapshot.projects.map { ($0.id, $0.name) }
+            snapshot.projects.map { ($0.id, $0.name) },
+            uniquingKeysWith: { first, _ in first }
         )
         let sectionNames = Dictionary(
             snapshot.projects.flatMap(\.sections).map { ($0.id, $0.name) },
             uniquingKeysWith: { first, _ in first }
         )
 
-        var lines: [String] = [csvHeader.map(csvEscape).joined(separator: ",")]
+        var lines: [String] = [csvHeader.joined(separator: ",")]
         for task in snapshot.tasks {
-            let checklist = task.checklist
-                .map { "\($0.isCompleted ? "[x]" : "[ ]") \($0.title)" }
-                .joined(separator: " | ")
+            let checklist = snapshot.options.includeChecklist
+                ? task.checklist
+                    .map { "\($0.isCompleted ? "[x]" : "[ ]") \($0.title)" }
+                    .joined(separator: ";")
+                : ""
 
             let fields: [String] = [
                 task.id.uuidString,
                 task.title,
-                task.projectID.flatMap { projectNames[$0] } ?? inboxName,
+                snapshot.options.includeNotes ? task.notes : "",
+                statusString(task),
+                String(task.priority),
+                task.dueDate.map { exportDateString($0, allDay: task.isAllDay) } ?? "",
+                task.startDate.map { exportDateString($0, allDay: task.isAllDay) } ?? "",
+                task.isAllDay ? "true" : "false",
+                task.projectID.flatMap { projectNames[$0] } ?? "",
                 task.sectionID.flatMap { sectionNames[$0] } ?? "",
                 task.tags.joined(separator: ";"),
-                priorityName(task.priority),
-                task.dueDate.map(isoDateString) ?? "",
-                task.startDate.map(isoDateString) ?? "",
+                checklist,
+                task.recurrence.map { rrule($0, anchor: task.dueDate ?? task.startDate) } ?? "",
                 task.completedAt.map(isoDateString) ?? "",
-                task.recurrence.map(rrule) ?? "",
-                task.notes,
-                task.isCompleted ? "true" : "false",
-                task.parentID?.uuidString ?? "",
-                task.kind.rawValue,
                 isoDateString(task.createdAt),
-                isoDateString(task.modifiedAt),
-                checklist
+                isoDateString(task.modifiedAt)
             ]
             lines.append(fields.map(csvEscape).joined(separator: ","))
         }
-        return lines.joined(separator: "\r\n") + "\r\n"
+        return lines.joined(separator: "\n") + "\n"
     }
 
-    static func csvEscape(_ field: String) -> String {
+    public static func csvEscape(_ field: String) -> String {
         if field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r") {
             return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
         return field
     }
 
+    static func statusString(_ task: ExportTask) -> String {
+        if task.deletedAt != nil { return "trashed" }
+        if task.isCompleted { return "completed" }
+        if task.wontDoAt != nil { return "wont_do" }
+        return "normal"
+    }
+
+    /// Parses enough RFC 4180 CSV for a preview table (quoted commas/quotes, not
+    /// embedded newlines).
+    static func parseCSV(_ text: String, limit: Int = 20) -> [[String]] {
+        var lines = Array(
+            text
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+                .components(separatedBy: "\n")
+                .prefix(max(0, limit))
+        )
+        if lines.last?.isEmpty == true {
+            lines.removeLast()
+        }
+
+        var rows: [[String]] = []
+        for line in lines {
+            var fields: [String] = []
+            var field = ""
+            var inQuotes = false
+            var index = line.startIndex
+
+            while index < line.endIndex {
+                let character = line[index]
+                if inQuotes {
+                    if character == "\"" {
+                        let next = line.index(after: index)
+                        if next < line.endIndex, line[next] == "\"" {
+                            field.append("\"")
+                            index = next
+                        } else {
+                            inQuotes = false
+                        }
+                    } else {
+                        field.append(character)
+                    }
+                } else if character == "\"" {
+                    inQuotes = true
+                } else if character == "," {
+                    fields.append(field)
+                    field = ""
+                } else {
+                    field.append(character)
+                }
+                index = line.index(after: index)
+            }
+            fields.append(field)
+            rows.append(fields)
+        }
+        return rows
+    }
+
     // MARK: iCal
 
     static func ical(_ snapshot: ExportSnapshot) -> String {
+        let tzid = TimeZone.current.identifier.isEmpty ? "UTC" : TimeZone.current.identifier
+
         var lines: [String] = [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
@@ -571,25 +597,12 @@ public enum ExportService {
             appendICalLine(&lines, "DTSTAMP:\(icalDateTime(snapshot.generatedAt))")
 
             if hasDate {
-                appendEventDate(task, into: &lines)
+                appendEventDate(task, tzid: tzid, into: &lines)
             }
 
             appendICalLine(&lines, "SUMMARY:\(icalEscape(task.title))")
-            if let description = icalDescription(task) {
+            if let description = icalDescription(task, options: snapshot.options) {
                 appendICalLine(&lines, "DESCRIPTION:\(description)")
-            }
-
-            if let recurrence = task.recurrence {
-                appendICalLine(&lines, "RRULE:\(rrule(recurrence))")
-            }
-            if !task.tags.isEmpty {
-                appendICalLine(
-                    &lines,
-                    "CATEGORIES:\(task.tags.map(icalEscape).joined(separator: ","))"
-                )
-            }
-            if task.priority > 0 {
-                appendICalLine(&lines, "PRIORITY:\(icalPriority(task.priority))")
             }
 
             if task.isCompleted, let completed = task.completedAt {
@@ -598,7 +611,29 @@ public enum ExportService {
             } else if task.wontDoAt != nil {
                 lines.append("STATUS:CANCELLED")
             } else {
-                lines.append("STATUS:\(hasDate ? "CONFIRMED" : "NEEDS-ACTION")")
+                lines.append("STATUS:NEEDS-ACTION")
+            }
+
+            if task.priority > 0 {
+                appendICalLine(&lines, "PRIORITY:\(icalPriority(task.priority))")
+            }
+            if !task.tags.isEmpty {
+                appendICalLine(
+                    &lines,
+                    "CATEGORIES:\(task.tags.map(icalEscape).joined(separator: ","))"
+                )
+            }
+            if let recurrence = task.recurrence {
+                appendICalLine(
+                    &lines,
+                    "RRULE:\(rrule(recurrence, anchor: task.dueDate ?? task.startDate))"
+                )
+            }
+            for exdate in task.exdates {
+                appendICalLine(&lines, exdateLine(exdate, allDay: task.isAllDay, tzid: tzid))
+            }
+            for offset in task.reminderOffsets {
+                appendValarm(&lines, title: task.title, offsetMinutes: offset)
             }
 
             lines.append(hasDate ? "END:VEVENT" : "END:VTODO")
@@ -608,27 +643,43 @@ public enum ExportService {
         return lines.joined(separator: "\r\n") + "\r\n"
     }
 
-    private static func appendEventDate(_ task: ExportTask, into lines: inout [String]) {
+    private static func appendEventDate(_ task: ExportTask, tzid: String, into lines: inout [String]) {
         if task.isAllDay {
             let start = task.startDate ?? task.dueDate ?? task.createdAt
-            let end = task.dueDate.flatMap { due in
-                due > start ? due : nil
-            } ?? start
+            let end = task.dueDate.flatMap { due in due > start ? due : nil } ?? start
             appendICalLine(&lines, "DTSTART;VALUE=DATE:\(icalDate(start))")
             appendICalLine(&lines, "DTEND;VALUE=DATE:\(icalDate(nextDay(end)))")
             return
         }
 
         let start = task.startDate ?? task.dueDate ?? task.createdAt
-        let end = task.dueDate.flatMap { due in due > start ? due : nil } ?? start.addingTimeInterval(3600)
-        appendICalLine(&lines, "DTSTART:\(icalDateTime(start))")
-        appendICalLine(&lines, "DTEND:\(icalDateTime(end))")
+        appendICalLine(&lines, "DTSTART;TZID=\(tzid):\(icalLocalDateTime(start))")
+
+        // SPRINT §4.2.4: due-only tasks omit DTEND; with a start date, DTEND=dueDate.
+        if let due = task.dueDate, task.startDate != nil, due > start {
+            appendICalLine(&lines, "DTEND;TZID=\(tzid):\(icalLocalDateTime(due))")
+        }
     }
 
-    private static func icalDescription(_ task: ExportTask) -> String? {
+    private static func exdateLine(_ date: Date, allDay: Bool, tzid: String) -> String {
+        allDay
+            ? "EXDATE;VALUE=DATE:\(icalDate(date))"
+            : "EXDATE;TZID=\(tzid):\(icalLocalDateTime(date))"
+    }
+
+    private static func appendValarm(_ lines: inout [String], title: String, offsetMinutes: Int) {
+        lines.append("BEGIN:VALARM")
+        lines.append("ACTION:DISPLAY")
+        appendICalLine(&lines, "DESCRIPTION:\(icalEscape(title))")
+        let trigger = offsetMinutes >= 0 ? "-PT\(offsetMinutes)M" : "PT\(-offsetMinutes)M"
+        lines.append("TRIGGER:\(trigger)")
+        lines.append("END:VALARM")
+    }
+
+    private static func icalDescription(_ task: ExportTask, options: ExportOptions) -> String? {
         var parts: [String] = []
-        if !task.notes.isEmpty { parts.append(task.notes) }
-        if !task.checklist.isEmpty {
+        if options.includeNotes, !task.notes.isEmpty { parts.append(task.notes) }
+        if options.includeChecklist, !task.checklist.isEmpty {
             parts.append(
                 task.checklist
                     .map { "\($0.isCompleted ? "[x]" : "[ ]") \($0.title)" }
@@ -642,6 +693,312 @@ public enum ExportService {
     static func icalUID(_ id: UUID) -> String {
         "\(id.uuidString.lowercased())@veyra.local"
     }
+
+    static func icalEscape(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: ";", with: "\\;")
+            .replacingOccurrences(of: ",", with: "\\,")
+            .replacingOccurrences(of: "\r\n", with: "\\n")
+            .replacingOccurrences(of: "\n", with: "\\n")
+    }
+
+    static func icalDateTime(_ date: Date) -> String {
+        utcDateTimeFormatter.string(from: date)
+    }
+
+    static func icalLocalDateTime(_ date: Date) -> String {
+        icalLocalFormatter.string(from: date)
+    }
+
+    static func icalDate(_ date: Date) -> String {
+        icalDateFormatter.string(from: date)
+    }
+
+    static func icalPriority(_ priority: Int) -> String {
+        switch priority {
+        case 3: "1"
+        case 2: "5"
+        case 1: "9"
+        default: "0"
+        }
+    }
+
+    static func nextDay(_ date: Date) -> Date {
+        Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date
+    }
+
+    // MARK: RRULE
+
+    /// Maps a `RecurrenceRule` onto the RFC 5545 subset Veyra supports.
+    public static func rrule(_ rule: RecurrenceRule, anchor: Date? = nil) -> String {
+        var parts: [String] = []
+
+        switch rule.frequency {
+        case .daily: parts.append("FREQ=DAILY")
+        case .weekly: parts.append("FREQ=WEEKLY")
+        case .monthly: parts.append("FREQ=MONTHLY")
+        case .yearly: parts.append("FREQ=YEARLY")
+        }
+        parts.append("INTERVAL=\(rule.interval)")
+        if rule.frequency == .weekly, !rule.weekdays.isEmpty {
+            parts.append("BYDAY=\(rule.weekdays.sorted().map(weekdayCode).joined(separator: ","))")
+        }
+        if rule.frequency == .monthly, !rule.monthDays.isEmpty {
+            parts.append("BYMONTHDAY=\(rule.monthDays.sorted().map(String.init).joined(separator: ","))")
+        }
+        if rule.frequency == .yearly {
+            if let anchor {
+                let components = Calendar.current.dateComponents([.month, .day], from: anchor)
+                if let month = components.month { parts.append("BYMONTH=\(month)") }
+                if let day = components.day { parts.append("BYMONTHDAY=\(day)") }
+            } else if !rule.monthDays.isEmpty {
+                parts.append("BYMONTHDAY=\(rule.monthDays.sorted().map(String.init).joined(separator: ","))")
+            }
+        }
+        // COUNT and UNTIL are mutually exclusive in RFC 5545; prefer UNTIL when both
+        // are present in the stored rule.
+        if let until = rule.until {
+            parts.append("UNTIL=\(icalDateTime(until))")
+        } else if let count = rule.count {
+            parts.append("COUNT=\(count)")
+        }
+        return parts.joined(separator: ";")
+    }
+
+    static func weekdayCode(_ weekday: Int) -> String {
+        switch weekday {
+        case 1: "SU"
+        case 2: "MO"
+        case 3: "TU"
+        case 4: "WE"
+        case 5: "TH"
+        case 6: "FR"
+        case 7: "SA"
+        default: "MO"
+        }
+    }
+
+    // MARK: Markdown
+
+    static func markdown(_ snapshot: ExportSnapshot) -> String {
+        var lines: [String] = []
+
+        for (projectIndex, project) in snapshot.projects.enumerated() {
+            if projectIndex > 0 { lines.append("") }
+            lines.append("# \(project.name)")
+
+            let projectTasks = snapshot.tasks.filter { $0.projectID == project.id }
+            if projectTasks.isEmpty {
+                lines.append("")
+                lines.append("_（空）_")
+                continue
+            }
+
+            let active = projectTasks.filter { !$0.isCompleted && $0.wontDoAt == nil }
+            let sectionIDs = Set(project.sections.map(\.id))
+            let unsectioned = active.filter { task in
+                guard let sectionID = task.sectionID else { return true }
+                return !sectionIDs.contains(sectionID)
+            }
+
+            var sectionGroups: [(name: String, tasks: [ExportTask])] = []
+            if !unsectioned.isEmpty {
+                sectionGroups.append((unassignedName, unsectioned))
+            }
+            for section in project.sections {
+                sectionGroups.append((section.name, active.filter { $0.sectionID == section.id }))
+            }
+
+            if sectionGroups.isEmpty {
+                lines.append("")
+                lines.append("_（空）_")
+            } else {
+                for (groupIndex, group) in sectionGroups.enumerated() {
+                    if groupIndex > 0 || !lines.isEmpty { lines.append("") }
+                    lines.append("## \(group.name)")
+                    if group.tasks.isEmpty {
+                        lines.append("")
+                        lines.append("_（空）_")
+                    } else {
+                        for task in group.tasks {
+                            appendMarkdown(task, into: &lines, options: snapshot.options)
+                        }
+                    }
+                }
+            }
+
+            let completed = snapshot.options.includeCompleted
+                ? projectTasks.filter(\.isCompleted)
+                : []
+            if !completed.isEmpty {
+                lines.append("")
+                lines.append("## \(completedName)")
+                for task in completed {
+                    appendMarkdown(task, into: &lines, options: snapshot.options)
+                }
+            }
+
+            let wontDo = snapshot.options.includeWontDo
+                ? projectTasks.filter { $0.wontDoAt != nil }
+                : []
+            if !wontDo.isEmpty {
+                lines.append("")
+                lines.append("## \(wontDoName)")
+                for task in wontDo {
+                    appendMarkdown(task, into: &lines, options: snapshot.options)
+                }
+            }
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    private static func appendMarkdown(
+        _ task: ExportTask,
+        into lines: inout [String],
+        options: ExportOptions
+    ) {
+        let indent = String(repeating: "  ", count: task.depth)
+        let marker = task.isCompleted ? "x" : " "
+        var line = "\(indent)- [\(marker)] "
+        if let prefix = priorityPrefix(task.priority) {
+            line += prefix + " "
+        }
+        line += task.title
+
+        var metadata: [String] = []
+        if let due = dueText(task) { metadata.append(due) }
+        if let completed = completedText(task) { metadata.append(completed) }
+        if let tags = tagText(task.tags) { metadata.append(tags) }
+        if !metadata.isEmpty {
+            line += " · " + metadata.joined(separator: " · ")
+        }
+        lines.append(line)
+
+        if options.includeNotes, !task.notes.isEmpty {
+            for noteLine in task.notes.components(separatedBy: .newlines) {
+                lines.append("\(indent)  \(noteLine)")
+            }
+        }
+        if options.includeChecklist {
+            for item in task.checklist {
+                let itemMarker = item.isCompleted ? "x" : " "
+                lines.append("\(indent)  - [\(itemMarker)] \(item.title)")
+            }
+        }
+    }
+
+    // MARK: TXT
+
+    static func txt(_ snapshot: ExportSnapshot) -> String {
+        var lines: [String] = []
+
+        for (projectIndex, project) in snapshot.projects.enumerated() {
+            if projectIndex > 0 { lines.append("") }
+            lines.append(project.name)
+
+            let projectTasks = snapshot.tasks.filter { $0.projectID == project.id }
+            if projectTasks.isEmpty {
+                lines.append("    _（空）_")
+                continue
+            }
+
+            let active = projectTasks.filter { !$0.isCompleted && $0.wontDoAt == nil }
+            let sectionIDs = Set(project.sections.map(\.id))
+            let unsectioned = active.filter { task in
+                guard let sectionID = task.sectionID else { return true }
+                return !sectionIDs.contains(sectionID)
+            }
+
+            var sectionGroups: [(name: String, tasks: [ExportTask])] = []
+            if !unsectioned.isEmpty {
+                sectionGroups.append((unassignedName, unsectioned))
+            }
+            for section in project.sections {
+                sectionGroups.append((section.name, active.filter { $0.sectionID == section.id }))
+            }
+
+            if sectionGroups.isEmpty {
+                lines.append("    _（空）_")
+            } else {
+                for group in sectionGroups {
+                    lines.append("  \(group.name)")
+                    if group.tasks.isEmpty {
+                        lines.append("    _（空）_")
+                    } else {
+                        for task in group.tasks {
+                            appendTXT(task, into: &lines, options: snapshot.options)
+                        }
+                    }
+                }
+            }
+
+            let completed = snapshot.options.includeCompleted
+                ? projectTasks.filter(\.isCompleted)
+                : []
+            if !completed.isEmpty {
+                lines.append("  \(completedName)")
+                for task in completed {
+                    appendTXT(task, into: &lines, options: snapshot.options)
+                }
+            }
+
+            let wontDo = snapshot.options.includeWontDo
+                ? projectTasks.filter { $0.wontDoAt != nil }
+                : []
+            if !wontDo.isEmpty {
+                lines.append("  \(wontDoName)")
+                for task in wontDo {
+                    appendTXT(task, into: &lines, options: snapshot.options)
+                }
+            }
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    private static func appendTXT(
+        _ task: ExportTask,
+        into lines: inout [String],
+        options: ExportOptions
+    ) {
+        let indent = String(repeating: "    ", count: task.depth + 1)
+        let marker = task.isCompleted ? "x" : " "
+
+        var line = "\(indent)[\(marker)] "
+        if let prefix = priorityPrefix(task.priority) {
+            line += prefix + " "
+        }
+        line += task.title
+
+        var metadata: [String] = []
+        if let due = dueText(task) {
+            metadata.append(due.replacingOccurrences(of: "📅 ", with: ""))
+        }
+        if let completed = completedText(task) {
+            metadata.append(completed.replacingOccurrences(of: "✅ ", with: ""))
+        }
+        if let tags = tagText(task.tags) { metadata.append(tags) }
+        if !metadata.isEmpty {
+            line += " | " + metadata.joined(separator: " | ")
+        }
+        lines.append(line)
+
+        if options.includeNotes, !task.notes.isEmpty {
+            for noteLine in task.notes.components(separatedBy: .newlines) {
+                lines.append("\(indent)    \(noteLine)")
+            }
+        }
+        if options.includeChecklist {
+            for item in task.checklist {
+                let itemMarker = item.isCompleted ? "x" : " "
+                lines.append("\(indent)    [\(itemMarker)] \(item.title)")
+            }
+        }
+    }
+
+    // MARK: iCal folding
 
     /// RFC 5545 §3.1: a content line is folded at 75 octets, with continuation
     /// lines prefixed by a space. Backing off to a UTF-8 boundary keeps Chinese
@@ -671,91 +1028,67 @@ public enum ExportService {
         lines.append(foldICalLine(line))
     }
 
-    static func icalEscape(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: ";", with: "\\;")
-            .replacingOccurrences(of: ",", with: "\\,")
-            .replacingOccurrences(of: "\r\n", with: "\\n")
-            .replacingOccurrences(of: "\n", with: "\\n")
-    }
-
-    static func icalDateTime(_ date: Date) -> String {
-        icalUTCFormatter.string(from: date)
-    }
-
-    static func icalDate(_ date: Date) -> String {
-        icalDateFormatter.string(from: date)
-    }
-
-    static func icalPriority(_ priority: Int) -> String {
-        switch priority {
-        case 3: "1"
-        case 2: "5"
-        case 1: "7"
-        default: "0"
-        }
-    }
-
-    static func nextDay(_ date: Date) -> Date {
-        Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date
-    }
-
-    // MARK: RRULE
-
-    /// Maps a `RecurrenceRule` onto the RFC 5545 subset Veyra supports.
-    public static func rrule(_ rule: RecurrenceRule) -> String {
-        var parts: [String] = []
-
-        switch rule.frequency {
-        case .daily: parts.append("FREQ=DAILY")
-        case .weekly: parts.append("FREQ=WEEKLY")
-        case .monthly: parts.append("FREQ=MONTHLY")
-        case .yearly: parts.append("FREQ=YEARLY")
-        }
-        if rule.interval > 1 { parts.append("INTERVAL=\(rule.interval)") }
-        if rule.frequency == .weekly, !rule.weekdays.isEmpty {
-            parts.append("BYDAY=\(rule.weekdays.sorted().map(weekdayCode).joined(separator: ","))")
-        }
-        if rule.frequency == .monthly, !rule.monthDays.isEmpty {
-            parts.append("BYMONTHDAY=\(rule.monthDays.sorted().map(String.init).joined(separator: ","))")
-        }
-        // COUNT and UNTIL are mutually exclusive in RFC 5545; prefer UNTIL when both
-        // are present in the stored rule.
-        if let until = rule.until {
-            parts.append("UNTIL=\(icalDateTime(until))")
-        } else if let count = rule.count {
-            parts.append("COUNT=\(count)")
-        }
-        return parts.joined(separator: ";")
-    }
-
-    static func weekdayCode(_ weekday: Int) -> String {
-        switch weekday {
-        case 1: "SU"
-        case 2: "MO"
-        case 3: "TU"
-        case 4: "WE"
-        case 5: "TH"
-        case 6: "FR"
-        case 7: "SA"
-        default: "MO"
-        }
-    }
-
     // MARK: Shared helpers
 
     static var inboxName: String {
         VeyraL10n.text("export.inbox", en: "Inbox", zh: "收件箱")
     }
 
-    static func priorityName(_ priority: Int) -> String {
+    static var unassignedName: String {
+        VeyraL10n.text("export.section.unassigned", en: "Ungrouped", zh: "未分组")
+    }
+
+    static var completedName: String {
+        VeyraL10n.text("export.section.completed", en: "Completed", zh: "已完成")
+    }
+
+    static var wontDoName: String {
+        VeyraL10n.text("export.section.wontDo", en: "Won't Do", zh: "已放弃")
+    }
+
+    static func priorityLabel(_ priority: Int) -> String {
         switch priority {
-        case 3: "High"
-        case 2: "Medium"
-        case 1: "Low"
-        default: "None"
+        case 3: String(localized: "priority.high")
+        case 2: String(localized: "priority.medium")
+        case 1: String(localized: "priority.low")
+        default: String(localized: "priority.none")
         }
+    }
+
+    static func priorityPrefix(_ priority: Int) -> String? {
+        priority > 0 ? "[\(priorityLabel(priority))]" : nil
+    }
+
+    static func tagText(_ tags: [String]) -> String? {
+        guard !tags.isEmpty else { return nil }
+        return tags.map { "#" + $0.replacingOccurrences(of: " ", with: "-") }.joined(separator: " ")
+    }
+
+    static func dueText(_ task: ExportTask) -> String? {
+        guard let due = task.dueDate else { return nil }
+        if task.isAllDay { return "📅 \(dateOnlyString(due))" }
+        return "📅 \(dateTimeString(due))"
+    }
+
+    static func completedText(_ task: ExportTask) -> String? {
+        guard let completed = task.completedAt else { return nil }
+        return "✅ \(dateOnlyString(completed))"
+    }
+
+    static func exportDateString(_ date: Date, allDay: Bool) -> String {
+        allDay ? dateOnlyString(date) : dateTimeString(date)
+    }
+
+    static func isoDateString(_ date: Date) -> String {
+        dateTimeString(date)
+    }
+
+    static func dateOnlyString(_ date: Date) -> String {
+        localDateFormatter.string(from: date)
+    }
+
+    static func dateTimeString(_ date: Date) -> String {
+        localDateTimeFormatter.string(from: date)
     }
 
     private struct TaskGroup {
@@ -763,8 +1096,7 @@ public enum ExportService {
         let tasks: [ExportTask]
     }
 
-    /// Tasks grouped by section, with the section-less group first. A task pointing
-    /// at a section that is not in this project falls back to the section-less group.
+    /// Tasks grouped by section, with the section-less group first.
     private static func groupedTasks(
         _ tasks: [ExportTask],
         sections: [ExportSection]
@@ -791,17 +1123,7 @@ public enum ExportService {
         return groups
     }
 
-    static func isoDateString(_ date: Date) -> String {
-        isoFormatter.string(from: date)
-    }
-
-    static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    static let fileNameDateFormatter: DateFormatter = {
+    static let localDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone.current
@@ -809,11 +1131,27 @@ public enum ExportService {
         return formatter
     }()
 
-    static let icalUTCFormatter: DateFormatter = {
+    static let localDateTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssZZZZZ"
+        return formatter
+    }()
+
+    static let utcDateTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        return formatter
+    }()
+
+    static let icalLocalFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss"
         return formatter
     }()
 
@@ -822,6 +1160,14 @@ public enum ExportService {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyyMMdd"
+        return formatter
+    }()
+
+    static let fileNameDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
 }

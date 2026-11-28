@@ -2,9 +2,8 @@ import XCTest
 @testable import Veyra
 
 /// Independent acceptance probes against `docs/SPRINT_M16.md` §4.2.3/§4.2.4/§4.2.5/
-/// §4.2.6 and AC-BK-10. Each probe prints the actual value and passes; the report
-/// compares the printed value against the contract. (Failing XCTest assertions hang
-/// this test host, so probes are print-only.)
+/// §4.2.6 and AC-BK-10. These are real assertions now; the report's print-only
+/// probes have been promoted.
 @MainActor
 final class ExportContractAcceptanceTests: XCTestCase {
     private let due = Date(timeIntervalSince1970: 1_761_000_000)
@@ -42,6 +41,8 @@ final class ExportContractAcceptanceTests: XCTestCase {
             createdAt: due,
             modifiedAt: due,
             wontDoAt: nil,
+            reminderOffsets: [15],
+            exdates: [due.addingTimeInterval(86_400)],
             depth: 0
         )
         let recurring = ExportTask(
@@ -64,43 +65,53 @@ final class ExportContractAcceptanceTests: XCTestCase {
             createdAt: due,
             modifiedAt: due,
             wontDoAt: nil,
+            reminderOffsets: [30],
+            exdates: [due.addingTimeInterval(172_800)],
             depth: 0
         )
         return ExportSnapshot(generatedAt: due, projects: [project], tasks: [task, recurring])
     }
 
-    func testReportCSVHeader() {
+    func testCSVContract() {
         let csv = ExportService.render(makeSnapshot(), format: .csv)
         let header = csv.components(separatedBy: "\n").first ?? ""
-        print("M16A_CSV_HEADER=\(header)")
-        print("M16A_CSV_HAS_CRLF=\(csv.contains("\r\n"))")
-        XCTAssertTrue(true)
+        XCTAssertEqual(
+            header,
+            "id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at"
+        )
+        XCTAssertFalse(csv.contains("\r\n"), "CSV must use LF")
+        let data = ExportService.data(makeSnapshot(), format: .csv)
+        XCTAssertEqual(Array(data.prefix(3)), [0xEF, 0xBB, 0xBF])
     }
 
-    func testReportTXT() {
+    func testTXTContract() {
         let txt = ExportService.render(makeSnapshot(), format: .txt)
-        print("M16A_TXT_BEGIN\n\(txt)\nM16A_TXT_END")
-        print("M16A_TXT_HAS_TAG=\(txt.contains("#urgent"))")
-        print("M16A_TXT_HAS_PRIORITY=\(txt.contains("[高]"))")
-        print("M16A_TXT_HAS_DATE=\(txt.contains("2025-10-20"))")
-        XCTAssertTrue(true)
+        XCTAssertTrue(txt.contains("#urgent"))
+        XCTAssertTrue(txt.contains("[\(ExportService.priorityLabel(3))]"))
+        XCTAssertTrue(txt.contains(ExportService.dateOnlyString(due)))
+        XCTAssertTrue(txt.contains("| \(ExportService.dateTimeString(due)) |"))
     }
 
-    func testReportMarkdown() {
+    func testMarkdownContract() {
         let md = ExportService.render(makeSnapshot(), format: .markdown)
-        print("M16A_MD_HAS_PRIORITY=\(md.contains("[高]"))")
-        print("M16A_MD_HAS_DATE_EMOJI=\(md.contains("📅"))")
-        print("M16A_MD_HAS_TAG=\(md.contains("#urgent"))")
-        print("M16A_MD_BEGIN\n\(md)\nM16A_MD_END")
-        XCTAssertTrue(true)
+        XCTAssertTrue(md.contains("[\(ExportService.priorityLabel(3))]"))
+        XCTAssertTrue(md.contains("📅"))
+        XCTAssertTrue(md.contains("#urgent"))
+        XCTAssertTrue(md.contains("## Doing"))
+        XCTAssertTrue(md.contains("  notes line"))
     }
 
-    func testReportICal() {
+    func testICalContract() {
         let ical = ExportService.render(makeSnapshot(), format: .ical)
-        print("M16A_ICAL_HAS_VALARM=\(ical.contains("BEGIN:VALARM"))")
-        print("M16A_ICAL_HAS_EXDATE=\(ical.contains("EXDATE"))")
-        print("M16A_ICAL_BEGIN\n\(ical)\nM16A_ICAL_END")
-        XCTAssertTrue(true)
+        XCTAssertTrue(ical.contains("BEGIN:VALARM"))
+        XCTAssertTrue(ical.contains("EXDATE"))
+        XCTAssertTrue(ical.contains("STATUS:NEEDS-ACTION"))
+        XCTAssertTrue(ical.contains("DTSTART;TZID="))
+        // Contract task has dueDate only; DTEND must not be fabricated.
+        let event = ical
+            .components(separatedBy: "BEGIN:VEVENT")
+            .first { $0.contains("SUMMARY:Contract task") }!
+        XCTAssertFalse(event.contains("DTEND"))
     }
 
     func testWriteBackupForPython() throws {
@@ -108,14 +119,16 @@ final class ExportContractAcceptanceTests: XCTestCase {
         let data = try BackupService.makeBackup(from: model.container)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("m16a-backup.veyra")
         try data.write(to: url, options: .atomic)
-        print("M16A_BACKUP_PATH=\(url.path)")
-        XCTAssertTrue(true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNoThrow(try BackupService.decodeBackup(from: data))
     }
 
-    func testReportMergeModifiedAt() throws {
+    func testMergeUsesNewerModifiedAt() throws {
         let local = AppModel(inMemory: true, autoPurgeTrash: false)
         local.addTask(title: "Old title")
-        guard let localTask = local.tasks.first else { print("M16A_MERGE=no local task"); return }
+        guard let localTask = local.tasks.first else {
+            return XCTFail("no local task")
+        }
         localTask.modifiedAt = Date(timeIntervalSince1970: 1_000)
         local.save()
         local.refresh()
@@ -150,14 +163,15 @@ final class ExportContractAcceptanceTests: XCTestCase {
         let envelope = try BackupService.makeEnvelope(BackupData(tasks: [newer]))
         _ = try local.restoreBackup(envelope, strategy: .merge)
         local.refresh()
-        print("M16A_MERGE_TITLE=\(local.tasks.first?.title ?? "nil")")
-        XCTAssertTrue(true)
+        XCTAssertEqual(local.tasks.first?.title, "Newer backup title")
     }
 
-    func testReportMergeChecklist() throws {
+    func testMergeUnionsChecklistItems() throws {
         let local = AppModel(inMemory: true, autoPurgeTrash: false)
         local.addTask(title: "Shared")
-        guard let localTask = local.tasks.first else { print("M16A_CHECK=no local task"); return }
+        guard let localTask = local.tasks.first else {
+            return XCTFail("no local task")
+        }
         local.addChecklistItem(to: localTask, title: "Local step")
         local.save()
         local.refresh()
@@ -202,8 +216,7 @@ final class ExportContractAcceptanceTests: XCTestCase {
         )
         _ = try local.restoreBackup(envelope, strategy: .merge)
         local.refresh()
-        let titles = local.checklistItems.filter { $0.taskID == localTask.id }.map(\.title)
-        print("M16A_CHECK_TITLES=\(titles)")
-        XCTAssertTrue(true)
+        let titles = Set(local.checklistItems.filter { $0.taskID == localTask.id }.map(\.title))
+        XCTAssertEqual(titles, ["Local step", "Backup step"])
     }
 }

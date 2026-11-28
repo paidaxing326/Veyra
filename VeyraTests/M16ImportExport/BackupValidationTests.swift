@@ -105,6 +105,41 @@ final class BackupValidationTests: XCTestCase {
         assertRejects(data, expected: .countsMismatch)
     }
 
+    func testDuplicateIDsAreRejected() throws {
+        let task = BackupTask(
+            id: UUID(),
+            title: "Duplicate",
+            notes: "",
+            createdAt: BackupTestSupport.fixedDate,
+            modifiedAt: BackupTestSupport.fixedDate,
+            completedAt: nil,
+            dueDate: nil,
+            startDate: nil,
+            isAllDay: false,
+            priority: 0,
+            sortOrder: 0,
+            isPinned: false,
+            projectID: nil,
+            tags: [],
+            recurrence: nil,
+            reminderMinutesBefore: nil,
+            seriesID: nil,
+            occurrenceIndex: 0,
+            parentID: nil,
+            wontDoAt: nil,
+            deletedAt: nil,
+            endDate: nil,
+            sectionID: nil,
+            kind: .text,
+            reminderOffsets: []
+        )
+        let data = try BackupService.encode(BackupData(tasks: [task, task]))
+
+        XCTAssertThrowsError(try BackupService.decodeBackup(from: data)) { error in
+            XCTAssertEqual(error as? BackupError, .duplicateID("tasks"))
+        }
+    }
+
     func testValidBackupStillDecodesAfterAllTheMutations() throws {
         let envelope = try BackupService.decodeBackup(from: validData)
         XCTAssertEqual(envelope.formatVersion, 1)

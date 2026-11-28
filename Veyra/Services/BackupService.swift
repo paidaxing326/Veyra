@@ -48,9 +48,10 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
 public struct BackupCounts: Codable, Equatable, Sendable {
     public var tasks: Int
     public var projects: Int
-    public var groups: Int
+    public var projectGroups: Int
     public var sections: Int
     public var tags: Int
+    public var taskTags: Int
     public var checklistItems: Int
     public var filters: Int
     public var notes: Int
@@ -64,14 +65,15 @@ public struct BackupCounts: Codable, Equatable, Sendable {
     public var stickies: Int
     public var matrixProfiles: Int
     public var matrixQuadrants: Int
-    public var activities: Int
+    public var activityItems: Int
 
     public init(data: BackupData) {
         tasks = data.tasks.count
         projects = data.projects.count
-        groups = data.groups.count
+        projectGroups = data.projectGroups.count
         sections = data.sections.count
         tags = data.tags.count
+        taskTags = data.taskTags.count
         checklistItems = data.checklistItems.count
         filters = data.filters.count
         notes = data.notes.count
@@ -85,27 +87,29 @@ public struct BackupCounts: Codable, Equatable, Sendable {
         stickies = data.stickies.count
         matrixProfiles = data.matrixProfiles.count
         matrixQuadrants = data.matrixQuadrants.count
-        activities = data.activities.count
+        activityItems = data.activityItems.count
     }
 
     public var total: Int {
-        tasks + projects + groups + sections + tags + checklistItems + filters
-            + notes + templates + habits + habitCheckins + focusSessions
-            + countdowns + attachments + repeatExceptions + stickies
-            + matrixProfiles + matrixQuadrants + activities
+        tasks + projects + projectGroups + sections + tags + taskTags
+            + checklistItems + filters + notes + templates + habits
+            + habitCheckins + focusSessions + countdowns + attachments
+            + repeatExceptions + stickies + matrixProfiles + matrixQuadrants
+            + activityItems
     }
 
     /// A compact, user-facing breakdown for the restore preview.
     public var summaryItems: [(label: String, count: Int)] {
         [
-            ("tasks", tasks), ("projects", projects), ("groups", groups),
-            ("sections", sections), ("tags", tags), ("checklistItems", checklistItems),
+            ("tasks", tasks), ("projects", projects), ("projectGroups", projectGroups),
+            ("sections", sections), ("tags", tags), ("taskTags", taskTags),
+            ("checklistItems", checklistItems),
             ("filters", filters), ("notes", notes), ("templates", templates),
             ("habits", habits), ("habitCheckins", habitCheckins),
             ("focusSessions", focusSessions), ("countdowns", countdowns),
             ("attachments", attachments), ("repeatExceptions", repeatExceptions),
             ("stickies", stickies), ("matrixProfiles", matrixProfiles),
-            ("matrixQuadrants", matrixQuadrants), ("activities", activities)
+            ("matrixQuadrants", matrixQuadrants), ("activityItems", activityItems)
         ]
     }
 }
@@ -116,84 +120,88 @@ public struct BackupCounts: Codable, Equatable, Sendable {
 /// never be mistaken for a complete library. Derived rows — the task↔tag join
 /// table — are rebuilt from `tasks` after a restore and are not stored here.
 public struct BackupData: Codable, Equatable, Sendable {
-    public var projects: [BackupProject]
-    public var groups: [BackupGroup]
-    public var sections: [BackupSection]
-    public var tags: [BackupTag]
     public var tasks: [BackupTask]
+    public var projects: [BackupProject]
+    public var tags: [BackupTag]
+    public var taskTags: [BackupTaskTag]
     public var checklistItems: [BackupChecklistItem]
+    public var projectGroups: [BackupGroup]
+    public var sections: [BackupSection]
     public var filters: [BackupFilter]
+    public var repeatExceptions: [BackupRepeatException]
     public var notes: [BackupNote]
     public var templates: [BackupTemplate]
+    public var attachments: [BackupAttachment]
     public var habits: [BackupHabit]
     public var habitCheckins: [BackupHabitCheckin]
     public var focusSessions: [BackupFocusSession]
     public var countdowns: [BackupCountdown]
-    public var attachments: [BackupAttachment]
-    public var repeatExceptions: [BackupRepeatException]
     public var stickies: [BackupSticky]
     public var matrixProfiles: [BackupMatrixProfile]
     public var matrixQuadrants: [BackupMatrixQuadrant]
-    public var activities: [BackupActivity]
+    public var activityItems: [BackupActivity]
 
     public init(
-        projects: [BackupProject] = [],
-        groups: [BackupGroup] = [],
-        sections: [BackupSection] = [],
-        tags: [BackupTag] = [],
         tasks: [BackupTask] = [],
+        projects: [BackupProject] = [],
+        tags: [BackupTag] = [],
+        taskTags: [BackupTaskTag] = [],
         checklistItems: [BackupChecklistItem] = [],
+        projectGroups: [BackupGroup] = [],
+        sections: [BackupSection] = [],
         filters: [BackupFilter] = [],
+        repeatExceptions: [BackupRepeatException] = [],
         notes: [BackupNote] = [],
         templates: [BackupTemplate] = [],
+        attachments: [BackupAttachment] = [],
         habits: [BackupHabit] = [],
         habitCheckins: [BackupHabitCheckin] = [],
         focusSessions: [BackupFocusSession] = [],
         countdowns: [BackupCountdown] = [],
-        attachments: [BackupAttachment] = [],
-        repeatExceptions: [BackupRepeatException] = [],
         stickies: [BackupSticky] = [],
         matrixProfiles: [BackupMatrixProfile] = [],
         matrixQuadrants: [BackupMatrixQuadrant] = [],
-        activities: [BackupActivity] = []
+        activityItems: [BackupActivity] = []
     ) {
-        self.projects = projects
-        self.groups = groups
-        self.sections = sections
-        self.tags = tags
         self.tasks = tasks
+        self.projects = projects
+        self.tags = tags
+        self.taskTags = taskTags
         self.checklistItems = checklistItems
+        self.projectGroups = projectGroups
+        self.sections = sections
         self.filters = filters
+        self.repeatExceptions = repeatExceptions
         self.notes = notes
         self.templates = templates
+        self.attachments = attachments
         self.habits = habits
         self.habitCheckins = habitCheckins
         self.focusSessions = focusSessions
         self.countdowns = countdowns
-        self.attachments = attachments
-        self.repeatExceptions = repeatExceptions
         self.stickies = stickies
         self.matrixProfiles = matrixProfiles
         self.matrixQuadrants = matrixQuadrants
-        self.activities = activities
+        self.activityItems = activityItems
     }
 
     /// Keys that must be present (as arrays) in `data`. Used for precise
     /// "missing field" errors before `JSONDecoder` reports a generic key error.
     static let requiredKeys = [
-        "projects", "groups", "sections", "tags", "tasks", "checklistItems",
-        "filters", "notes", "templates", "habits", "habitCheckins",
-        "focusSessions", "countdowns", "attachments", "repeatExceptions",
-        "stickies", "matrixProfiles", "matrixQuadrants", "activities"
+        "tasks", "projects", "tags", "taskTags", "checklistItems",
+        "projectGroups", "sections", "filters", "repeatExceptions", "notes",
+        "templates", "attachments", "habits", "habitCheckins", "focusSessions",
+        "countdowns", "stickies", "matrixProfiles", "matrixQuadrants", "activityItems"
     ]
 
     /// Total number of records, used by the restore preview.
     public var recordCount: Int {
-        projects.count + groups.count + sections.count + tags.count + tasks.count
-            + checklistItems.count + filters.count + notes.count + templates.count
+        tasks.count + projects.count + tags.count + taskTags.count
+            + checklistItems.count + projectGroups.count + sections.count + filters.count
+            + repeatExceptions.count + notes.count + templates.count + attachments.count
             + habits.count + habitCheckins.count + focusSessions.count + countdowns.count
-            + attachments.count + repeatExceptions.count + stickies.count
-            + matrixProfiles.count + matrixQuadrants.count + activities.count
+            + stickies.count + matrixProfiles.count + matrixQuadrants.count
+            + activityItems.count
     }
 }
 
@@ -308,6 +316,15 @@ public struct BackupGroup: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: ProjectGroup) {
+        item.name = name
+        item.sortOrder = sortOrder
+        item.isCollapsed = isCollapsed
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+    }
+
     func matches(_ item: ProjectGroup) -> Bool {
         name == item.name && sortOrder == item.sortOrder && isCollapsed == item.isCollapsed
             && deletedAt == item.deletedAt && createdAt == item.createdAt
@@ -375,6 +392,17 @@ public struct BackupSection: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: SectionItem) {
+        item.name = name
+        item.projectID = projectID
+        item.kind = kind
+        item.sortOrder = sortOrder
+        item.isCollapsed = isCollapsed
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+    }
+
     func matches(_ item: SectionItem) -> Bool {
         name == item.name && projectID == item.projectID && kind == item.kind
             && sortOrder == item.sortOrder && isCollapsed == item.isCollapsed
@@ -413,7 +441,64 @@ public struct BackupTag: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// One row of the task↔tag join table.
+///
+/// The join table is derived from `TaskItem.tags`, but the backup contract includes it
+/// explicitly so a restore can preserve row IDs and a reader can audit tag links.
+public struct BackupTaskTag: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var taskID: UUID
+    public var tagName: String
+    public var createdAt: Date
+
+    public init(id: UUID, taskID: UUID, tagName: String, createdAt: Date) {
+        self.id = id
+        self.taskID = taskID
+        self.tagName = tagName
+        self.createdAt = createdAt
+    }
+
+    init(_ item: TaskTag) {
+        self.init(
+            id: item.id,
+            taskID: item.taskID,
+            tagName: item.tagName,
+            createdAt: item.createdAt
+        )
+    }
+
+    func makeModel() -> TaskTag {
+        TaskTag(id: id, taskID: taskID, tagName: tagName, createdAt: createdAt)
+    }
+
+    func matches(_ item: TaskTag) -> Bool {
+        taskID == item.taskID && tagName == item.tagName && createdAt == item.createdAt
+    }
+}
+
 public struct BackupTask: Codable, Equatable, Identifiable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case id, title, notes, createdAt, modifiedAt, completedAt, dueDate, startDate
+        case isAllDay, priority, sortOrder, isPinned, projectID, tags, recurrence
+        case reminderMinutesBefore, seriesID, occurrenceIndex, parentID, wontDoAt
+        case deletedAt, endDate, sectionID, kind, reminderOffsets
+    }
+
+    private nonisolated(unsafe) static let allDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private nonisolated(unsafe) static let localISOFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone.current
+        return formatter
+    }()
+
     public var id: UUID
     public var title: String
     public var notes: String
@@ -494,6 +579,106 @@ public struct BackupTask: Codable, Equatable, Identifiable, Sendable {
         self.reminderOffsets = reminderOffsets
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        notes = try container.decode(String.self, forKey: .notes)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
+        completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
+        isAllDay = try container.decode(Bool.self, forKey: .isAllDay)
+        dueDate = try Self.decodeDate(container, .dueDate, allDay: isAllDay)
+        startDate = try Self.decodeDate(container, .startDate, allDay: isAllDay)
+        priority = try container.decode(Int.self, forKey: .priority)
+        sortOrder = try container.decode(Int.self, forKey: .sortOrder)
+        isPinned = try container.decode(Bool.self, forKey: .isPinned)
+        projectID = try container.decodeIfPresent(UUID.self, forKey: .projectID)
+        tags = try container.decode([String].self, forKey: .tags)
+        recurrence = try container.decodeIfPresent(RecurrenceRule.self, forKey: .recurrence)
+        reminderMinutesBefore = try container.decodeIfPresent(Int.self, forKey: .reminderMinutesBefore)
+        seriesID = try container.decodeIfPresent(UUID.self, forKey: .seriesID)
+        occurrenceIndex = try container.decode(Int.self, forKey: .occurrenceIndex)
+        parentID = try container.decodeIfPresent(UUID.self, forKey: .parentID)
+        wontDoAt = try container.decodeIfPresent(Date.self, forKey: .wontDoAt)
+        deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+        endDate = try container.decodeIfPresent(Date.self, forKey: .endDate)
+        sectionID = try container.decodeIfPresent(UUID.self, forKey: .sectionID)
+        kind = try container.decode(TaskKind.self, forKey: .kind)
+        reminderOffsets = try container.decode([Int].self, forKey: .reminderOffsets)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(modifiedAt, forKey: .modifiedAt)
+        try container.encodeIfPresent(completedAt, forKey: .completedAt)
+        try container.encode(isAllDay, forKey: .isAllDay)
+        try Self.encodeDate(dueDate, allDay: isAllDay, into: &container, key: .dueDate)
+        try Self.encodeDate(startDate, allDay: isAllDay, into: &container, key: .startDate)
+        try container.encode(priority, forKey: .priority)
+        try container.encode(sortOrder, forKey: .sortOrder)
+        try container.encode(isPinned, forKey: .isPinned)
+        try container.encodeIfPresent(projectID, forKey: .projectID)
+        try container.encode(tags, forKey: .tags)
+        try container.encodeIfPresent(recurrence, forKey: .recurrence)
+        try container.encodeIfPresent(reminderMinutesBefore, forKey: .reminderMinutesBefore)
+        try container.encodeIfPresent(seriesID, forKey: .seriesID)
+        try container.encode(occurrenceIndex, forKey: .occurrenceIndex)
+        try container.encodeIfPresent(parentID, forKey: .parentID)
+        try container.encodeIfPresent(wontDoAt, forKey: .wontDoAt)
+        try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try container.encodeIfPresent(endDate, forKey: .endDate)
+        try container.encodeIfPresent(sectionID, forKey: .sectionID)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(reminderOffsets, forKey: .reminderOffsets)
+    }
+
+    private static func decodeDate(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys,
+        allDay: Bool
+    ) throws -> Date? {
+        guard container.contains(key) else { return nil }
+        if allDay {
+            guard let raw = try container.decodeIfPresent(String.self, forKey: key) else {
+                return nil
+            }
+            if let date = allDayFormatter.date(from: raw) {
+                return Calendar.current.startOfDay(for: date)
+            }
+            if let date = localISOFormatter.date(from: raw) {
+                return Calendar.current.startOfDay(for: date)
+            }
+            throw DecodingError.dataCorruptedError(
+                forKey: key,
+                in: container,
+                debugDescription: "Invalid all-day date"
+            )
+        }
+        return try container.decodeIfPresent(Date.self, forKey: key)
+    }
+
+    private static func encodeDate(
+        _ date: Date?,
+        allDay: Bool,
+        into container: inout KeyedEncodingContainer<CodingKeys>,
+        key: CodingKeys
+    ) throws {
+        guard let date else {
+            try container.encodeNil(forKey: key)
+            return
+        }
+        if allDay {
+            try container.encode(allDayFormatter.string(from: date), forKey: key)
+        } else {
+            try container.encode(date, forKey: key)
+        }
+    }
+
     init(_ item: TaskItem) {
         self.init(
             id: item.id,
@@ -552,6 +737,10 @@ public struct BackupTask: Codable, Equatable, Identifiable, Sendable {
             kind: kind,
             reminderOffsets: reminderOffsets
         )
+    }
+
+    func apply(to item: TaskItem) {
+        item.apply(makeModel().snapshot)
     }
 
     /// Content comparison used by the dry run. `modifiedAt` is deliberately ignored:
@@ -697,6 +886,19 @@ public struct BackupFilter: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: FilterItem) {
+        item.name = name
+        item.rule = rule
+        item.colorHex = colorHex
+        item.icon = icon
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+        item.showOnlyWhenNonEmpty = showOnlyWhenNonEmpty
+        item.leadDays = leadDays
+    }
+
     func matches(_ item: FilterItem) -> Bool {
         name == item.name && rule == item.rule && colorHex == item.colorHex
             && icon == item.icon && sortOrder == item.sortOrder
@@ -770,6 +972,18 @@ public struct BackupNote: Codable, Equatable, Identifiable, Sendable {
             modifiedAt: modifiedAt,
             deletedAt: deletedAt
         )
+    }
+
+    func apply(to item: NoteItem) {
+        item.title = title
+        item.body = body
+        item.projectID = projectID
+        item.tags = tags
+        item.isPinned = isPinned
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
     }
 
     func matches(_ item: NoteItem) -> Bool {
@@ -853,6 +1067,20 @@ public struct BackupTemplate: Codable, Equatable, Identifiable, Sendable {
             modifiedAt: modifiedAt,
             deletedAt: deletedAt
         )
+    }
+
+    func apply(to item: TemplateItem) {
+        item.name = name
+        item.taskTitle = taskTitle
+        item.taskNotes = taskNotes
+        item.checklist = checklist
+        item.tags = tags
+        item.priority = priority
+        item.projectID = projectID
+        item.dueOffsetDays = dueOffsetDays
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
     }
 
     func matches(_ item: TemplateItem) -> Bool {
@@ -952,6 +1180,23 @@ public struct BackupHabit: Codable, Equatable, Identifiable, Sendable {
             modifiedAt: modifiedAt,
             deletedAt: deletedAt
         )
+    }
+
+    func apply(to item: HabitItem) {
+        item.name = name
+        item.emoji = emoji
+        item.colorHex = colorHex
+        item.frequency = frequency
+        item.daysOfWeek = daysOfWeek
+        item.interval = interval
+        item.targetCount = targetCount
+        item.startDate = startDate
+        item.reminderMinutes = reminderMinutes
+        item.isArchived = isArchived
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
     }
 
     func matches(_ item: HabitItem) -> Bool {
@@ -1092,6 +1337,19 @@ public struct BackupFocusSession: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: FocusSessionItem) {
+        item.taskID = taskID
+        item.startedAt = startedAt
+        item.endedAt = endedAt
+        item.duration = duration
+        item.pausedDuration = pausedDuration
+        item.type = type
+        item.note = note
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+    }
+
     func matches(_ item: FocusSessionItem) -> Bool {
         taskID == item.taskID && startedAt == item.startedAt && endedAt == item.endedAt
             && duration == item.duration && pausedDuration == item.pausedDuration
@@ -1181,6 +1439,21 @@ public struct BackupCountdown: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: CountdownItem) {
+        item.name = name
+        item.targetDate = targetDate
+        item.repeatYearly = repeatYearly
+        item.reminderOffsets = reminderOffsets
+        item.colorHex = colorHex
+        item.icon = icon
+        item.sortOrder = sortOrder
+        item.isPinned = isPinned
+        item.isArchived = isArchived
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+    }
+
     func matches(_ item: CountdownItem) -> Bool {
         name == item.name && targetDate == item.targetDate
             && repeatYearly == item.repeatYearly
@@ -1198,6 +1471,7 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
     public var localPath: String
     public var fileSize: Int64
     public var fileType: String
+    public var mimeType: String
     public var createdAt: Date
     public var modifiedAt: Date
     public var deletedAt: Date?
@@ -1209,6 +1483,7 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
         localPath: String,
         fileSize: Int64,
         fileType: String,
+        mimeType: String,
         createdAt: Date,
         modifiedAt: Date,
         deletedAt: Date?
@@ -1219,6 +1494,7 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
         self.localPath = localPath
         self.fileSize = fileSize
         self.fileType = fileType
+        self.mimeType = mimeType
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.deletedAt = deletedAt
@@ -1232,6 +1508,7 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
             localPath: item.localPath,
             fileSize: item.fileSize,
             fileType: item.fileType,
+            mimeType: UTType(item.fileType)?.preferredMIMEType ?? "application/octet-stream",
             createdAt: item.createdAt,
             modifiedAt: item.modifiedAt,
             deletedAt: item.deletedAt
@@ -1250,6 +1527,19 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
             modifiedAt: modifiedAt,
             deletedAt: deletedAt
         )
+    }
+
+    func apply(to item: AttachmentItem, preservingLocalPath: Bool) {
+        item.taskID = taskID
+        item.filename = filename
+        item.fileSize = fileSize
+        item.fileType = fileType
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+        if !preservingLocalPath {
+            item.localPath = localPath
+        }
     }
 
     func matches(_ item: AttachmentItem) -> Bool {
@@ -1313,6 +1603,16 @@ public struct BackupRepeatException: Codable, Equatable, Identifiable, Sendable 
             createdAt: createdAt,
             modifiedAt: modifiedAt
         )
+    }
+
+    func apply(to item: RepeatException) {
+        item.seriesID = seriesID
+        item.taskID = taskID
+        item.originalDate = originalDate
+        item.kind = kind
+        item.newDate = newDate
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
     }
 
     func matches(_ item: RepeatException) -> Bool {
@@ -1403,6 +1703,21 @@ public struct BackupSticky: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
+    func apply(to item: StickyItem) {
+        item.title = title
+        item.body = body
+        item.colorHex = colorHex
+        item.positionX = positionX
+        item.positionY = positionY
+        item.width = width
+        item.height = height
+        item.isCollapsed = isCollapsed
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
+    }
+
     func matches(_ item: StickyItem) -> Bool {
         title == item.title && body == item.body && colorHex == item.colorHex
             && positionX == item.positionX && positionY == item.positionY
@@ -1461,6 +1776,15 @@ public struct BackupMatrixProfile: Codable, Equatable, Identifiable, Sendable {
             modifiedAt: modifiedAt,
             deletedAt: deletedAt
         )
+    }
+
+    func apply(to item: MatrixProfile) {
+        item.name = name
+        item.isDefault = isDefault
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
+        item.deletedAt = deletedAt
     }
 
     func matches(_ item: MatrixProfile) -> Bool {
@@ -1523,6 +1847,16 @@ public struct BackupMatrixQuadrant: Codable, Equatable, Identifiable, Sendable {
             createdAt: createdAt,
             modifiedAt: modifiedAt
         )
+    }
+
+    func apply(to item: MatrixQuadrant) {
+        item.profileID = profileID
+        item.index = index
+        item.name = name
+        item.colorHex = colorHex
+        item.sortOrder = sortOrder
+        item.createdAt = createdAt
+        item.modifiedAt = modifiedAt
     }
 
     func matches(_ item: MatrixQuadrant) -> Bool {
@@ -1608,8 +1942,10 @@ public enum RestoreConflictStrategy: String, CaseIterable, Identifiable, Sendabl
 public struct BackupDryRun: Equatable, Sendable {
     public let totalRecords: Int
     public let newRecords: Int
+    public let updatedRecords: Int
     public let skippedRecords: Int
     public let conflictingRecords: Int
+    public let deletedRecords: Int
     public let localRecords: Int
     public let entityCounts: BackupCounts
     public let strategy: RestoreConflictStrategy
@@ -1617,16 +1953,20 @@ public struct BackupDryRun: Equatable, Sendable {
     public init(
         totalRecords: Int,
         newRecords: Int,
+        updatedRecords: Int,
         skippedRecords: Int,
         conflictingRecords: Int,
+        deletedRecords: Int,
         localRecords: Int,
         entityCounts: BackupCounts,
         strategy: RestoreConflictStrategy
     ) {
         self.totalRecords = totalRecords
         self.newRecords = newRecords
+        self.updatedRecords = updatedRecords
         self.skippedRecords = skippedRecords
         self.conflictingRecords = conflictingRecords
+        self.deletedRecords = deletedRecords
         self.localRecords = localRecords
         self.entityCounts = entityCounts
         self.strategy = strategy
@@ -1636,24 +1976,32 @@ public struct BackupDryRun: Equatable, Sendable {
 /// What a completed restore changed.
 public struct RestoreResult: Equatable, Sendable {
     public let importedRecords: Int
+    public let updatedRecords: Int
     public let skippedRecords: Int
     public let deletedLocalRecords: Int
     public let strategy: RestoreConflictStrategy
     /// The automatic safety copy written before the restore began.
     public let preRestoreSnapshotURL: URL?
+    /// References that could not be resolved and were cleared (tasks fell back to
+    /// Inbox; orphaned child rows were dropped).
+    public let referenceWarnings: Int
 
     public init(
         importedRecords: Int,
+        updatedRecords: Int,
         skippedRecords: Int,
         deletedLocalRecords: Int,
         strategy: RestoreConflictStrategy,
-        preRestoreSnapshotURL: URL?
+        preRestoreSnapshotURL: URL?,
+        referenceWarnings: Int = 0
     ) {
         self.importedRecords = importedRecords
+        self.updatedRecords = updatedRecords
         self.skippedRecords = skippedRecords
         self.deletedLocalRecords = deletedLocalRecords
         self.strategy = strategy
         self.preRestoreSnapshotURL = preRestoreSnapshotURL
+        self.referenceWarnings = referenceWarnings
     }
 }
 
@@ -1667,6 +2015,7 @@ public enum BackupError: Error, LocalizedError, Equatable {
     case corruptField(String)
     case checksumMismatch
     case countsMismatch
+    case duplicateID(String)
     case preRestoreSnapshotFailed(String)
     case restoreFailed(String)
 
@@ -1734,6 +2083,15 @@ public enum BackupError: Error, LocalizedError, Equatable {
                 "backup.error.countsMismatch",
                 en: "The backup’s record counts do not match its contents.",
                 zh: "备份中的记录数量与内容不一致。"
+            )
+        case .duplicateID(let entity):
+            String(
+                format: VeyraL10n.text(
+                    "backup.error.duplicateID",
+                    en: "The backup contains duplicate IDs in %@.",
+                    zh: "备份中的 %@ 存在重复 ID。"
+                ),
+                entity
             )
         case .preRestoreSnapshotFailed(let message):
             String(
@@ -1861,26 +2219,31 @@ public enum BackupService {
             ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
         }
 
+        let taskTags = try fetch(TaskTag.self, in: context).sorted {
+            ($0.taskID.uuidString, $0.tagName) < ($1.taskID.uuidString, $1.tagName)
+        }
+
         return BackupData(
-            projects: projects.map(BackupProject.init),
-            groups: groups.map(BackupGroup.init),
-            sections: sections.map(BackupSection.init),
-            tags: tags.map(BackupTag.init),
             tasks: tasks.map(BackupTask.init),
+            projects: projects.map(BackupProject.init),
+            tags: tags.map(BackupTag.init),
+            taskTags: taskTags.map(BackupTaskTag.init),
             checklistItems: checklistItems.map(BackupChecklistItem.init),
+            projectGroups: groups.map(BackupGroup.init),
+            sections: sections.map(BackupSection.init),
             filters: filters.map(BackupFilter.init),
+            repeatExceptions: repeatExceptions.map(BackupRepeatException.init),
             notes: notes.map(BackupNote.init),
             templates: templates.map(BackupTemplate.init),
+            attachments: attachments.map(BackupAttachment.init),
             habits: habits.map(BackupHabit.init),
             habitCheckins: habitCheckins.map(BackupHabitCheckin.init),
             focusSessions: focusSessions.map(BackupFocusSession.init),
             countdowns: countdowns.map(BackupCountdown.init),
-            attachments: attachments.map(BackupAttachment.init),
-            repeatExceptions: repeatExceptions.map(BackupRepeatException.init),
             stickies: stickies.map(BackupSticky.init),
             matrixProfiles: matrixProfiles.map(BackupMatrixProfile.init),
             matrixQuadrants: matrixQuadrants.map(BackupMatrixQuadrant.init),
-            activities: activities.map(BackupActivity.init)
+            activityItems: activities.map(BackupActivity.init)
         )
     }
 
@@ -1946,9 +2309,40 @@ public enum BackupService {
                 url = directory.appendingPathComponent("pre-restore-\(stamp)-\(suffix).veyra")
             }
             try data.write(to: url, options: .atomic)
+            pruneSnapshots(in: directory)
             return url
         } catch {
             throw BackupError.preRestoreSnapshotFailed(error.localizedDescription)
+        }
+    }
+
+    /// Keeps the newest `limit` snapshots and deletes anything older than `maxAge`.
+    /// SPRINT_M16 §4.1.4: retain 3 copies or 30 days, whichever comes first.
+    static func pruneSnapshots(
+        in directory: URL = backupsDirectory,
+        keeping limit: Int = 3,
+        olderThan maxAge: TimeInterval = 30 * 24 * 60 * 60
+    ) {
+        let fileManager = FileManager.default
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) else { return }
+
+        let snapshots = urls.filter {
+            $0.lastPathComponent.hasPrefix("pre-restore-") && $0.pathExtension == "veyra"
+        }
+        let dated = snapshots.map { url -> (URL, Date) in
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate) ?? .distantPast
+            return (url, date)
+        }.sorted { $0.1 > $1.1 }
+
+        let cutoff = Date().addingTimeInterval(-maxAge)
+        for (index, entry) in dated.enumerated() {
+            if index >= limit || entry.1 < cutoff {
+                try? fileManager.removeItem(at: entry.0)
+            }
         }
     }
 
@@ -2051,7 +2445,38 @@ public enum BackupService {
         guard envelope.counts == BackupCounts(data: envelope.data) else {
             throw BackupError.countsMismatch
         }
+        try validateUniqueIDs(in: envelope.data)
         return envelope
+    }
+
+    private static func validateUniqueIDs(in data: BackupData) throws {
+        func check<T>(_ records: [T], _ entity: String, id: (T) -> UUID) throws {
+            var seen = Set<UUID>()
+            for record in records where !seen.insert(id(record)).inserted {
+                throw BackupError.duplicateID(entity)
+            }
+        }
+
+        try check(data.tasks, "tasks", id: \.id)
+        try check(data.projects, "projects", id: \.id)
+        try check(data.tags, "tags", id: \.id)
+        try check(data.taskTags, "taskTags", id: \.id)
+        try check(data.checklistItems, "checklistItems", id: \.id)
+        try check(data.projectGroups, "projectGroups", id: \.id)
+        try check(data.sections, "sections", id: \.id)
+        try check(data.filters, "filters", id: \.id)
+        try check(data.repeatExceptions, "repeatExceptions", id: \.id)
+        try check(data.notes, "notes", id: \.id)
+        try check(data.templates, "templates", id: \.id)
+        try check(data.attachments, "attachments", id: \.id)
+        try check(data.habits, "habits", id: \.id)
+        try check(data.habitCheckins, "habitCheckins", id: \.id)
+        try check(data.focusSessions, "focusSessions", id: \.id)
+        try check(data.countdowns, "countdowns", id: \.id)
+        try check(data.stickies, "stickies", id: \.id)
+        try check(data.matrixProfiles, "matrixProfiles", id: \.id)
+        try check(data.matrixQuadrants, "matrixQuadrants", id: \.id)
+        try check(data.activityItems, "activityItems", id: \.id)
     }
 
     // MARK: Dry run
@@ -2068,56 +2493,74 @@ public enum BackupService {
 
         var total = 0
         var new = 0
+        var updated = 0
         var skipped = 0
         var conflicts = 0
+        var deleted = 0
 
         func tally<D, M>(
             _ records: [D],
             id: (D) -> UUID,
             existingRecords: [UUID: M],
+            isNewer: (D, M) -> Bool,
             matches: (D, M) -> Bool
         ) {
+            var backupIDs = Set<UUID>()
             for record in records {
                 total += 1
+                let recordID = id(record)
+                backupIDs.insert(recordID)
                 if strategy == .replaceAll {
                     new += 1
-                    if let local = existingRecords[id(record)], !matches(record, local) {
+                    if let local = existingRecords[recordID], !matches(record, local) {
                         conflicts += 1
                     }
-                } else if let local = existingRecords[id(record)] {
-                    skipped += 1
+                } else if let local = existingRecords[recordID] {
+                    if strategy == .merge, isNewer(record, local) {
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
                     if !matches(record, local) { conflicts += 1 }
                 } else {
                     new += 1
                 }
             }
+            if strategy == .replaceAll {
+                deleted += Set(existingRecords.keys).subtracting(backupIDs).count
+            }
         }
 
-        tally(envelope.data.projects, id: \.id, existingRecords: existing.projects) { $0.matches($1) }
-        tally(envelope.data.groups, id: \.id, existingRecords: existing.groups) { $0.matches($1) }
-        tally(envelope.data.sections, id: \.id, existingRecords: existing.sections) { $0.matches($1) }
-        tally(envelope.data.tags, id: \.id, existingRecords: existing.tags) { $0.matches($1) }
-        tally(envelope.data.tasks, id: \.id, existingRecords: existing.tasks) { $0.matches($1) }
-        tally(envelope.data.checklistItems, id: \.id, existingRecords: existing.checklistItems) { $0.matches($1) }
-        tally(envelope.data.filters, id: \.id, existingRecords: existing.filters) { $0.matches($1) }
-        tally(envelope.data.notes, id: \.id, existingRecords: existing.notes) { $0.matches($1) }
-        tally(envelope.data.templates, id: \.id, existingRecords: existing.templates) { $0.matches($1) }
-        tally(envelope.data.habits, id: \.id, existingRecords: existing.habits) { $0.matches($1) }
-        tally(envelope.data.habitCheckins, id: \.id, existingRecords: existing.habitCheckins) { $0.matches($1) }
-        tally(envelope.data.focusSessions, id: \.id, existingRecords: existing.focusSessions) { $0.matches($1) }
-        tally(envelope.data.countdowns, id: \.id, existingRecords: existing.countdowns) { $0.matches($1) }
-        tally(envelope.data.attachments, id: \.id, existingRecords: existing.attachments) { $0.matches($1) }
-        tally(envelope.data.repeatExceptions, id: \.id, existingRecords: existing.repeatExceptions) { $0.matches($1) }
-        tally(envelope.data.stickies, id: \.id, existingRecords: existing.stickies) { $0.matches($1) }
-        tally(envelope.data.matrixProfiles, id: \.id, existingRecords: existing.matrixProfiles) { $0.matches($1) }
-        tally(envelope.data.matrixQuadrants, id: \.id, existingRecords: existing.matrixQuadrants) { $0.matches($1) }
-        tally(envelope.data.activities, id: \.id, existingRecords: existing.activities) { $0.matches($1) }
+        func never<D, M>(_: D, _: M) -> Bool { false }
+
+        tally(envelope.data.projects, id: \.id, existingRecords: existing.projects, isNewer: never) { $0.matches($1) }
+        tally(envelope.data.projectGroups, id: \.id, existingRecords: existing.groups, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.sections, id: \.id, existingRecords: existing.sections, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.tags, id: \.id, existingRecords: existing.tags, isNewer: never) { $0.matches($1) }
+        tally(envelope.data.tasks, id: \.id, existingRecords: existing.tasks, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.taskTags, id: \.id, existingRecords: existing.taskTags, isNewer: never) { $0.matches($1) }
+        tally(envelope.data.checklistItems, id: \.id, existingRecords: existing.checklistItems, isNewer: never) { $0.matches($1) }
+        tally(envelope.data.filters, id: \.id, existingRecords: existing.filters, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.notes, id: \.id, existingRecords: existing.notes, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.templates, id: \.id, existingRecords: existing.templates, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.habits, id: \.id, existingRecords: existing.habits, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.habitCheckins, id: \.id, existingRecords: existing.habitCheckins, isNewer: never) { $0.matches($1) }
+        tally(envelope.data.focusSessions, id: \.id, existingRecords: existing.focusSessions, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.countdowns, id: \.id, existingRecords: existing.countdowns, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.attachments, id: \.id, existingRecords: existing.attachments, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.repeatExceptions, id: \.id, existingRecords: existing.repeatExceptions, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.stickies, id: \.id, existingRecords: existing.stickies, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.matrixProfiles, id: \.id, existingRecords: existing.matrixProfiles, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.matrixQuadrants, id: \.id, existingRecords: existing.matrixQuadrants, isNewer: { $0.modifiedAt > $1.modifiedAt }) { $0.matches($1) }
+        tally(envelope.data.activityItems, id: \.id, existingRecords: existing.activities, isNewer: never) { $0.matches($1) }
 
         return BackupDryRun(
             totalRecords: total,
             newRecords: new,
+            updatedRecords: updated,
             skippedRecords: skipped,
             conflictingRecords: conflicts,
+            deletedRecords: deleted,
             localRecords: existing.recordCount,
             entityCounts: envelope.counts,
             strategy: strategy
@@ -2141,89 +2584,221 @@ public enum BackupService {
         do {
             let existing = try ExistingRecords(context: context)
             var deletedLocal = 0
+            var imported = 0
+            var updated = 0
+            var skipped = 0
 
             if strategy == .replaceAll {
                 deletedLocal = try deleteAll(existing, in: context)
             }
 
-            var imported = 0
+            var data = envelope.data
+            let referenceWarnings = sanitizeReferences(
+                &data,
+                existing: existing,
+                includeExisting: strategy != .replaceAll
+            )
 
-            func insertIfNew<M: PersistentModel>(
+            func mergeOrInsert<M: PersistentModel>(
                 _ recordID: UUID,
                 existingRecords: [UUID: M],
+                isNewer: (M) -> Bool,
+                apply: (M) -> Void,
                 make: () -> M
             ) {
                 if strategy == .replaceAll || existingRecords[recordID] == nil {
                     context.insert(make())
                     imported += 1
+                } else if let local = existingRecords[recordID] {
+                    if strategy == .merge, isNewer(local) {
+                        apply(local)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
                 }
             }
 
-            for record in envelope.data.projects {
-                insertIfNew(record.id, existingRecords: existing.projects) { record.makeModel() }
-            }
-            for record in envelope.data.groups {
-                insertIfNew(record.id, existingRecords: existing.groups) { record.makeModel() }
-            }
-            for record in envelope.data.sections {
-                insertIfNew(record.id, existingRecords: existing.sections) { record.makeModel() }
-            }
-            for record in envelope.data.tags {
-                insertIfNew(record.id, existingRecords: existing.tags) { record.makeModel() }
-            }
-            for record in envelope.data.tasks {
-                insertIfNew(record.id, existingRecords: existing.tasks) { record.makeModel() }
-            }
-            for record in envelope.data.checklistItems {
-                insertIfNew(record.id, existingRecords: existing.checklistItems) { record.makeModel() }
-            }
-            for record in envelope.data.filters {
-                insertIfNew(record.id, existingRecords: existing.filters) { record.makeModel() }
-            }
-            for record in envelope.data.notes {
-                insertIfNew(record.id, existingRecords: existing.notes) { record.makeModel() }
-            }
-            for record in envelope.data.templates {
-                insertIfNew(record.id, existingRecords: existing.templates) { record.makeModel() }
-            }
-            for record in envelope.data.habits {
-                insertIfNew(record.id, existingRecords: existing.habits) { record.makeModel() }
-            }
-            for record in envelope.data.habitCheckins {
-                insertIfNew(record.id, existingRecords: existing.habitCheckins) { record.makeModel() }
-            }
-            for record in envelope.data.focusSessions {
-                insertIfNew(record.id, existingRecords: existing.focusSessions) { record.makeModel() }
-            }
-            for record in envelope.data.countdowns {
-                insertIfNew(record.id, existingRecords: existing.countdowns) { record.makeModel() }
-            }
-            for record in envelope.data.attachments {
-                insertIfNew(record.id, existingRecords: existing.attachments) { record.makeModel() }
-            }
-            for record in envelope.data.repeatExceptions {
-                insertIfNew(record.id, existingRecords: existing.repeatExceptions) { record.makeModel() }
-            }
-            for record in envelope.data.stickies {
-                insertIfNew(record.id, existingRecords: existing.stickies) { record.makeModel() }
-            }
-            for record in envelope.data.matrixProfiles {
-                insertIfNew(record.id, existingRecords: existing.matrixProfiles) { record.makeModel() }
-            }
-            for record in envelope.data.matrixQuadrants {
-                insertIfNew(record.id, existingRecords: existing.matrixQuadrants) { record.makeModel() }
-            }
-            for record in envelope.data.activities {
-                insertIfNew(record.id, existingRecords: existing.activities) { record.makeModel() }
-            }
+            func neverNewer<M>(_: M) -> Bool { false }
 
-            if strategy == .merge {
-                mergeTagLists(
-                    tasks: envelope.data.tasks,
-                    existingTasks: existing.tasks,
-                    notes: envelope.data.notes,
-                    existingNotes: existing.notes,
-                    in: context
+            for record in data.projects {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.projects,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
+                )
+            }
+            for record in data.projectGroups {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.groups,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.sections {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.sections,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.tags {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.tags,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
+                )
+            }
+            for record in data.tasks {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.tasks,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.taskTags {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.taskTags,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
+                )
+            }
+            for record in data.checklistItems {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.checklistItems,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
+                )
+            }
+            for record in data.filters {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.filters,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.notes {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.notes,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.templates {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.templates,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.habits {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.habits,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.habitCheckins {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.habitCheckins,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
+                )
+            }
+            for record in data.focusSessions {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.focusSessions,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.countdowns {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.countdowns,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.attachments {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.attachments,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0, preservingLocalPath: true) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.repeatExceptions {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.repeatExceptions,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.stickies {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.stickies,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.matrixProfiles {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.matrixProfiles,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.matrixQuadrants {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.matrixQuadrants,
+                    isNewer: { record.modifiedAt > $0.modifiedAt },
+                    apply: { record.apply(to: $0) },
+                    make: record.makeModel
+                )
+            }
+            for record in data.activityItems {
+                mergeOrInsert(
+                    record.id,
+                    existingRecords: existing.activities,
+                    isNewer: neverNewer,
+                    apply: { _ in },
+                    make: record.makeModel
                 )
             }
 
@@ -2234,10 +2809,12 @@ public enum BackupService {
             try context.save()
             return RestoreResult(
                 importedRecords: imported,
-                skippedRecords: max(0, envelope.data.recordCount - imported),
+                updatedRecords: updated,
+                skippedRecords: skipped,
                 deletedLocalRecords: deletedLocal,
                 strategy: strategy,
-                preRestoreSnapshotURL: preRestoreSnapshotURL
+                preRestoreSnapshotURL: preRestoreSnapshotURL,
+                referenceWarnings: referenceWarnings
             )
         } catch {
             context.rollback()
@@ -2246,6 +2823,87 @@ public enum BackupService {
             }
             throw BackupError.restoreFailed(error.localizedDescription)
         }
+    }
+
+    /// Clears references that cannot be resolved in the backup (plus, for merge, the
+    /// current library). Rows whose required parent is missing are dropped; optional
+    /// references become `nil` so a task falls back to Inbox.
+    private static func sanitizeReferences(
+        _ data: inout BackupData,
+        existing: ExistingRecords,
+        includeExisting: Bool
+    ) -> Int {
+        var warnings = 0
+
+        var projectIDs = Set(data.projects.map(\.id))
+        var sectionIDs = Set(data.sections.map(\.id))
+        var taskIDs = Set(data.tasks.map(\.id))
+        var habitIDs = Set(data.habits.map(\.id))
+        var profileIDs = Set(data.matrixProfiles.map(\.id))
+        var seriesIDs = Set(data.tasks.compactMap(\.seriesID))
+
+        if includeExisting {
+            projectIDs.formUnion(existing.projects.keys)
+            sectionIDs.formUnion(existing.sections.keys)
+            taskIDs.formUnion(existing.tasks.keys)
+            habitIDs.formUnion(existing.habits.keys)
+            profileIDs.formUnion(existing.matrixProfiles.keys)
+            seriesIDs.formUnion(existing.tasks.values.compactMap(\.seriesID))
+        }
+
+        for index in data.tasks.indices {
+            if let projectID = data.tasks[index].projectID, !projectIDs.contains(projectID) {
+                data.tasks[index].projectID = nil
+                warnings += 1
+            }
+            if let sectionID = data.tasks[index].sectionID, !sectionIDs.contains(sectionID) {
+                data.tasks[index].sectionID = nil
+                warnings += 1
+            }
+            if let parentID = data.tasks[index].parentID, !taskIDs.contains(parentID) {
+                data.tasks[index].parentID = nil
+                warnings += 1
+            }
+        }
+        for index in data.notes.indices {
+            if let projectID = data.notes[index].projectID, !projectIDs.contains(projectID) {
+                data.notes[index].projectID = nil
+                warnings += 1
+            }
+        }
+        for index in data.templates.indices {
+            if let projectID = data.templates[index].projectID, !projectIDs.contains(projectID) {
+                data.templates[index].projectID = nil
+                warnings += 1
+            }
+        }
+        for index in data.focusSessions.indices {
+            if let taskID = data.focusSessions[index].taskID, !taskIDs.contains(taskID) {
+                data.focusSessions[index].taskID = nil
+                warnings += 1
+            }
+        }
+        for index in data.activityItems.indices {
+            if let taskID = data.activityItems[index].taskID, !taskIDs.contains(taskID) {
+                data.activityItems[index].taskID = nil
+                warnings += 1
+            }
+        }
+
+        func drop<T>(_ items: inout [T], where predicate: (T) -> Bool) {
+            let before = items.count
+            items.removeAll(where: predicate)
+            warnings += before - items.count
+        }
+
+        drop(&data.checklistItems) { !taskIDs.contains($0.taskID) }
+        drop(&data.taskTags) { !taskIDs.contains($0.taskID) }
+        drop(&data.attachments) { !taskIDs.contains($0.taskID) }
+        drop(&data.habitCheckins) { !habitIDs.contains($0.habitID) }
+        drop(&data.repeatExceptions) { !taskIDs.contains($0.taskID) || !seriesIDs.contains($0.seriesID) }
+        drop(&data.matrixQuadrants) { !profileIDs.contains($0.profileID) }
+
+        return warnings
     }
 
     // MARK: Private helpers
@@ -2285,46 +2943,6 @@ public enum BackupService {
         return deleted
     }
 
-    /// `.merge` keeps the local record but unions its tag list with the backup's,
-    /// so tags added on another device appear without overwriting local edits.
-    private static func mergeTagLists(
-        tasks: [BackupTask],
-        existingTasks: [UUID: TaskItem],
-        notes: [BackupNote],
-        existingNotes: [UUID: NoteItem],
-        in context: ModelContext
-    ) {
-        var knownTags = Set(
-            ((try? context.fetch(FetchDescriptor<TagItem>())) ?? []).map { $0.name.lowercased() }
-        )
-
-        func unionTags(_ incoming: [String], into local: inout [String]) {
-            for tag in incoming {
-                let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                if !local.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-                    local.append(trimmed)
-                }
-                if knownTags.insert(trimmed.lowercased()).inserted {
-                    context.insert(TagItem(name: trimmed))
-                }
-            }
-        }
-
-        for record in tasks {
-            guard let local = existingTasks[record.id] else { continue }
-            var tags = local.tags
-            unionTags(record.tags, into: &tags)
-            local.tags = tags
-        }
-        for record in notes {
-            guard let local = existingNotes[record.id] else { continue }
-            var tags = local.tags
-            unionTags(record.tags, into: &tags)
-            local.tags = tags
-        }
-    }
-
     /// Every row currently in the store, indexed by stable ID.
     private struct ExistingRecords {
         var tasks: [UUID: TaskItem] = [:]
@@ -2346,6 +2964,7 @@ public enum BackupService {
         var matrixProfiles: [UUID: MatrixProfile] = [:]
         var matrixQuadrants: [UUID: MatrixQuadrant] = [:]
         var activities: [UUID: ActivityItem] = [:]
+        var taskTags: [UUID: TaskTag] = [:]
         var taskTagRows: [TaskTag] = []
 
         var recordCount: Int {
@@ -2378,6 +2997,7 @@ public enum BackupService {
             matrixQuadrants = index(try context.fetch(FetchDescriptor<MatrixQuadrant>())) { $0.id }
             activities = index(try context.fetch(FetchDescriptor<ActivityItem>())) { $0.id }
             taskTagRows = try context.fetch(FetchDescriptor<TaskTag>())
+            taskTags = index(taskTagRows) { $0.id }
         }
 
         private func index<T>(_ items: [T], id: (T) -> UUID) -> [UUID: T] {

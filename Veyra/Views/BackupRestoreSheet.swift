@@ -27,11 +27,14 @@ struct BackupRestoreSheet: View {
     @State private var restoreResult: RestoreResult?
 
     @State private var errorMessage: String?
+    @State private var isWorking = false
+    @State private var progress: Double = 0
+    @State private var workTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     Text(mode == .backup ? LocalizedStringKey("backup.title.backup") : LocalizedStringKey("backup.title.restore"))
                         .font(.system(size: 20, weight: .semibold))
                     Text(mode == .backup ? LocalizedStringKey("backup.description") : LocalizedStringKey("backup.restore.description"))
@@ -55,22 +58,37 @@ struct BackupRestoreSheet: View {
 
             Divider()
 
-            HStack {
-                Button("action.cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
+            HStack(spacing: 12) {
+                if isWorking {
+                    ProgressView(value: progress)
+                        .frame(maxWidth: 180)
+                        .accessibilityLabel(Text(mode == .backup ? LocalizedStringKey("backup.progress") : LocalizedStringKey("backup.restoreProgress")))
+                    if mode == .backup {
+                        Button("action.cancel") { cancelWork() }
+                    }
+                    Spacer()
+                } else {
+                    Button("action.cancel") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                }
+
                 if mode == .backup {
                     Button("backup.chooseLocation") { chooseBackupLocation() }
                         .buttonStyle(.borderedProminent)
+                        .disabled(isWorking)
                 } else {
                     Button("backup.confirm") { restore() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(envelope == nil || restoreResult != nil)
+                        .disabled(envelope == nil || restoreResult != nil || isWorking)
                 }
             }
             .padding(16)
         }
-        .frame(width: 640, height: 560)
+        .frame(
+            width: mode == .backup ? 520 : 620,
+            height: mode == .backup ? 360 : 460
+        )
         .onAppear {
             if mode == .backup {
                 backupRecordCount = (try? BackupService.makeBackupData(from: model.container).recordCount)
@@ -96,18 +114,28 @@ struct BackupRestoreSheet: View {
 
             if let savedBackupURL {
                 HStack(spacing: 10) {
-                    Label(
-                        String(
-                            format: String(localized: "backup.success"),
-                            savedBackupURL.lastPathComponent
-                        ),
-                        systemImage: "checkmark.circle.fill"
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.green)
-                    Spacer()
-                    Button("export.reveal") {
-                        NSWorkspace.shared.activateFileViewerSelecting([savedBackupURL])
+                    if FileManager.default.fileExists(atPath: savedBackupURL.path) {
+                        Label(
+                            String(
+                                format: String(localized: "backup.success"),
+                                savedBackupURL.lastPathComponent
+                            ),
+                            systemImage: "checkmark.circle.fill"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.green)
+                        Spacer()
+                        Button("export.reveal") {
+                            NSWorkspace.shared.activateFileViewerSelecting([savedBackupURL])
+                        }
+                        .accessibilityLabel(Text("export.reveal"))
+                    } else {
+                        Label("export.fileMissing", systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button("export.reveal") {}
+                            .disabled(true)
                     }
                 }
                 .padding(10)
@@ -118,6 +146,7 @@ struct BackupRestoreSheet: View {
     }
 
     private func chooseBackupLocation() {
+        guard !isWorking else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = BackupService.suggestedFileName()
         panel.allowedContentTypes = [BackupService.backupUTType]
@@ -126,17 +155,40 @@ struct BackupRestoreSheet: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        do {
-            let data = try BackupService.makeBackup(from: model.container)
-            try data.write(to: url, options: .atomic)
-            savedBackupURL = url
-            errorMessage = nil
-        } catch {
-            errorMessage = String(
-                format: String(localized: "backup.error.backupFailed"),
-                error.localizedDescription
-            )
+        isWorking = true
+        progress = 0
+        errorMessage = nil
+        savedBackupURL = nil
+
+        workTask = Task { @MainActor in
+            do {
+                progress = 0.2
+                await Task.yield()
+                try Task.checkCancellation()
+                let data = try BackupService.makeBackup(from: model.container)
+                progress = 0.7
+                await Task.yield()
+                try Task.checkCancellation()
+                try data.write(to: url, options: .atomic)
+                progress = 1
+                savedBackupURL = url
+                isWorking = false
+            } catch is CancellationError {
+                try? FileManager.default.removeItem(at: url)
+                isWorking = false
+            } catch {
+                errorMessage = String(
+                    format: String(localized: "backup.error.backupFailed"),
+                    error.localizedDescription
+                )
+                isWorking = false
+            }
         }
+    }
+
+    private func cancelWork() {
+        workTask?.cancel()
+        isWorking = false
     }
 
     // MARK: Restore
@@ -144,6 +196,7 @@ struct BackupRestoreSheet: View {
     private var restoreContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button("backup.chooseFile") { chooseBackupFile() }
+                .disabled(isWorking)
 
             if let selectedFileName {
                 Text(String(format: String(localized: "backup.selectedFile"), selectedFileName))
@@ -162,8 +215,14 @@ struct BackupRestoreSheet: View {
                     LabeledContent("backup.dryRun.new") {
                         Text("\(dryRun.newRecords)").monospacedDigit()
                     }
+                    LabeledContent("backup.dryRun.updated") {
+                        Text("\(dryRun.updatedRecords)").monospacedDigit()
+                    }
                     LabeledContent("backup.dryRun.skipped") {
                         Text("\(dryRun.skippedRecords)").monospacedDigit()
+                    }
+                    LabeledContent("backup.dryRun.deleted") {
+                        Text("\(dryRun.deletedRecords)").monospacedDigit()
                     }
                     LabeledContent("backup.dryRun.conflicts") {
                         Text("\(dryRun.conflictingRecords)").monospacedDigit()
@@ -200,7 +259,7 @@ struct BackupRestoreSheet: View {
                         Label(
                             String(
                                 format: String(localized: "backup.dryRun.replaceWarning"),
-                                dryRun.localRecords
+                                dryRun.deletedRecords
                             ),
                             systemImage: "exclamationmark.triangle"
                         )
@@ -215,12 +274,23 @@ struct BackupRestoreSheet: View {
                     Label(
                         String(
                             format: String(localized: "backup.restoreSuccess"),
-                            restoreResult.importedRecords
+                            restoreResult.importedRecords + restoreResult.updatedRecords
                         ),
                         systemImage: "checkmark.circle.fill"
                     )
                     .font(.callout)
                     .foregroundStyle(.green)
+
+                    if restoreResult.referenceWarnings > 0 {
+                        Text(
+                            String(
+                                format: String(localized: "backup.referenceWarnings"),
+                                restoreResult.referenceWarnings
+                            )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    }
 
                     if let snapshotURL = restoreResult.preRestoreSnapshotURL {
                         Text(
@@ -242,6 +312,7 @@ struct BackupRestoreSheet: View {
     }
 
     private func chooseBackupFile() {
+        guard !isWorking else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [BackupService.backupUTType]
         panel.allowsOtherFileTypes = true
@@ -287,13 +358,25 @@ struct BackupRestoreSheet: View {
 
     private func restore() {
         guard let envelope else { return }
-        do {
-            restoreResult = try model.restoreBackup(envelope, strategy: strategy)
-            self.envelope = nil
-            dryRun = nil
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
+        isWorking = true
+        progress = 0
+        errorMessage = nil
+
+        workTask = Task { @MainActor in
+            progress = 0.3
+            await Task.yield()
+            do {
+                let result = try model.restoreBackup(envelope, strategy: strategy)
+                progress = 1
+                restoreResult = result
+                self.envelope = nil
+                dryRun = nil
+                errorMessage = nil
+                isWorking = false
+            } catch {
+                errorMessage = error.localizedDescription
+                isWorking = false
+            }
         }
     }
 
@@ -301,9 +384,10 @@ struct BackupRestoreSheet: View {
         let items: [(String, Int)] = [
             (String(localized: "backup.entity.tasks"), counts.tasks),
             (String(localized: "backup.entity.projects"), counts.projects),
-            (String(localized: "backup.entity.groups"), counts.groups),
+            (String(localized: "backup.entity.projectGroups"), counts.projectGroups),
             (String(localized: "backup.entity.sections"), counts.sections),
             (String(localized: "backup.entity.tags"), counts.tags),
+            (String(localized: "backup.entity.taskTags"), counts.taskTags),
             (String(localized: "backup.entity.checklistItems"), counts.checklistItems),
             (String(localized: "backup.entity.filters"), counts.filters),
             (String(localized: "backup.entity.notes"), counts.notes),
@@ -317,7 +401,7 @@ struct BackupRestoreSheet: View {
             (String(localized: "backup.entity.stickies"), counts.stickies),
             (String(localized: "backup.entity.matrixProfiles"), counts.matrixProfiles),
             (String(localized: "backup.entity.matrixQuadrants"), counts.matrixQuadrants),
-            (String(localized: "backup.entity.activities"), counts.activities)
+            (String(localized: "backup.entity.activityItems"), counts.activityItems)
         ]
         return items.filter { $0.1 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
     }

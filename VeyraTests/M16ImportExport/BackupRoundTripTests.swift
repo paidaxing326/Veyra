@@ -38,7 +38,7 @@ final class BackupRoundTripTests: XCTestCase {
         XCTAssertEqual(envelope.data.recordCount, envelope.counts.total)
         XCTAssertEqual(envelope.counts.tasks, 4)
         XCTAssertEqual(envelope.counts.projects, 2)
-        XCTAssertEqual(envelope.counts.groups, 1)
+        XCTAssertEqual(envelope.counts.projectGroups, 1)
         XCTAssertEqual(envelope.counts.sections, 2)
         XCTAssertEqual(envelope.counts.notes, 1)
         XCTAssertEqual(envelope.counts.templates, 1)
@@ -51,7 +51,9 @@ final class BackupRoundTripTests: XCTestCase {
         XCTAssertEqual(envelope.counts.filters, 1)
         XCTAssertEqual(envelope.counts.matrixProfiles, 1)
         XCTAssertEqual(envelope.counts.stickies, 1)
-        XCTAssertEqual(envelope.counts.activities, 1)
+        XCTAssertEqual(envelope.counts.activityItems, 1)
+        XCTAssertGreaterThan(envelope.counts.taskTags, 0)
+        XCTAssertEqual(envelope.counts.taskTags, envelope.data.taskTags.count)
 
         let text = String(decoding: data, as: UTF8.self)
         XCTAssertTrue(text.contains("\"format\" : \"veyra.backup\""))
@@ -148,6 +150,7 @@ final class BackupRoundTripTests: XCTestCase {
         XCTAssertEqual(attachment.filename, "Spec")
         XCTAssertEqual(attachment.localPath, "https://example.com/spec")
         XCTAssertEqual(attachment.fileType, "public.url")
+        XCTAssertFalse(envelope.data.attachments.first?.mimeType.isEmpty ?? true)
 
         let filter = try XCTUnwrap(restored.filters.first)
         XCTAssertEqual(filter.name, "High priority")
@@ -182,6 +185,58 @@ final class BackupRoundTripTests: XCTestCase {
         XCTAssertEqual(BackupService.backupUTType.preferredFilenameExtension, "veyra")
         XCTAssertTrue(BackupService.backupUTType.conforms(to: .json))
         XCTAssertTrue(BackupService.suggestedFileName().hasSuffix(".veyra"))
+    }
+
+    func testAllDayTaskUsesDateOnlyInBackupJSON() throws {
+        let model = AppModel(inMemory: true, autoPurgeTrash: false)
+        model.addTask(title: "All day", dueDate: BackupTestSupport.fixedDate, isAllDay: true)
+
+        let data = try BackupService.makeBackup(from: model.container)
+        let object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let dataObject = object["data"] as! [String: Any]
+        let tasks = dataObject["tasks"] as! [[String: Any]]
+        XCTAssertEqual(tasks[0]["dueDate"] as? String, ExportService.dateOnlyString(BackupTestSupport.fixedDate))
+
+        let envelope = try BackupService.decodeBackup(from: data)
+        XCTAssertEqual(
+            envelope.data.tasks[0].dueDate,
+            Calendar.current.startOfDay(for: BackupTestSupport.fixedDate)
+        )
+    }
+
+    func testSnapshotRetentionKeepsThreeRecentSnapshots() throws {
+        let fileManager = FileManager.default
+        for index in 0..<5 {
+            let url = tempDirectory.appendingPathComponent("pre-restore-2026-01-0\(index).veyra")
+            try Data("snapshot".utf8).write(to: url)
+            try fileManager.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(TimeInterval(index))],
+                ofItemAtPath: url.path
+            )
+        }
+
+        BackupService.pruneSnapshots(in: tempDirectory, keeping: 3, olderThan: 30 * 24 * 60 * 60)
+
+        let remaining = try fileManager.contentsOfDirectory(atPath: tempDirectory.path)
+            .filter { $0.hasPrefix("pre-restore-") }
+        XCTAssertEqual(remaining.count, 3)
+    }
+
+    func testSnapshotRetentionDeletesSnapshotsOlderThanThirtyDays() throws {
+        let fileManager = FileManager.default
+        let old = tempDirectory.appendingPathComponent("pre-restore-2020-01-01.veyra")
+        let recent = tempDirectory.appendingPathComponent("pre-restore-2026-01-01.veyra")
+        try Data("old".utf8).write(to: old)
+        try Data("recent".utf8).write(to: recent)
+        try fileManager.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-40 * 24 * 60 * 60)],
+            ofItemAtPath: old.path
+        )
+
+        BackupService.pruneSnapshots(in: tempDirectory, keeping: 3, olderThan: 30 * 24 * 60 * 60)
+
+        XCTAssertFalse(fileManager.fileExists(atPath: old.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: recent.path))
     }
 
     func testPreRestoreSnapshotIsWrittenBeforeTheTransaction() throws {

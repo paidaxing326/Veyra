@@ -27,7 +27,7 @@
 - `dataSHA256` 是对 `data` 规范化 JSON（sorted keys、无多余空白）的 SHA-256。导入时重新计算并比对；不匹配直接拒绝，不触碰 store。
 - `counts` 是逐实体计数。导入时与 `data` 重新计数比对；不一致视为损坏文件。
 - `formatVersion` / `schemaVersion` 任一不受支持都拒绝，错误信息为中英双语。
-- `data` 覆盖全部用户数据：清单、文件夹、Section、标签、任务、子任务、检查项、过滤器、笔记、模板、习惯、打卡、专注记录、倒数日、附件元数据、重复例外、便签、矩阵配置/象限、活动记录。派生的 `TaskTag` 连接表不写入备份，恢复后由 `reconcileTaskTagJoins()` 重建。
+- `data` 覆盖 20 个实体类型：任务、清单、标签、`taskTags` 连接表、检查项、文件夹、Section、过滤器、重复例外、笔记、模板、附件元数据、习惯、打卡、专注记录、倒数日、便签、矩阵配置/象限、活动记录。`taskTags` 会随备份保留；恢复后 `reconcileTaskTagJoins()` 仍会做一致性重建。
 - 附件只保存元数据（文件名、MIME/UTI、大小、相对路径），不复制二进制。
 
 ## 恢复流程
@@ -49,14 +49,14 @@
 | 策略 | 行为 |
 | --- | --- |
 | `replaceAll` | 清空当前库（含 TaskTag 连接表），导入备份全部记录。 |
-| `merge` | 按稳定 ID 去重，保留本地已有记录；对任务/笔记做标签并集。 |
+| `merge` | 按稳定 ID 合并：不存在→插入；存在→`modifiedAt` 新者胜；子任务/检查项按 ID 并集；tombstone 按 `modifiedAt` 胜；附件保留本地 `localPath`。 |
 | `skipDuplicates` | 只插入本地不存在的记录，已有记录完全不动。 |
 
 ## 导出格式
 
 - **Markdown**：按清单 → Section 分组，保留标题、标签、到期/完成日期、优先级、完成态、子任务层级、检查项与备注。
-- **CSV**：UTF-8 BOM + RFC 4180 转义；列包含 ID、标题、清单、Section、标签、优先级、到期/开始/完成时间、RRULE、备注、父任务、类型、时间戳、检查项。
-- **iCal**：`VCALENDAR`；有日期的任务输出 `VEVENT`（含 `UID`/`DTSTAMP`/`DTSTART`/`DTEND`/`SUMMARY`，重复任务带 `RRULE`），无日期任务输出 `VTODO`。内容行按 75 octet 折行，UID 稳定为 `<uuid>@veyra.local`。
+- **CSV**：UTF-8 BOM + LF + RFC 4180 转义；固定 16 列：`id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at`。
+- **iCal**：`VCALENDAR`；有日期的任务输出 `VEVENT`（含 `UID`/`DTSTAMP`/`DTSTART`/`SUMMARY`，`TZID` 使用系统时区；有 `startDate` 时输出 `DTEND=dueDate`，仅 dueDate 时省略 `DTEND`；重复任务带 `RRULE`，重复例外带 `EXDATE`，提醒偏移带 `VALARM`），无日期任务输出 `VTODO`。内容行按 75 octet 折行，UID 稳定为 `<uuid>@veyra.local`。
 - **TXT**：按清单分组的纯标题列表，`[ ]` / `[x]` 表示完成态，缩进表示子任务。
 
 导出前预览固定取前 20 行；导出成功后提供「在 Finder 中显示」。
@@ -98,4 +98,6 @@ Xcode 27 下重新生成工程时，`xcodegen` 不再输出旧工程中的若干
 
 - 备份不含附件二进制；跨设备恢复时附件文件需单独迁移。
 - 备份 JSON 中 `RecurrenceRule.weekdays/monthDays` 以数组形式编码，不同运行可能顺序不同；校验和针对“写出的那份 data”计算，不承诺跨次导出字节级确定性。
-- 恢复不做跨设备字段级合并（除任务/笔记标签并集）；同 ID 记录以本地为准。
+- 恢复合并按 `modifiedAt` 新者胜；无 `modifiedAt` 的实体（清单/标签/检查项/打卡/活动/`taskTags`）在 merge 时保留本地。
+- iCal「每月第 N 个星期 X」(`BYDAY=2TU`) 尚未实现，需要扩展 `RecurrenceRule` 数据模型；已单独提交方案待确认。
+- 快照保留策略为最近 3 份或 30 天（先到者为准），每次恢复前清理。

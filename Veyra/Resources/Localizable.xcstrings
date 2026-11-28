@@ -13278,40 +13278,6 @@
         }
       }
     },
-    "sidebar.toggleList": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toggle List Sidebar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "收起/展开清单侧栏"
-          }
-        }
-      }
-    },
-    "sidebar.toggleList.help": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show or hide the list sidebar; the module rail stays visible."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示或隐藏清单侧栏；模块导航栏保持可见。"
-          }
-        }
-      }
-    },
     "backup.chooseFile": {
       "extractionState": "manual",
       "localizations": {
@@ -13414,6 +13380,23 @@
         }
       }
     },
+    "backup.dryRun.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be deleted (replace only)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将删除（仅替换）"
+          }
+        }
+      }
+    },
     "backup.dryRun.new": {
       "extractionState": "manual",
       "localizations": {
@@ -13499,7 +13482,24 @@
         }
       }
     },
-    "backup.entity.activities": {
+    "backup.dryRun.updated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将更新"
+          }
+        }
+      }
+    },
+    "backup.entity.activityItems": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -13601,23 +13601,6 @@
         }
       }
     },
-    "backup.entity.groups": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Folders"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分组"
-          }
-        }
-      }
-    },
     "backup.entity.habitCheckins": {
       "extractionState": "manual",
       "localizations": {
@@ -13703,6 +13686,23 @@
         }
       }
     },
+    "backup.entity.projectGroups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹"
+          }
+        }
+      }
+    },
     "backup.entity.projects": {
       "extractionState": "manual",
       "localizations": {
@@ -13784,6 +13784,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "标签"
+          }
+        }
+      }
+    },
+    "backup.entity.taskTags": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task-tag links"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务标签关联"
           }
         }
       }
@@ -13886,6 +13903,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份中的记录数量与内容不一致。"
+          }
+        }
+      }
+    },
+    "backup.error.duplicateID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup contains duplicate IDs in %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份中的 %@ 存在重复 ID。"
           }
         }
       }
@@ -14009,6 +14043,23 @@
         }
       }
     },
+    "backup.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing up…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在备份…"
+          }
+        }
+      }
+    },
     "backup.recordCount": {
       "extractionState": "manual",
       "localizations": {
@@ -14026,6 +14077,23 @@
         }
       }
     },
+    "backup.referenceWarnings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d references could not be resolved and were cleared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 个引用无法解析，已置空。"
+          }
+        }
+      }
+    },
     "backup.restore.description": {
       "extractionState": "manual",
       "localizations": {
@@ -14039,6 +14107,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择备份文件，查看摘要后确认。确认之前不会写入任何数据。"
+          }
+        }
+      }
+    },
+    "backup.restoreProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在恢复…"
           }
         }
       }
@@ -14287,13 +14372,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing to export."
+            "value": "No tasks to export in this scope."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有可导出的内容。"
+            "value": "当前范围没有可导出的任务。"
           }
         }
       }
@@ -14311,6 +14396,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法写入文件：%@"
+          }
+        }
+      }
+    },
+    "export.fileMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file no longer exists."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件已不存在。"
           }
         }
       }
@@ -14389,13 +14491,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TXT"
+            "value": "Plain Text"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "TXT（.txt）"
+            "value": "纯文本（.txt）"
           }
         }
       }
@@ -14413,6 +14515,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "收件箱"
+          }
+        }
+      }
+    },
+    "export.includeChecklist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include subtasks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含子任务"
+          }
+        }
+      }
+    },
+    "export.includeCompleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含已完成"
+          }
+        }
+      }
+    },
+    "export.includeNoDate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include tasks without a date"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含无日期任务"
+          }
+        }
+      }
+    },
+    "export.includeNotes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含备注"
+          }
+        }
+      }
+    },
+    "export.includeWontDo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include won't do"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含已放弃"
           }
         }
       }
@@ -14536,6 +14723,23 @@
         }
       }
     },
+    "export.options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选项"
+          }
+        }
+      }
+    },
     "export.preview": {
       "extractionState": "manual",
       "localizations": {
@@ -14549,6 +14753,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览（前 20 行）"
+          }
+        }
+      }
+    },
+    "export.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在导出…"
           }
         }
       }
@@ -14593,13 +14814,115 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All Lists"
+            "value": "All Tasks"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全部清单"
+            "value": "全部任务"
+          }
+        }
+      }
+    },
+    "export.scope.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前过滤器"
+          }
+        }
+      }
+    },
+    "export.scope.list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current List"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前清单"
+          }
+        }
+      }
+    },
+    "export.scope.task": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Task"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前任务"
+          }
+        }
+      }
+    },
+    "export.section.completed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        }
+      }
+    },
+    "export.section.unassigned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungrouped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未分组"
+          }
+        }
+      }
+    },
+    "export.section.wontDo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Won't Do"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已放弃"
           }
         }
       }
@@ -14651,6 +14974,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出任务"
+          }
+        }
+      }
+    },
+    "export.warning.downgraded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d recurrence rules were exported as single events."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 条重复规则已降级为单次事件。"
           }
         }
       }
@@ -14736,6 +15076,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "从备份恢复…"
+          }
+        }
+      }
+    },
+    "sidebar.toggleList": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle List Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起/展开清单侧栏"
+          }
+        }
+      }
+    },
+    "sidebar.toggleList.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the list sidebar; the module rail stays visible."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示或隐藏清单侧栏；模块导航栏保持可见。"
           }
         }
       }

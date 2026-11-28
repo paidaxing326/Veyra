@@ -1,7 +1,7 @@
 import XCTest
 @testable import Veyra
 
-/// The three conflict strategies must produce observably different libraries.
+/// SPRINT_M16 §4.1.4: replace / merge (modifiedAt newer wins, tombstones) / skip.
 @MainActor
 final class BackupRestoreStrategyTests: XCTestCase {
     private var tempDirectory: URL!
@@ -48,6 +48,42 @@ final class BackupRestoreStrategyTests: XCTestCase {
         return local
     }
 
+    private func backupTask(
+        id: UUID,
+        title: String,
+        modifiedAt: Date,
+        tags: [String] = [],
+        deletedAt: Date? = nil
+    ) -> BackupTask {
+        BackupTask(
+            id: id,
+            title: title,
+            notes: "",
+            createdAt: modifiedAt,
+            modifiedAt: modifiedAt,
+            completedAt: nil,
+            dueDate: nil,
+            startDate: nil,
+            isAllDay: false,
+            priority: 0,
+            sortOrder: 0,
+            isPinned: false,
+            projectID: nil,
+            tags: tags,
+            recurrence: nil,
+            reminderMinutesBefore: nil,
+            seriesID: nil,
+            occurrenceIndex: 0,
+            parentID: nil,
+            wontDoAt: nil,
+            deletedAt: deletedAt,
+            endDate: nil,
+            sectionID: nil,
+            kind: .text,
+            reminderOffsets: []
+        )
+    }
+
     func testReplaceAllDeletesLocalRecordsAndImportsTheBackup() throws {
         let fixture = try makeFixture()
         let local = try makeLocalModel(sharedID: fixture.sharedID)
@@ -60,25 +96,132 @@ final class BackupRestoreStrategyTests: XCTestCase {
         XCTAssertTrue(local.tasks.contains { $0.id == fixture.backupOnlyID })
         XCTAssertTrue(local.tasks.contains { $0.id == fixture.sharedID })
         XCTAssertEqual(local.tasks.first { $0.id == fixture.sharedID }?.title, "Shared")
-        XCTAssertGreaterThan(result.deletedLocalRecords, 0)
+        XCTAssertGreaterThanOrEqual(result.deletedLocalRecords, 2)
         XCTAssertEqual(result.importedRecords, fixture.envelope.data.recordCount)
+        XCTAssertEqual(result.updatedRecords, 0)
         XCTAssertEqual(result.skippedRecords, 0)
     }
 
-    func testMergeKeepsLocalRecordsAndUnionsTagLists() throws {
+    func testMergeKeepsLocalWhenLocalIsNewerAndUnionsChecklists() throws {
         let fixture = try makeFixture()
         let local = try makeLocalModel(sharedID: fixture.sharedID)
+        let localShared = local.tasks.first { $0.id == fixture.sharedID }!
+        local.addChecklistItem(to: localShared, title: "Local step")
 
         let result = try local.restoreBackup(fixture.envelope, strategy: .merge)
         local.refresh()
 
         let shared = local.tasks.first { $0.id == fixture.sharedID }
-        XCTAssertEqual(shared?.title, "Local shared", "merge keeps the local record")
-        XCTAssertEqual(Set(shared?.tags ?? []), ["local", "shared"], "merge unions tags")
+        XCTAssertEqual(shared?.title, "Local shared", "merge keeps the newer local record")
+        XCTAssertEqual(shared?.tags, ["local"], "when local wins, its tags are kept")
         XCTAssertTrue(local.tasks.contains { $0.id == fixture.backupOnlyID })
         XCTAssertTrue(local.tasks.contains { $0.title == "Local only" })
-        XCTAssertEqual(result.importedRecords, 1)
+        XCTAssertEqual(local.checklistItems.filter { $0.taskID == fixture.sharedID }.count, 1)
+
+        // 1 backup-only task + 2 backup task-tag rows.
+        XCTAssertEqual(result.importedRecords, 3)
+        XCTAssertEqual(result.updatedRecords, 0)
         XCTAssertEqual(result.skippedRecords, 1)
+    }
+
+    func testMergeAppliesBackupWhenBackupIsNewer() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        local.addTask(title: "Old title")
+        let localTask = local.tasks.first!
+        localTask.modifiedAt = Date(timeIntervalSince1970: 1_000)
+        local.save()
+        local.refresh()
+
+        let newer = backupTask(
+            id: localTask.id,
+            title: "Newer backup title",
+            modifiedAt: Date(timeIntervalSince1970: 2_000_000_000),
+            tags: ["shared"]
+        )
+        let envelope = try BackupService.makeEnvelope(BackupData(tasks: [newer]))
+
+        let result = try local.restoreBackup(envelope, strategy: .merge)
+        local.refresh()
+
+        XCTAssertEqual(local.tasks.first?.title, "Newer backup title")
+        XCTAssertEqual(local.tasks.first?.tags, ["shared"])
+        XCTAssertEqual(result.updatedRecords, 1)
+        XCTAssertEqual(result.importedRecords, 0)
+        XCTAssertEqual(result.skippedRecords, 0)
+    }
+
+    func testMergeAppliesTombstoneWhenBackupTombstoneIsNewer() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        local.addTask(title: "Live task")
+        let localTask = local.tasks.first!
+        localTask.modifiedAt = Date(timeIntervalSince1970: 1_000)
+        local.save()
+        local.refresh()
+
+        let tombstone = backupTask(
+            id: localTask.id,
+            title: "Live task",
+            modifiedAt: Date(timeIntervalSince1970: 2_000_000_000),
+            deletedAt: Date(timeIntervalSince1970: 1_900_000_000)
+        )
+        let envelope = try BackupService.makeEnvelope(BackupData(tasks: [tombstone]))
+
+        _ = try local.restoreBackup(envelope, strategy: .merge)
+        local.refresh()
+
+        XCTAssertNotNil(local.tasks.first?.deletedAt, "newer tombstone must win")
+    }
+
+    func testMergeKeepsLocalTombstoneWhenLocalIsNewer() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        local.addTask(title: "Deleted locally")
+        let localTask = local.tasks.first!
+        localTask.deletedAt = Date(timeIntervalSince1970: 1_500)
+        localTask.modifiedAt = Date(timeIntervalSince1970: 2_000)
+        local.save()
+        local.refresh()
+
+        let live = backupTask(
+            id: localTask.id,
+            title: "Deleted locally",
+            modifiedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        let envelope = try BackupService.makeEnvelope(BackupData(tasks: [live]))
+
+        _ = try local.restoreBackup(envelope, strategy: .merge)
+        local.refresh()
+
+        XCTAssertNotNil(local.tasks.first?.deletedAt, "older live record must not resurrect a newer tombstone")
+    }
+
+    func testMergeUnionsChecklistItems() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        local.addTask(title: "Shared")
+        let localTask = local.tasks.first!
+        local.addChecklistItem(to: localTask, title: "Local step")
+
+        let backupTask = backupTask(
+            id: localTask.id,
+            title: "Shared",
+            modifiedAt: localTask.modifiedAt
+        )
+        let backupChecklist = BackupChecklistItem(
+            id: UUID(),
+            title: "Backup step",
+            isCompleted: false,
+            sortOrder: 1,
+            taskID: localTask.id,
+            createdAt: localTask.createdAt
+        )
+        let envelope = try BackupService.makeEnvelope(
+            BackupData(tasks: [backupTask], checklistItems: [backupChecklist])
+        )
+
+        _ = try local.restoreBackup(envelope, strategy: .merge)
+        local.refresh()
+
+        let titles = Set(local.checklistItems.filter { $0.taskID == localTask.id }.map(\.title))
+        XCTAssertEqual(titles, ["Local step", "Backup step"])
     }
 
     func testSkipDuplicatesLeavesExistingRecordsUntouched() throws {
@@ -90,14 +233,16 @@ final class BackupRestoreStrategyTests: XCTestCase {
 
         let shared = local.tasks.first { $0.id == fixture.sharedID }
         XCTAssertEqual(shared?.title, "Local shared")
-        XCTAssertEqual(shared?.tags, ["local"], "skipDuplicates does not merge tags")
+        XCTAssertEqual(shared?.tags, ["local"])
         XCTAssertTrue(local.tasks.contains { $0.id == fixture.backupOnlyID })
         XCTAssertTrue(local.tasks.contains { $0.title == "Local only" })
-        XCTAssertEqual(result.importedRecords, 1)
+        // 1 backup-only task + 2 backup task-tag rows.
+        XCTAssertEqual(result.importedRecords, 3)
         XCTAssertEqual(result.skippedRecords, 1)
+        XCTAssertEqual(result.updatedRecords, 0)
     }
 
-    func testDryRunReportsNewSkippedAndConflictCounts() throws {
+    func testDryRunReportsNewUpdatedSkippedAndDeletedCounts() throws {
         let fixture = try makeFixture()
         let local = try makeLocalModel(sharedID: fixture.sharedID)
 
@@ -106,19 +251,25 @@ final class BackupRestoreStrategyTests: XCTestCase {
             into: local.container,
             strategy: .merge
         )
-        XCTAssertEqual(mergeRun.totalRecords, 2)
-        XCTAssertEqual(mergeRun.newRecords, 1)
+        XCTAssertEqual(mergeRun.totalRecords, 4)
+        XCTAssertEqual(mergeRun.newRecords, 3)
+        XCTAssertEqual(mergeRun.updatedRecords, 0)
         XCTAssertEqual(mergeRun.skippedRecords, 1)
+        XCTAssertEqual(mergeRun.deletedRecords, 0)
         XCTAssertEqual(mergeRun.conflictingRecords, 1)
         XCTAssertEqual(mergeRun.entityCounts.tasks, 2)
+        XCTAssertEqual(mergeRun.entityCounts.taskTags, 2)
 
         let replaceRun = try BackupService.dryRun(
             fixture.envelope,
             into: local.container,
             strategy: .replaceAll
         )
-        XCTAssertEqual(replaceRun.newRecords, 2)
+        XCTAssertEqual(replaceRun.totalRecords, 4)
+        XCTAssertEqual(replaceRun.newRecords, 4)
+        XCTAssertEqual(replaceRun.updatedRecords, 0)
         XCTAssertEqual(replaceRun.skippedRecords, 0)
+        XCTAssertEqual(replaceRun.deletedRecords, 1)
         XCTAssertEqual(replaceRun.conflictingRecords, 1)
     }
 
@@ -139,6 +290,59 @@ final class BackupRestoreStrategyTests: XCTestCase {
         local.refresh()
         XCTAssertTrue(local.tasks.contains { $0.title == "Local only" })
         XCTAssertFalse(local.tasks.contains { $0.id == fixture.backupOnlyID })
+    }
+
+    func testRestoreClearsUnresolvableReferences() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        let task = backupTask(
+            id: UUID(),
+            title: "Orphan",
+            modifiedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        var data = BackupData(tasks: [task])
+        data.tasks[0].projectID = UUID()
+        data.tasks[0].sectionID = UUID()
+        data.tasks[0].parentID = UUID()
+        let envelope = try BackupService.makeEnvelope(data)
+
+        let result = try local.restoreBackup(envelope, strategy: .replaceAll)
+        local.refresh()
+
+        XCTAssertNil(local.tasks.first?.projectID)
+        XCTAssertNil(local.tasks.first?.sectionID)
+        XCTAssertNil(local.tasks.first?.parentID)
+        XCTAssertGreaterThan(result.referenceWarnings, 0)
+    }
+
+    func testMergeKeepsLocalAttachmentPath() throws {
+        let local = AppModel(inMemory: true, autoPurgeTrash: false)
+        local.addTask(title: "With attachment")
+        let task = local.tasks.first!
+        let attachment = try local.addLinkAttachment(
+            to: task,
+            url: XCTUnwrap(URL(string: "https://example.com/local")),
+            title: "Local"
+        )
+
+        let newer = BackupAttachment(
+            id: attachment.id,
+            taskID: task.id,
+            filename: "Backup",
+            localPath: "https://example.com/backup",
+            fileSize: 0,
+            fileType: "public.url",
+            mimeType: "text/uri-list",
+            createdAt: attachment.createdAt,
+            modifiedAt: Date(timeIntervalSince1970: 2_000_000_000),
+            deletedAt: nil
+        )
+        let envelope = try BackupService.makeEnvelope(BackupData(attachments: [newer]))
+
+        _ = try local.restoreBackup(envelope, strategy: .merge)
+        local.refresh()
+
+        let restored = try XCTUnwrap(local.attachments(for: task).first)
+        XCTAssertEqual(restored.localPath, "https://example.com/local")
     }
 
     func testFailedTransactionRollsBackEveryInsert() throws {

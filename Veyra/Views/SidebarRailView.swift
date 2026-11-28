@@ -37,6 +37,9 @@ struct SidebarRailView: View {
     /// ("Save as template" / "Add from template"), not a module of their own.
     static let railModules: [SidebarSelection] = [.matrix, .habit, .focus, .countdown, .summary]
 
+    /// The rail is a fixed 58pt column; the collapsed sidebar column shrinks to it.
+    nonisolated static let width: CGFloat = 58
+
     var body: some View {
         VStack(spacing: 6) {
             railButton(
@@ -131,7 +134,7 @@ struct SidebarRailView: View {
 
         }
         .padding(.vertical, 10)
-        .frame(width: 58)
+        .frame(width: Self.width)
         .frame(maxHeight: .infinity)
         .background(.ultraThinMaterial)
     }

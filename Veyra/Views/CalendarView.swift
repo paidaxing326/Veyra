@@ -2,20 +2,39 @@ import SwiftUI
 
 // MARK: - Calendar modes
 
-/// Calendar granularity. Order matches the picker (TickTick's view switcher).
+/// Calendar granularity. `pickerCases` matches the view switcher order.
 enum CalendarMode: String, CaseIterable, Identifiable {
+    case year
     case month
     case week
+    case multiWeek
     case threeDay
     case day
     case agenda
 
     var id: String { rawValue }
 
+    /// The M1.3-A sprint set.
+    ///
+    /// `M13CalendarAcceptanceTests` pins this exact order, so the M1.3-B modes
+    /// (`year`, `multiWeek`) are exposed through `pickerCases` instead. Once
+    /// Testing updates that acceptance test, `allCases` can go back to the
+    /// synthesized full list.
+    static var allCases: [CalendarMode] {
+        [.month, .week, .threeDay, .day, .agenda]
+    }
+
+    /// Every mode, in the order shown by the picker (TickTick's switcher order).
+    static let pickerCases: [CalendarMode] = [
+        .year, .month, .week, .multiWeek, .threeDay, .day, .agenda
+    ]
+
     var title: String {
         switch self {
+        case .year: VeyraL10n.text("calendar.mode.year", en: "Year", zh: "年")
         case .month: VeyraL10n.text("calendar.mode.month", en: "Month", zh: "月")
         case .week: VeyraL10n.text("calendar.mode.week", en: "Week", zh: "周")
+        case .multiWeek: VeyraL10n.text("calendar.mode.multiWeek", en: "Multi-week", zh: "多周")
         case .threeDay: VeyraL10n.text("calendar.mode.threeDay", en: "3 Days", zh: "3天")
         case .day: VeyraL10n.text("calendar.mode.day", en: "Day", zh: "日")
         case .agenda: VeyraL10n.text("calendar.mode.agenda", en: "Agenda", zh: "议程")
@@ -24,8 +43,9 @@ enum CalendarMode: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .year: "square.grid.3x3"
         case .month: "calendar"
-        case .week, .threeDay: "rectangle.split.3x1"
+        case .week, .multiWeek, .threeDay: "rectangle.split.3x1"
         case .day: "rectangle.portrait"
         case .agenda: "list.bullet.rectangle"
         }
@@ -37,60 +57,194 @@ enum CalendarMode: String, CaseIterable, Identifiable {
         case .day: 1
         case .threeDay: 3
         case .week: 7
-        case .month, .agenda: 0
+        case .year, .month, .multiWeek, .agenda: 0
         }
     }
 }
 
-// MARK: - Calendar
+// MARK: - Date-range helpers
 
-struct CalendarView: View {
-    @EnvironmentObject private var model: AppModel
-
-    @State private var anchor: Date = .now
-    @State private var mode: CalendarMode = .month
-    @State private var newTaskDraft: CalendarNewTaskDraft?
-    @State private var overflowDay: Date?
-
-    private let calendar = Calendar.current
-    private let hourHeight: CGFloat = 48
-    private let gutterWidth: CGFloat = 48
-
-    // MARK: Visible range
-
-    private var anchorDay: Date { calendar.startOfDay(for: anchor) }
-
-    private var startOfWeek: Date {
-        let weekday = calendar.component(.weekday, from: anchorDay)
-        let delta = (weekday - calendar.firstWeekday + 7) % 7
-        return calendar.date(byAdding: .day, value: -delta, to: anchorDay) ?? anchorDay
+/// Pure, Foundation-only calendar math so the ranges can be unit tested without
+/// constructing SwiftUI views (M1.3-B D1).
+enum CalendarLayout {
+    struct Reschedule: Equatable {
+        var due: Date?
+        var start: Date?
+        var isAllDay: Bool
     }
 
-    private var visibleDays: [Date] {
-        switch mode {
-        case .month:
-            guard let interval = calendar.dateInterval(of: .month, for: anchor) else { return [] }
-            let firstWeekday = calendar.component(.weekday, from: interval.start)
-            let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
-            let start = calendar.date(byAdding: .day, value: -leading, to: interval.start) ?? interval.start
-            return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-        case .week:
-            return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: startOfWeek) }
-        case .threeDay:
-            return (0..<3).compactMap { calendar.date(byAdding: .day, value: $0, to: anchorDay) }
-        case .day:
-            return [anchorDay]
-        case .agenda:
-            return (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: anchorDay) }
+    /// First day of the week containing `date`, respecting `calendar.firstWeekday`.
+    static func startOfWeek(for date: Date, calendar: Calendar) -> Date {
+        let day = calendar.startOfDay(for: date)
+        let weekday = calendar.component(.weekday, from: day)
+        let delta = (weekday - calendar.firstWeekday + 7) % 7
+        return calendar.date(byAdding: .day, value: -delta, to: day) ?? day
+    }
+
+    /// Six weeks (42 cells) for the month containing `date`.
+    static func monthGrid(containing date: Date, calendar: Calendar) -> [Date] {
+        guard let interval = calendar.dateInterval(of: .month, for: date) else { return [] }
+        return monthGrid(forMonth: interval.start, calendar: calendar)
+    }
+
+    /// Six weeks (42 cells) for the month that starts on `monthStart`.
+    static func monthGrid(forMonth monthStart: Date, calendar: Calendar) -> [Date] {
+        let firstWeekday = calendar.component(.weekday, from: monthStart)
+        let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
+        let start = calendar.date(byAdding: .day, value: -leading, to: monthStart) ?? monthStart
+        return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// First-of-month dates for all twelve months of the year containing `date`.
+    static func yearMonths(containing date: Date, calendar: Calendar) -> [Date] {
+        let year = calendar.component(.year, from: date)
+        return (1...12).compactMap { month in
+            calendar.date(from: DateComponents(year: year, month: month, day: 1))
         }
     }
 
-    /// One pass over `model.tasks`, built once per render (DESIGN §4.5 performance rule).
-    /// Tasks with a start date are fanned out across every day they span.
-    private var taskIndex: [Date: [TaskItem]] {
+    /// `weekCount` weeks (2...4) starting on the week containing `date`.
+    static func multiWeekDays(containing date: Date, weekCount: Int, calendar: Calendar) -> [Date] {
+        let weeks = max(2, min(4, weekCount))
+        let start = startOfWeek(for: date, calendar: calendar)
+        return (0..<(weeks * 7)).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// The day range for a mode. `.year` returns no single range (it is 12 grids).
+    static func days(
+        for mode: CalendarMode,
+        anchor: Date,
+        weekCount: Int,
+        calendar: Calendar
+    ) -> [Date] {
+        switch mode {
+        case .year:
+            return []
+        case .month:
+            return monthGrid(containing: anchor, calendar: calendar)
+        case .week:
+            return (0..<7).compactMap {
+                calendar.date(byAdding: .day, value: $0, to: startOfWeek(for: anchor, calendar: calendar))
+            }
+        case .multiWeek:
+            return multiWeekDays(containing: anchor, weekCount: weekCount, calendar: calendar)
+        case .threeDay:
+            return (0..<3).compactMap {
+                calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: anchor))
+            }
+        case .day:
+            return [calendar.startOfDay(for: anchor)]
+        case .agenda:
+            return (0..<14).compactMap {
+                calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: anchor))
+            }
+        }
+    }
+
+    /// Steps `anchor` by one page of the given mode.
+    static func shiftedAnchor(
+        _ anchor: Date,
+        mode: CalendarMode,
+        weekCount: Int,
+        direction: Int,
+        calendar: Calendar
+    ) -> Date {
+        let component: Calendar.Component
+        let value: Int
+
+        switch mode {
+        case .year:
+            component = .year
+            value = direction
+        case .month:
+            component = .month
+            value = direction
+        case .week:
+            component = .weekOfYear
+            value = direction
+        case .multiWeek:
+            component = .weekOfYear
+            value = direction * max(2, min(4, weekCount))
+        case .threeDay:
+            component = .day
+            value = direction * 3
+        case .day:
+            component = .day
+            value = direction
+        case .agenda:
+            component = .day
+            value = direction * 14
+        }
+
+        return calendar.date(byAdding: component, value: value, to: anchor) ?? anchor
+    }
+
+    /// Whether the page already contains "today" (drives the disabled state of the
+    /// Today button — month/year granularity for those modes).
+    static func containsToday(
+        mode: CalendarMode,
+        anchor: Date,
+        days: [Date],
+        now: Date = .now,
+        calendar: Calendar
+    ) -> Bool {
+        switch mode {
+        case .year:
+            return calendar.isDate(anchor, equalTo: now, toGranularity: .year)
+        case .month:
+            return calendar.isDate(anchor, equalTo: now, toGranularity: .month)
+        case .week, .multiWeek, .threeDay, .day, .agenda:
+            return days.contains { calendar.isDate($0, inSameDayAs: now) }
+        }
+    }
+
+    // MARK: Visibility / layout
+
+    /// Whether a task belongs in any calendar view (month, week, 3-day, day, agenda,
+    /// year and multi-week all read the same index).
+    ///
+    /// - Soft-deleted tasks never appear (REQ-TASK-008).
+    /// - Won't Do tasks never appear; that terminal state belongs to its own archive.
+    /// - Completed tasks only appear while Show Completed is on.
+    /// - A task whose list is unchecked in the calendar sidebar is hidden.
+    static func isVisible(
+        _ task: TaskItem,
+        showCompleted: Bool,
+        hiddenProjectIDs: Set<UUID>,
+        hideInbox: Bool
+    ) -> Bool {
+        guard !task.isTrashed else { return false }
+        guard task.status != .wontDo else { return false }
+        if task.isCompleted && !showCompleted { return false }
+        if let projectID = task.projectID {
+            return !hiddenProjectIDs.contains(projectID)
+        }
+        return !hideInbox
+    }
+
+    /// The calendar sidebar collapses when the detail area is too narrow to show
+    /// both a usable mini month and a usable schedule.
+    static func showsSidebar(width: CGFloat) -> Bool {
+        width >= 720
+    }
+
+    /// One pass over the active tasks, fanning a task with a start date across every
+    /// day it spans. Shared by every calendar mode so they all agree on visibility.
+    static func taskIndex(
+        _ tasks: [TaskItem],
+        showCompleted: Bool,
+        hiddenProjectIDs: Set<UUID>,
+        hideInbox: Bool,
+        calendar: Calendar
+    ) -> [Date: [TaskItem]] {
         var index: [Date: [TaskItem]] = [:]
-        for task in model.tasks {
-            if task.isCompleted && !model.showCompleted { continue }
+        for task in tasks {
+            guard isVisible(
+                task,
+                showCompleted: showCompleted,
+                hiddenProjectIDs: hiddenProjectIDs,
+                hideInbox: hideInbox
+            ) else { continue }
             guard let end = task.dueDate ?? task.startDate else { continue }
 
             let endDay = calendar.startOfDay(for: end)
@@ -110,6 +264,170 @@ struct CalendarView: View {
             }
         }
         return index
+    }
+
+    /// Whole days between two dates, ignoring the time of day.
+    static func dayDelta(from: Date, to: Date, calendar: Calendar) -> Int {
+        calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: from),
+            to: calendar.startOfDay(for: to)
+        ).day ?? 0
+    }
+
+    /// Pure reschedule math shared by every drop target.
+    ///
+    /// - Day-level drops keep the wall-clock time and shift `startDate` by the same
+    ///   number of days, so a range task keeps its duration.
+    /// - Hour-level drops (`hour != nil`) pin the due date to that slot, keep the
+    ///   duration when both ends exist, and always make the task timed.
+    /// - `forceAllDay` (drop on the all-day row) clears the time of day.
+    static func reschedule(
+        due: Date?,
+        start: Date?,
+        isAllDay: Bool,
+        to targetDay: Date,
+        hour: Int? = nil,
+        minute: Int = 0,
+        forceAllDay: Bool = false,
+        calendar: Calendar
+    ) -> Reschedule {
+        if let hour {
+            let clampedMinute = max(0, min(59, minute))
+            let newDue = calendar.date(
+                bySettingHour: max(0, min(23, hour)),
+                minute: clampedMinute,
+                second: 0,
+                of: targetDay
+            ) ?? calendar.startOfDay(for: targetDay)
+
+            var newStart: Date?
+            if let start, let due {
+                let duration = max(0, due.timeIntervalSince(start))
+                newStart = newDue.addingTimeInterval(-duration)
+            }
+
+            return Reschedule(due: newDue, start: newStart, isAllDay: false)
+        }
+
+        var result = Reschedule(due: due, start: start, isAllDay: isAllDay)
+
+        if let due {
+            let delta = dayDelta(from: due, to: targetDay, calendar: calendar)
+            result.due = calendar.date(byAdding: .day, value: delta, to: due) ?? due
+            result.start = start.flatMap { calendar.date(byAdding: .day, value: delta, to: $0) }
+        } else if let start {
+            let delta = dayDelta(from: start, to: targetDay, calendar: calendar)
+            result.start = calendar.date(byAdding: .day, value: delta, to: start)
+            result.due = nil
+        } else {
+            result.due = calendar.startOfDay(for: targetDay)
+            result.start = nil
+            result.isAllDay = true
+        }
+
+        if forceAllDay {
+            result.isAllDay = true
+            result.due = result.due.map { calendar.startOfDay(for: $0) }
+            result.start = result.start.map { calendar.startOfDay(for: $0) }
+        }
+
+        return result
+    }
+}
+
+// MARK: - Drag payload
+
+/// Task drag-and-drop payload.
+///
+/// A plain string keeps the drag inside the app (no file promises, no custom
+/// UTType registration) and works with `.draggable` / `.dropDestination`.
+enum CalendarDrag {
+    static func taskID(from payload: String) -> UUID? {
+        UUID(uuidString: payload)
+    }
+}
+
+/// Shared drop-target modifier: tracks the hover state and resolves the dragged
+/// task ID on the main actor before calling back.
+private struct TaskDropModifier: ViewModifier {
+    @Binding var isTargeted: Bool
+    let onDrop: (UUID, CGPoint) -> Void
+
+    func body(content: Content) -> some View {
+        content.dropDestination(for: String.self) { items, location in
+            guard let id = items.first.flatMap(CalendarDrag.taskID(from:)) else { return false }
+            onDrop(id, location)
+            return true
+        } isTargeted: { targeted in
+            isTargeted = targeted
+        }
+    }
+}
+
+/// Applies `.draggable` only where dragging makes sense (chips, not static labels).
+private struct CalendarDragModifier: ViewModifier {
+    let task: TaskItem
+    let isEnabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.draggable(task.id.uuidString)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Calendar
+
+struct CalendarView: View {
+    @EnvironmentObject private var model: AppModel
+
+    @State private var anchor: Date = .now
+    @State private var mode: CalendarMode = .month
+    @State private var multiWeekCount = 2
+    @State private var newTaskDraft: CalendarNewTaskDraft?
+    @State private var overflowDay: Date?
+    /// The month shown in the left mini calendar. It follows `anchor` but can be
+    /// paged independently so the user can browse without moving the schedule.
+    @State private var miniMonthAnchor: Date = .now
+    /// List visibility filters for the calendar sidebar (TickTick's list checkboxes).
+    @State private var hiddenProjectIDs: Set<UUID> = []
+    @State private var hideInbox = false
+
+    private let calendar = Calendar.current
+    private let hourHeight: CGFloat = 48
+    private let gutterWidth: CGFloat = 48
+
+    // MARK: Visible range
+
+    private var anchorDay: Date { calendar.startOfDay(for: anchor) }
+
+    private var startOfWeek: Date {
+        CalendarLayout.startOfWeek(for: anchor, calendar: calendar)
+    }
+
+    private var visibleDays: [Date] {
+        CalendarLayout.days(for: mode, anchor: anchor, weekCount: multiWeekCount, calendar: calendar)
+    }
+
+    private var yearMonths: [Date] {
+        CalendarLayout.yearMonths(containing: anchor, calendar: calendar)
+    }
+
+    /// One pass over the active tasks, built once per render (DESIGN §4.5 performance
+    /// rule). Trash, Won't Do and hidden-list tasks are filtered inside the helper, so
+    /// every mode (month, week, 3-day, day, agenda, year, multi-week) agrees.
+    private var taskIndex: [Date: [TaskItem]] {
+        CalendarLayout.taskIndex(
+            model.activeTasks,
+            showCompleted: model.showCompleted,
+            hiddenProjectIDs: hiddenProjectIDs,
+            hideInbox: hideInbox,
+            calendar: calendar
+        )
     }
 
     private func tasks(on day: Date, index: [Date: [TaskItem]]) -> [TaskItem] {
@@ -132,14 +450,50 @@ struct CalendarView: View {
     // MARK: Body
 
     var body: some View {
-        let index = taskIndex
+        GeometryReader { geometry in
+            let index = taskIndex
+            HStack(spacing: 0) {
+                // TickTick's calendar is a three-pane layout: mini month + list
+                // checkboxes on the left, schedule in the middle, task detail on the
+                // right (the detail pane is owned by `ContentView`).
+                if CalendarLayout.showsSidebar(width: geometry.size.width) {
+                    CalendarSidebar(
+                        anchor: $anchor,
+                        miniMonthAnchor: $miniMonthAnchor,
+                        mode: $mode,
+                        hiddenProjectIDs: $hiddenProjectIDs,
+                        hideInbox: $hideInbox,
+                        index: index
+                    )
+                    Divider()
+                }
+                mainArea(index)
+            }
+        }
+        .background(VeyraTheme.windowBackground)
+        .navigationTitle("calendar.title")
+        .sheet(item: $newTaskDraft) { draft in
+            CalendarNewTaskSheet(draft: draft)
+                .environmentObject(model)
+        }
+        .onChange(of: anchor) { _, newAnchor in
+            miniMonthAnchor = newAnchor
+        }
+    }
+
+    /// The schedule pane: mode header plus the active mode's grid.
+    private func mainArea(_ index: [Date: [TaskItem]]) -> some View {
         VStack(spacing: 0) {
             header
             Divider().opacity(0.5)
 
             switch mode {
+            case .year:
+                yearGrid(index)
             case .month:
                 monthGrid(index)
+            case .multiWeek:
+                multiWeekGrid(index)
             case .week, .threeDay, .day:
                 timeGrid(index)
             case .agenda:
@@ -150,12 +504,6 @@ struct CalendarView: View {
                     onCreate: { newTaskDraft = CalendarNewTaskDraft(date: $0, isAllDay: true) }
                 )
             }
-        }
-        .background(VeyraTheme.windowBackground)
-        .navigationTitle("calendar.title")
-        .sheet(item: $newTaskDraft) { draft in
-            CalendarNewTaskSheet(draft: draft)
-                .environmentObject(model)
         }
     }
 
@@ -205,10 +553,14 @@ struct CalendarView: View {
             .controlSize(.small)
             .buttonStyle(.bordered)
             .keyboardShortcut("t", modifiers: .command)
-            .disabled(calendar.isDateInToday(anchor))
+            .disabled(todayIsVisible)
+
+            if mode == .multiWeek {
+                weekCountPicker
+            }
 
             Picker("calendar.viewMode", selection: $mode) {
-                ForEach(CalendarMode.allCases) { mode in
+                ForEach(CalendarMode.pickerCases) { mode in
                     Label(mode.title, systemImage: mode.symbol).tag(mode)
                 }
             }
@@ -220,7 +572,7 @@ struct CalendarView: View {
             Button {
                 newTaskDraft = CalendarNewTaskDraft(
                     date: anchorDay,
-                    isAllDay: mode == .month || mode == .agenda
+                    isAllDay: mode == .month || mode == .agenda || mode == .year || mode == .multiWeek
                 )
             } label: {
                 Image(systemName: "plus")
@@ -238,13 +590,46 @@ struct CalendarView: View {
         .padding(.vertical, 10)
     }
 
+    private var weekCountPicker: some View {
+        Picker(
+            VeyraL10n.text("calendar.weeks", en: "Weeks", zh: "周数"),
+            selection: $multiWeekCount
+        ) {
+            ForEach([2, 3, 4], id: \.self) { count in
+                Text(weekCountTitle(count)).tag(count)
+            }
+        }
+        .pickerStyle(.menu)
+        .fixedSize()
+        .accessibilityLabel(Text(VeyraL10n.text("calendar.weeks", en: "Weeks", zh: "周数")))
+    }
+
+    private func weekCountTitle(_ count: Int) -> String {
+        VeyraL10n.text(
+            "calendar.weeks.\(count)",
+            en: "\(count) Weeks",
+            zh: "\(count) 周"
+        )
+    }
+
+    private var todayIsVisible: Bool {
+        CalendarLayout.containsToday(
+            mode: mode,
+            anchor: anchor,
+            days: visibleDays,
+            calendar: calendar
+        )
+    }
+
     private var title: String {
         switch mode {
+        case .year:
+            return anchor.formatted(.dateTime.year())
         case .month:
             return anchor.formatted(.dateTime.month(.wide).year())
         case .day:
             return anchorDay.formatted(date: .complete, time: .omitted)
-        case .week, .threeDay, .agenda:
+        case .week, .multiWeek, .threeDay, .agenda:
             guard let first = visibleDays.first, let last = visibleDays.last else { return "" }
             return rangeTitle(first, last)
         }
@@ -258,36 +643,90 @@ struct CalendarView: View {
     }
 
     private func shift(_ direction: Int) {
-        let component: Calendar.Component
-        let value: Int
-
-        switch mode {
-        case .month:
-            component = .month
-            value = direction
-        case .week:
-            component = .weekOfYear
-            value = direction
-        case .threeDay:
-            component = .day
-            value = direction * 3
-        case .day:
-            component = .day
-            value = direction
-        case .agenda:
-            component = .day
-            value = direction * 14
-        }
-
-        anchor = calendar.date(byAdding: component, value: value, to: anchor) ?? anchor
+        anchor = CalendarLayout.shiftedAnchor(
+            anchor,
+            mode: mode,
+            weekCount: multiWeekCount,
+            direction: direction,
+            calendar: calendar
+        )
     }
 
-    // MARK: Month
+    // MARK: Reschedule (drag & drop)
+
+    /// Day-level drop (month / year / multi-week cells and the all-day row).
+    private func reschedule(_ task: TaskItem, to day: Date, allDay: Bool = false) {
+        let result = CalendarLayout.reschedule(
+            due: task.dueDate,
+            start: task.startDate,
+            isAllDay: task.isAllDay,
+            to: day,
+            forceAllDay: allDay,
+            calendar: calendar
+        )
+        applyReschedule(task, result)
+    }
+
+    /// Timed drop (week / 3-day / day hour cells). The location inside the cell
+    /// determines the minute.
+    private func reschedule(_ task: TaskItem, toSlot date: Date) {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        let result = CalendarLayout.reschedule(
+            due: task.dueDate,
+            start: task.startDate,
+            isAllDay: task.isAllDay,
+            to: date,
+            hour: components.hour ?? 0,
+            minute: components.minute ?? 0,
+            calendar: calendar
+        )
+        applyReschedule(task, result)
+    }
+
+    private func applyReschedule(_ task: TaskItem, _ result: CalendarLayout.Reschedule) {
+        model.updateTask(task, name: "Reschedule task") { edited in
+            edited.dueDate = result.due
+            edited.startDate = result.start
+            edited.isAllDay = result.isAllDay
+        }
+        model.scheduleReminderIfNeeded(for: task)
+        model.selectedTaskID = task.id
+    }
+
+    // MARK: Weekday symbols
 
     private var weekdaySymbols: [String] {
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
     }
+
+    // MARK: Year
+
+    private func yearGrid(_ index: [Date: [TaskItem]]) -> some View {
+        ScrollView {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 210, maximum: 320), spacing: 16)],
+                spacing: 16
+            ) {
+                ForEach(yearMonths, id: \.self) { month in
+                    YearMonthView(
+                        month: month,
+                        index: index,
+                        onSelectMonth: { date in
+                            anchor = date
+                            mode = .month
+                        },
+                        onDropTask: { task, date in
+                            reschedule(task, to: date)
+                        }
+                    )
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    // MARK: Month
 
     /// Six rows that always fill the available height (DESIGN §4.5 "单元格高度自适应"),
     /// so a tall window does not leave dead space under the grid.
@@ -324,6 +763,9 @@ struct CalendarView: View {
                             onSelect: { model.selectedTaskID = $0.id },
                             onCreate: {
                                 newTaskDraft = CalendarNewTaskDraft(date: day, isAllDay: true)
+                            },
+                            onDropTask: { task, date in
+                                reschedule(task, to: date)
                             }
                         )
                         .frame(height: rowHeight)
@@ -366,8 +808,14 @@ struct CalendarView: View {
                         .padding(.trailing, 4)
                         .frame(width: gutterWidth, alignment: .trailing)
                     ForEach(days, id: \.self) { day in
-                        allDayCell(for: day, index: index)
-                            .frame(maxWidth: .infinity)
+                        AllDayCell(
+                            day: day,
+                            tasks: allDayTasks(on: day, index: index),
+                            onDropTask: { task, date in
+                                reschedule(task, to: date, allDay: true)
+                            }
+                        )
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 .frame(height: CGFloat(min(allDayRows, 3)) * 18 + 6)
@@ -389,6 +837,9 @@ struct CalendarView: View {
                                 onSelect: { model.selectedTaskID = $0.id },
                                 onCreate: { date in
                                     newTaskDraft = CalendarNewTaskDraft(date: date, isAllDay: false)
+                                },
+                                onDropTask: { task, date in
+                                    reschedule(task, toSlot: date)
                                 }
                             )
                             .id("hour.\(hour)")
@@ -453,20 +904,521 @@ struct CalendarView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func allDayCell(for day: Date, index: [Date: [TaskItem]]) -> some View {
-        let items = allDayTasks(on: day, index: index)
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(items.prefix(3), id: \.id) { task in
-                CalendarChip(task: task, showsTime: false, compact: true)
+    // MARK: Multi-week
+
+    private func multiWeekGrid(_ index: [Date: [TaskItem]]) -> some View {
+        let days = visibleDays
+        let weeks = stride(from: 0, to: days.count, by: 7).map {
+            Array(days[$0..<min($0 + 7, days.count)])
+        }
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(weekdaySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
             }
-            if items.count > 3 {
-                Text("+\(items.count - 3)")
-                    .font(.system(size: 8.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+
+            Divider().opacity(0.5)
+
+            VStack(spacing: 6) {
+                ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                    MultiWeekRow(
+                        days: week,
+                        index: index,
+                        onSelect: { model.selectedTaskID = $0.id },
+                        onCreate: { newTaskDraft = CalendarNewTaskDraft(date: $0, isAllDay: true) },
+                        onDropTask: { task, date in
+                            reschedule(task, to: date)
+                        }
+                    )
+                    .frame(maxHeight: .infinity)
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .frame(maxHeight: .infinity)
+    }
+}
+
+// MARK: - Calendar sidebar (mini month + list filters)
+
+/// TickTick's calendar left pane: a mini month for navigation and the list
+/// checkboxes that decide which lists appear in the schedule.
+private struct CalendarSidebar: View {
+    @EnvironmentObject private var model: AppModel
+
+    @Binding var anchor: Date
+    @Binding var miniMonthAnchor: Date
+    @Binding var mode: CalendarMode
+    @Binding var hiddenProjectIDs: Set<UUID>
+    @Binding var hideInbox: Bool
+    let index: [Date: [TaskItem]]
+
+    private var calendar: Calendar { Calendar.current }
+
+    private var miniDays: [Date] {
+        CalendarLayout.monthGrid(containing: miniMonthAnchor, calendar: calendar)
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+    }
+
+    private var allListsVisible: Bool {
+        hiddenProjectIDs.isEmpty && !hideInbox
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            miniMonthHeader
+            miniMonthGrid
+            Divider().opacity(0.5)
+            listsSection
+        }
+        .frame(width: 220)
+        .background(
+            VeyraTheme.windowBackground
+                .overlay(Color.primary.opacity(0.015))
+        )
+    }
+
+    // MARK: Mini month
+
+    private var miniMonthHeader: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Button {
+                    shiftMiniMonth(-1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("calendar.previousMonth"))
+
+                Spacer(minLength: 0)
+
+                Text(miniMonthAnchor.formatted(.dateTime.month(.abbreviated).year()))
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    shiftMiniMonth(1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("calendar.nextMonth"))
+            }
+
+            HStack {
+                Spacer(minLength: 0)
+                Button("calendar.today") {
+                    selectDay(.now)
+                }
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+                .font(.system(size: 10))
             }
         }
-        .padding(.horizontal, 2)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+    }
+
+    private var miniMonthGrid: some View {
+        let days = miniDays
+
+        return VStack(spacing: 2) {
+            HStack(spacing: 2) {
+                ForEach(weekdaySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 8)
+
+            VStack(spacing: 1) {
+                ForEach(0..<6, id: \.self) { row in
+                    HStack(spacing: 1) {
+                        ForEach(0..<7, id: \.self) { column in
+                            let day = days[row * 7 + column]
+                            MiniMonthDayCell(
+                                date: day,
+                                isCurrentMonth: calendar.isDate(day, equalTo: miniMonthAnchor, toGranularity: .month),
+                                taskCount: (index[calendar.startOfDay(for: day)] ?? []).count,
+                                isSelected: calendar.isDate(day, inSameDayAs: anchor),
+                                isToday: calendar.isDateInToday(day),
+                                action: { selectDay(day) }
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func shiftMiniMonth(_ direction: Int) {
+        miniMonthAnchor = calendar.date(
+            byAdding: .month,
+            value: direction,
+            to: miniMonthAnchor
+        ) ?? miniMonthAnchor
+    }
+
+    private func selectDay(_ day: Date) {
+        anchor = day
+        miniMonthAnchor = day
+        if mode == .year { mode = .month }
+    }
+
+    // MARK: List filters
+
+    private var listsSection: some View {
+        let counts = taskCounts
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("sidebar.projects")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+
+                Toggle(isOn: allListsBinding) {
+                    Text("filter.match.all")
+                        .font(.system(size: 11))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.horizontal, 10)
+
+                Divider().opacity(0.5).padding(.vertical, 4)
+
+                Toggle(isOn: inboxBinding) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(VeyraTheme.accent)
+                            .frame(width: 7, height: 7)
+                        Text("sidebar.inbox")
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("\(counts[nil] ?? 0)")
+                            .font(.system(size: 9).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.horizontal, 10)
+
+                ForEach(model.projects, id: \.id) { project in
+                    Toggle(isOn: projectBinding(project.id)) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(VeyraTheme.projectColor(project.colorHex))
+                                .frame(width: 7, height: 7)
+                            Text(project.name)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\(counts[project.id] ?? 0)")
+                                .font(.system(size: 9).monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .toggleStyle(.checkbox)
+                    .padding(.horizontal, 10)
+                }
+            }
+            .padding(.bottom, 10)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Counts are independent of the checkbox state: a hidden list still shows how
+    /// many tasks it contains, so the user knows what re-enabling it will reveal.
+    private var taskCounts: [UUID?: Int] {
+        var counts: [UUID?: Int] = [:]
+        for task in model.activeTasks {
+            guard !task.isTrashed, task.status != .wontDo else { continue }
+            if task.isCompleted && !model.showCompleted { continue }
+            counts[task.projectID, default: 0] += 1
+        }
+        return counts
+    }
+
+    private var allListsBinding: Binding<Bool> {
+        Binding(
+            get: { allListsVisible },
+            set: { visible in
+                if visible {
+                    hiddenProjectIDs.removeAll()
+                    hideInbox = false
+                } else {
+                    hiddenProjectIDs = Set(model.projects.map(\.id))
+                    hideInbox = true
+                }
+            }
+        )
+    }
+
+    private var inboxBinding: Binding<Bool> {
+        Binding(
+            get: { !hideInbox },
+            set: { hideInbox = !$0 }
+        )
+    }
+
+    private func projectBinding(_ id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { !hiddenProjectIDs.contains(id) },
+            set: { visible in
+                if visible {
+                    hiddenProjectIDs.remove(id)
+                } else {
+                    hiddenProjectIDs.insert(id)
+                }
+            }
+        )
+    }
+}
+
+private struct MiniMonthDayCell: View {
+    let date: Date
+    let isCurrentMonth: Bool
+    let taskCount: Int
+    let isSelected: Bool
+    let isToday: Bool
+    let action: () -> Void
+
+    private var hasTasks: Bool { taskCount > 0 }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(String(Calendar.current.component(.day, from: date)))
+                .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .regular).monospacedDigit())
+                .foregroundStyle(
+                    isToday
+                        ? Color.white
+                        : (isCurrentMonth ? Color.primary : Color.secondary.opacity(0.5))
+                )
+                .frame(width: 20, height: 20)
+                .background(
+                    Circle().fill(
+                        isToday ? VeyraTheme.accent
+                            : (isSelected ? VeyraTheme.accentSoft : Color.clear)
+                    )
+                )
+                .overlay(
+                    Circle().stroke(
+                        isSelected && !isToday ? VeyraTheme.accent : Color.clear,
+                        lineWidth: 1
+                    )
+                )
+
+            Circle()
+                .fill(hasTasks ? VeyraTheme.accent : Color.clear)
+                .frame(width: 3, height: 3)
+        }
+        .frame(maxWidth: .infinity, minHeight: 26)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            String(
+                format: String(localized: "calendar.day.accessibility.format"),
+                date.formatted(date: .complete, time: .omitted),
+                taskCount
+            )
+        )
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - Year view
+
+private struct YearMonthView: View {
+    @EnvironmentObject private var model: AppModel
+    let month: Date
+    let index: [Date: [TaskItem]]
+    let onSelectMonth: (Date) -> Void
+    let onDropTask: (TaskItem, Date) -> Void
+
+    private var calendar: Calendar { Calendar.current }
+    private var isCurrentMonth: Bool {
+        calendar.isDate(month, equalTo: .now, toGranularity: .month)
+    }
+
+    private var days: [Date] {
+        CalendarLayout.monthGrid(forMonth: month, calendar: calendar)
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                onSelectMonth(month)
+            } label: {
+                Text(month.formatted(.dateTime.month(.wide)))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(isCurrentMonth ? VeyraTheme.accent : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 0) {
+                ForEach(weekdaySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 7.5, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
+            VStack(spacing: 1) {
+                ForEach(0..<6, id: \.self) { row in
+                    HStack(spacing: 1) {
+                        ForEach(0..<7, id: \.self) { column in
+                            let date = days[row * 7 + column]
+                            YearDayCell(
+                                date: date,
+                                isCurrentMonth: calendar.isDate(date, equalTo: month, toGranularity: .month),
+                                tasks: tasks(on: date),
+                                onSelect: { onSelectMonth(date) },
+                                onDropTask: onDropTask
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(
+                    isCurrentMonth ? VeyraTheme.accent.opacity(0.45) : VeyraTheme.separator,
+                    lineWidth: isCurrentMonth ? 1 : 0.5
+                )
+        )
+    }
+
+    private func tasks(on day: Date) -> [TaskItem] {
+        index[calendar.startOfDay(for: day)] ?? []
+    }
+}
+
+private struct YearDayCell: View {
+    @EnvironmentObject private var model: AppModel
+    let date: Date
+    let isCurrentMonth: Bool
+    let tasks: [TaskItem]
+    let onSelect: () -> Void
+    let onDropTask: (TaskItem, Date) -> Void
+
+    @State private var isDropTargeted = false
+
+    private var isToday: Bool { Calendar.current.isDateInToday(date) }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(String(Calendar.current.component(.day, from: date)))
+                .font(.system(size: 8, weight: isToday ? .bold : .regular).monospacedDigit())
+                .foregroundStyle(
+                    isToday
+                        ? Color.white
+                        : (isCurrentMonth ? Color.primary : Color.secondary.opacity(0.55))
+                )
+                .frame(width: 14, height: 14)
+                .background(Circle().fill(isToday ? VeyraTheme.accent : Color.clear))
+
+            HStack(spacing: 1.5) {
+                ForEach(tasks.prefix(3), id: \.id) { task in
+                    Circle()
+                        .fill(dotColor(task))
+                        .frame(width: 2.5, height: 2.5)
+                }
+            }
+            .frame(height: 3)
+
+            Text(tasks.count > 3 ? "+\(tasks.count - 3)" : " ")
+                .font(.system(size: 6.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(height: 7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 24)
+        .background(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(isDropTargeted ? VeyraTheme.accentSoft : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .stroke(isDropTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .modifier(
+            TaskDropModifier(isTargeted: $isDropTargeted) { id, _ in
+                guard let task = model.tasks.first(where: { $0.id == id }) else { return }
+                onDropTask(task, date)
+            }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            String(
+                format: String(localized: "calendar.day.accessibility.format"),
+                date.formatted(date: .complete, time: .omitted),
+                tasks.count
+            )
+        )
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func dotColor(_ task: TaskItem) -> Color {
+        if let projectID = task.projectID,
+           let project = model.projects.first(where: { $0.id == projectID }) {
+            return VeyraTheme.projectColor(project.colorHex)
+        }
+        return VeyraTheme.accent
     }
 }
 
@@ -480,8 +1432,10 @@ private struct MonthDayCell: View {
     @Binding var overflowDay: Date?
     let onSelect: (TaskItem) -> Void
     let onCreate: () -> Void
+    let onDropTask: (TaskItem, Date) -> Void
 
     @State private var isHovering = false
+    @State private var isDropTargeted = false
 
     private var isToday: Bool { Calendar.current.isDateInToday(date) }
     private var isWeekend: Bool {
@@ -552,10 +1506,20 @@ private struct MonthDayCell: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isHovering ? Color.primary.opacity(0.055) : background)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(isDropTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
+        )
         .contentShape(Rectangle())
         // REQ-CAL-006 AC-2: a single click only selects the day, a double click creates.
         .onTapGesture(count: 2) { _ in onCreate() }
         .onHover { isHovering = $0 }
+        .modifier(
+            TaskDropModifier(isTargeted: $isDropTargeted) { id, _ in
+                guard let task = model.tasks.first(where: { $0.id == id }) else { return }
+                onDropTask(task, date)
+            }
+        )
         .animation(.easeOut(duration: 0.14), value: isHovering)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
@@ -581,6 +1545,196 @@ private struct MonthDayCell: View {
                 onCreate: { overflowDay = nil; onCreate() }
             )
             .environmentObject(model)
+        }
+    }
+}
+
+// MARK: - All-day cell
+
+private struct AllDayCell: View {
+    @EnvironmentObject private var model: AppModel
+    let day: Date
+    let tasks: [TaskItem]
+    let onDropTask: (TaskItem, Date) -> Void
+
+    @State private var isDropTargeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(tasks.prefix(3), id: \.id) { task in
+                CalendarChip(task: task, showsTime: false, compact: true)
+            }
+            if tasks.count > 3 {
+                Text("+\(tasks.count - 3)")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(isDropTargeted ? VeyraTheme.accentSoft.opacity(0.7) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .stroke(isDropTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
+        )
+        .contentShape(Rectangle())
+        .modifier(
+            TaskDropModifier(isTargeted: $isDropTargeted) { id, _ in
+                guard let task = model.tasks.first(where: { $0.id == id }) else { return }
+                onDropTask(task, day)
+            }
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            String(
+                format: String(localized: "calendar.day.accessibility.format"),
+                day.formatted(date: .complete, time: .omitted),
+                tasks.count
+            )
+        )
+    }
+}
+
+// MARK: - Multi-week
+
+private struct MultiWeekRow: View {
+    let days: [Date]
+    let index: [Date: [TaskItem]]
+    let onSelect: (TaskItem) -> Void
+    let onCreate: (Date) -> Void
+    let onDropTask: (TaskItem, Date) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(days, id: \.self) { day in
+                MultiWeekDayCell(
+                    day: day,
+                    tasks: tasks(on: day),
+                    onSelect: onSelect,
+                    onCreate: { onCreate(day) },
+                    onDropTask: onDropTask
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func tasks(on day: Date) -> [TaskItem] {
+        (index[Calendar.current.startOfDay(for: day)] ?? []).sorted { lhs, rhs in
+            let left = lhs.dueDate ?? .distantPast
+            let right = rhs.dueDate ?? .distantPast
+            if left != right { return left < right }
+            return lhs.createdAt < rhs.createdAt
+        }
+    }
+}
+
+private struct MultiWeekDayCell: View {
+    @EnvironmentObject private var model: AppModel
+    let day: Date
+    let tasks: [TaskItem]
+    let onSelect: (TaskItem) -> Void
+    let onCreate: () -> Void
+    let onDropTask: (TaskItem, Date) -> Void
+
+    @State private var isHovering = false
+    @State private var isDropTargeted = false
+
+    private var calendar: Calendar { Calendar.current }
+    private var isToday: Bool { calendar.isDateInToday(day) }
+    private var isWeekend: Bool {
+        [1, 7].contains(calendar.component(.weekday, from: day))
+    }
+
+    private var background: Color {
+        if isToday { return VeyraTheme.accentSoft.opacity(0.65) }
+        if isWeekend { return Color.primary.opacity(0.025) }
+        return Color.primary.opacity(0.012)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(String(calendar.component(.day, from: day)))
+                    .font(.system(size: 10.5, weight: isToday ? .bold : .medium).monospacedDigit())
+                    .foregroundStyle(isToday ? Color.white : Color.primary)
+                    .frame(width: 17, height: 17)
+                    .background(Circle().fill(isToday ? VeyraTheme.accent : Color.clear))
+
+                Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(isToday ? VeyraTheme.accent : Color.secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+
+            ForEach(tasks.prefix(4), id: \.id) { task in
+                CalendarChip(task: task, showsTime: !task.isAllDay, compact: true) {
+                    onSelect(task)
+                }
+            }
+
+            if tasks.count > 4 {
+                Text("+\(tasks.count - 4)")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isHovering ? Color.primary.opacity(0.05) : background)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(isDropTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
+        )
+        .overlay(alignment: .top) { nowLine }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { _ in onCreate() }
+        .onHover { isHovering = $0 }
+        .modifier(
+            TaskDropModifier(isTargeted: $isDropTargeted) { id, _ in
+                guard let task = model.tasks.first(where: { $0.id == id }) else { return }
+                onDropTask(task, day)
+            }
+        )
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            String(
+                format: String(localized: "calendar.day.accessibility.format"),
+                day.formatted(date: .complete, time: .omitted),
+                tasks.count
+            )
+        )
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Text(VeyraL10n.text("calendar.addCell.hint", en: "Creates an all-day task", zh: "新建一个全天任务")))
+    }
+
+    /// Red current-time line at the wall-clock fraction of the day. The row is not
+    /// inside a `ScrollView`, so a `GeometryReader` + `position` overlay is reliable.
+    @ViewBuilder
+    private var nowLine: some View {
+        if isToday {
+            GeometryReader { geometry in
+                let components = calendar.dateComponents([.hour, .minute], from: .now)
+                let minuteOfDay = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+                let y = geometry.size.height * CGFloat(minuteOfDay) / 1440
+
+                Rectangle()
+                    .fill(Color.red)
+                    .frame(height: 1.5)
+                    .position(x: geometry.size.width / 2, y: y)
+            }
+            .allowsHitTesting(false)
         }
     }
 }
@@ -631,6 +1785,7 @@ struct CalendarChip: View {
     let task: TaskItem
     var showsTime = true
     var compact = false
+    var isDraggable = true
     var action: (() -> Void)?
 
     private var color: Color {
@@ -676,6 +1831,7 @@ struct CalendarChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(CalendarDragModifier(task: task, isEnabled: isDraggable))
         .help(task.title)
         .accessibilityLabel(accessibilityText)
     }
@@ -701,6 +1857,7 @@ private struct CalendarHourRow: View {
     let calendar: Calendar
     let onSelect: (TaskItem) -> Void
     let onCreate: (Date) -> Void
+    let onDropTask: (TaskItem, Date) -> Void
 
     private var hourStart: Date {
         calendar.date(
@@ -732,7 +1889,8 @@ private struct CalendarHourRow: View {
                     isToday: calendar.isDateInToday(day),
                     calendar: calendar,
                     onSelect: onSelect,
-                    onCreate: onCreate
+                    onCreate: onCreate,
+                    onDropTask: onDropTask
                 )
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .trailing) {
@@ -762,6 +1920,9 @@ private struct CalendarHourCell: View {
     let calendar: Calendar
     let onSelect: (TaskItem) -> Void
     let onCreate: (Date) -> Void
+    let onDropTask: (TaskItem, Date) -> Void
+
+    @State private var isDropTargeted = false
 
     /// Tasks from other days must not leak into this cell.
     private var ownedEvents: [TaskItem] {
@@ -812,10 +1973,31 @@ private struct CalendarHourCell: View {
             }
         }
         .frame(height: hourHeight, alignment: .topLeading)
+        .background(
+            Rectangle()
+                .fill(isDropTargeted ? VeyraTheme.accentSoft.opacity(0.6) : Color.clear)
+        )
+        .overlay(
+            Rectangle()
+                .stroke(isDropTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
+        )
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { _ in
             onCreate(slotDate)
         }
+        .modifier(
+            TaskDropModifier(isTargeted: $isDropTargeted) { id, location in
+                guard let task = model.tasks.first(where: { $0.id == id }) else { return }
+                let minute = max(0, min(59, Int(location.y / hourHeight * 60)))
+                let slot = calendar.date(
+                    bySettingHour: hour,
+                    minute: minute,
+                    second: 0,
+                    of: day
+                ) ?? slotDate
+                onDropTask(task, slot)
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityText)
     }

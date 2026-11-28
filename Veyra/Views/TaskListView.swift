@@ -6,6 +6,15 @@ struct TaskListView: View {
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 
+    /// "Won't Do" has its own archive (UI/UX gate M1.3-B §2.7), so the Completed list
+    /// must not repeat abandoned rows.
+    private var displayedTasks: [TaskItem] {
+        if model.currentFilter == .completed {
+            return model.filteredTasks.filter { $0.status != .wontDo }
+        }
+        return model.filteredTasks
+    }
+
     /// Multi-selection lives in the view layer for M1.3-A: `AppModel` only owns the
     /// single `selectedTaskID` that drives the inspector (REQ-VIEW-002 AC3).
     @State private var selectedIDs: Set<UUID> = []
@@ -72,7 +81,7 @@ struct TaskListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(Array(model.filteredTasks.enumerated()), id: \.element.id) { index, task in
+                    ForEach(Array(displayedTasks.enumerated()), id: \.element.id) { index, task in
                         TaskListRow(
                             task: task,
                             isMultiSelected: selectedIDs.contains(task.id),
@@ -126,11 +135,11 @@ struct TaskListView: View {
             .onChange(of: model.selection) { _, _ in
                 clearSelection()
             }
-            .onChange(of: model.filteredTasks.count) { _, _ in
+            .onChange(of: displayedTasks.count) { _, _ in
                 pruneMultiSelection()
             }
             .overlay {
-                if model.filteredTasks.isEmpty {
+                if displayedTasks.isEmpty {
                     emptyState
                 }
             }
@@ -147,7 +156,7 @@ struct TaskListView: View {
         if flags.contains(.shift), let anchor = anchorIndex {
             let lower = min(anchor, index)
             let upper = max(anchor, index)
-            let ids = model.filteredTasks[lower...upper].map(\.id)
+            let ids = displayedTasks[lower...upper].map(\.id)
             selectedIDs = Set(ids)
             return
         }
@@ -170,7 +179,7 @@ struct TaskListView: View {
     }
 
     private func selectAll() {
-        let tasks = model.filteredTasks
+        let tasks = displayedTasks
         guard !tasks.isEmpty else { return }
         selectedIDs = Set(tasks.map(\.id))
         if let first = tasks.first {
@@ -186,14 +195,14 @@ struct TaskListView: View {
 
     /// Tasks can disappear (batch complete, delete); drop ids that are no longer listed.
     private func pruneMultiSelection() {
-        let visible = Set(model.filteredTasks.map(\.id))
+        let visible = Set(displayedTasks.map(\.id))
         let stale = selectedIDs.subtracting(visible)
         guard !stale.isEmpty else { return }
         selectedIDs = selectedIDs.intersection(visible)
     }
 
     private var selectedTasks: [TaskItem] {
-        model.filteredTasks.filter { selectedIDs.contains($0.id) }
+        displayedTasks.filter { selectedIDs.contains($0.id) }
     }
 
     private func toggleSelectionCompletion() {
@@ -309,7 +318,7 @@ struct TaskListView: View {
     }
 
     private var taskCountSubtitle: String {
-        let count = model.filteredTasks.count
+        let count = displayedTasks.count
         if count == 1 {
             return String(localized: "task.list.subtitle.one")
         }
@@ -317,7 +326,7 @@ struct TaskListView: View {
     }
 
     private func moveSelection(_ delta: Int) {
-        let tasks = model.filteredTasks
+        let tasks = displayedTasks
         guard !tasks.isEmpty else { return }
         if let id = model.selectedTaskID,
            let index = tasks.firstIndex(where: { $0.id == id }) {
@@ -331,14 +340,19 @@ struct TaskListView: View {
     }
 
     private var listTitle: String {
+        if case .savedFilter(let id) = model.currentFilter,
+           let filter = model.filters.first(where: { $0.id == id }) {
+            return filter.name
+        }
+
         switch model.currentFilter {
         case .project(let id):
-            model.projects.first(where: { $0.id == id })?.name
+            return model.projects.first(where: { $0.id == id })?.name
                 ?? String(localized: "sidebar.projects")
         case .tag(let name):
-            "#\(name)"
+            return "#\(name)"
         default:
-            model.currentFilter.localizedTitle
+            return model.currentFilter.localizedTitle
         }
     }
 
@@ -349,11 +363,29 @@ struct TaskListView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if model.currentFilter == .completed {
+        if case .savedFilter = model.currentFilter {
+            EmptyStateView(
+                title: String(localized: "filter.empty.title"),
+                subtitle: String(localized: "filter.empty.subtitle"),
+                systemImage: "line.3.horizontal.decrease.circle"
+            )
+        } else if model.currentFilter == .completed {
             EmptyStateView(
                 title: String(localized: "task.empty.completed.title"),
                 subtitle: String(localized: "task.empty.completed.subtitle"),
                 systemImage: "checkmark.circle"
+            )
+        } else if model.currentFilter == .wontDo {
+            EmptyStateView(
+                title: String(localized: "task.empty.wontDo.title"),
+                subtitle: String(localized: "task.empty.wontDo.subtitle"),
+                systemImage: "nosign"
+            )
+        } else if model.currentFilter == .tomorrow {
+            EmptyStateView(
+                title: String(localized: "task.empty.tomorrow.title"),
+                subtitle: String(localized: "task.empty.tomorrow.subtitle"),
+                systemImage: "arrow.right.circle"
             )
         } else if isSearching {
             EmptyStateView(
@@ -458,15 +490,32 @@ private struct TaskRowMenu: View {
     let task: TaskItem
 
     var body: some View {
-        Button {
-            model.toggleCompletion(task)
-        } label: {
-            Label(
-                task.isCompleted
-                    ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
-                    : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
-                systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
-            )
+        if task.status == .wontDo {
+            // REQ-TASK-007 AC-2: a Won't Do task is reopened, never "completed".
+            Button {
+                model.setWontDo(false, for: task)
+            } label: {
+                Label("task.wontDo.reopen", systemImage: "arrow.uturn.backward.circle")
+            }
+        } else {
+            Button {
+                model.toggleCompletion(task)
+            } label: {
+                Label(
+                    task.isCompleted
+                        ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                        : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
+                    systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
+                )
+            }
+
+            if !task.isCompleted {
+                Button {
+                    model.setWontDo(true, for: task)
+                } label: {
+                    Label("task.wontDo", systemImage: "nosign")
+                }
+            }
         }
 
         Divider()
@@ -552,6 +601,12 @@ struct TaskRowView: View {
         isSelected || isMultiSelected
     }
 
+    /// Completed and Won't Do are both terminal states and share the muted row
+    /// treatment (REQ-TASK-007 UI/UX); only the glyph differs.
+    private var isTerminal: Bool {
+        task.isCompleted || task.status == .wontDo
+    }
+
     private var rowBackground: Color {
         if isSelected { return VeyraTheme.sidebarSelection }
         if isMultiSelected { return VeyraTheme.accentSoft.opacity(0.65) }
@@ -561,17 +616,25 @@ struct TaskRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            CheckboxButton(isCompleted: task.isCompleted, size: 20) {
-                model.toggleCompletion(task)
+            CheckboxButton(
+                isCompleted: task.isCompleted,
+                isWontDo: task.status == .wontDo,
+                size: 20
+            ) {
+                if task.status == .wontDo {
+                    model.setWontDo(false, for: task)
+                } else {
+                    model.toggleCompletion(task)
+                }
             }
             .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(task.title)
-                        .font(.system(size: 13.5, weight: task.isCompleted ? .regular : (isMarked ? .semibold : .medium)))
-                        .strikethrough(task.isCompleted)
-                        .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
+                        .font(.system(size: 13.5, weight: isTerminal ? .regular : (isMarked ? .semibold : .medium)))
+                        .strikethrough(isTerminal)
+                        .foregroundStyle(isTerminal ? Color.secondary : Color.primary)
                         .lineLimit(2)
 
                     if task.isPinned {
@@ -591,7 +654,7 @@ struct TaskRowView: View {
 
                 HStack(spacing: 5) {
                     if let dueDate = task.dueDate {
-                        DueChip(dueDate: dueDate, isAllDay: task.isAllDay, isCompleted: task.isCompleted)
+                        DueChip(dueDate: dueDate, isAllDay: task.isAllDay, isCompleted: isTerminal)
                     }
 
                     if task.priority > 0 {
@@ -655,11 +718,26 @@ struct TaskRowView: View {
 
     private var quickActionBar: some View {
         HoverActionBar {
-            RowActionButton(
-                systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle",
-                label: task.isCompleted ? "task.row.incomplete" : "task.row.complete"
-            ) {
-                model.toggleCompletion(task)
+            if task.status == .wontDo {
+                RowActionButton(
+                    systemImage: "arrow.uturn.backward.circle",
+                    label: "task.wontDo.reopen"
+                ) {
+                    model.setWontDo(false, for: task)
+                }
+            } else {
+                RowActionButton(
+                    systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle",
+                    label: task.isCompleted ? "task.row.incomplete" : "task.row.complete"
+                ) {
+                    model.toggleCompletion(task)
+                }
+
+                if !task.isCompleted {
+                    RowActionButton(systemImage: "nosign", label: "task.wontDo") {
+                        model.setWontDo(true, for: task)
+                    }
+                }
             }
 
             RowActionButton(systemImage: "sun.max", label: "task.due.today") {
@@ -835,6 +913,13 @@ extension TaskFilter {
         case .priority(let priority): VeyraTheme.priorityTitle(priority)
         case .search(let query):
             String(format: String(localized: "search.title.format"), query)
+        case .savedFilter:
+            // The list title resolves the actual `FilterItem` name (see `listTitle`).
+            String(localized: "sidebar.filters")
+        case .tomorrow:
+            VeyraL10n.text("sidebar.tomorrow", en: "Tomorrow", zh: "明天")
+        case .wontDo:
+            VeyraL10n.text("sidebar.wontDo", en: "Won't Do", zh: "已放弃")
         }
     }
 }

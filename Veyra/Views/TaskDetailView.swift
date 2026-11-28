@@ -82,6 +82,26 @@ struct TaskDetailView: View {
                 .background(Capsule().fill(Color.green.opacity(0.12)))
             }
 
+            // REQ-TASK-007: "decided not to do it" is a terminal state of its own, so it
+            // gets its own badge — never the green completed checkmark.
+            if task.status == .wontDo {
+                HStack(spacing: 6) {
+                    Image(systemName: "nosign")
+                        .foregroundStyle(.secondary)
+                    Text("task.wontDo")
+                        .foregroundStyle(.secondary)
+                    Button("task.wontDo.reopen") {
+                        model.setWontDo(false, for: task)
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11, weight: .medium))
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $draftNotes)
                     .font(.system(size: 13))
@@ -432,15 +452,31 @@ struct TaskDetailView: View {
     /// bottom button that is easy to mis-tap.
     private var headerMenu: some View {
         Menu {
-            Button {
-                model.toggleCompletion(task)
-            } label: {
-                Label(
-                    task.isCompleted
-                        ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
-                        : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
-                    systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
-                )
+            if task.status == .wontDo {
+                Button {
+                    model.setWontDo(false, for: task)
+                } label: {
+                    Label("task.wontDo.reopen", systemImage: "arrow.uturn.backward.circle")
+                }
+            } else {
+                Button {
+                    model.toggleCompletion(task)
+                } label: {
+                    Label(
+                        task.isCompleted
+                            ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                            : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
+                        systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
+                    )
+                }
+
+                if !task.isCompleted {
+                    Button {
+                        model.setWontDo(true, for: task)
+                    } label: {
+                        Label("task.wontDo", systemImage: "nosign")
+                    }
+                }
             }
 
             Button {

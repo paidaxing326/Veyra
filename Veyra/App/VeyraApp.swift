@@ -26,6 +26,19 @@ struct VeyraApp: App {
         return prefix
     }
 
+    /// REQ-TASK-007 entry point: ⌘⇧W toggles "Won't Do" for the selected task.
+    private var wontDoTitle: String {
+        if model.selectedTask?.status == .wontDo {
+            return String(localized: "task.wontDo.reopen")
+        }
+        return String(localized: "task.wontDo")
+    }
+
+    private func toggleSelectedWontDo() {
+        guard let task = model.selectedTask else { return }
+        model.setWontDo(task.status != .wontDo, for: task)
+    }
+
     private var redoTitle: String {
         let prefix = String(localized: "edit.redo")
         if let name = model.undoStack.nextRedoName {
@@ -83,6 +96,12 @@ struct VeyraApp: App {
                     model.showingCalendar.toggle()
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+
+                Button(wontDoTitle) {
+                    toggleSelectedWontDo()
+                }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .disabled(model.selectedTask == nil)
 
                 Divider()
 

@@ -53,4 +53,25 @@ final class RepeatException {
         get { RepeatExceptionKind(rawValue: kindRaw) ?? .override }
         set { kindRaw = newValue.rawValue }
     }
+
+    /// The SwiftData-free value the recurrence engine works with.
+    var exception: RecurrenceException {
+        RecurrenceException(kind: kind, originalDate: originalDate, newDate: newDate)
+    }
+
+    convenience init(
+        seriesID: UUID,
+        taskID: UUID,
+        exception: RecurrenceException,
+        createdAt: Date = .now
+    ) {
+        self.init(
+            seriesID: seriesID,
+            taskID: taskID,
+            originalDate: exception.originalDate,
+            kind: exception.kind,
+            newDate: exception.newDate,
+            createdAt: createdAt
+        )
+    }
 }

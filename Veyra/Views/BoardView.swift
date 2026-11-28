@@ -1,0 +1,543 @@
+import SwiftUI
+
+// MARK: - View mode
+
+/// List vs kanban for a selected list (UI/UX gate M1.3-B §2.2).
+enum TaskListMode: String, CaseIterable, Identifiable, Sendable {
+    case list
+    case board
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .list: String(localized: "viewMode.list")
+        case .board: String(localized: "viewMode.board")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .list: "list.bullet"
+        case .board: "rectangle.split.3x1"
+        }
+    }
+}
+
+// MARK: - Board
+
+/// Kanban view for a single list: one column per `SectionItem`, cards that can be
+/// dragged between columns (REQ-VIEW-003).
+struct BoardView: View {
+    @EnvironmentObject private var model: AppModel
+    let projectID: UUID
+
+    @State private var renaming: SectionItem?
+    @State private var pendingDeletion: SectionItem?
+    @State private var addingColumn = false
+
+    private var project: ProjectItem? {
+        model.projects.first { $0.id == projectID }
+    }
+
+    private var projectName: String {
+        project?.name ?? String(localized: "sidebar.projects")
+    }
+
+    private var projectTasks: [TaskItem] {
+        model.filteredTasks
+    }
+
+    private var columns: [BoardColumn] {
+        var result: [BoardColumn] = []
+
+        // Tasks that were never assigned to a column still have to be reachable.
+        let unsectioned = projectTasks.filter { $0.sectionID == nil }
+        if !unsectioned.isEmpty {
+            result.append(
+                BoardColumn(
+                    id: "unsectioned",
+                    title: String(localized: "board.noSection"),
+                    sectionID: nil,
+                    tasks: unsectioned
+                )
+            )
+        }
+
+        for section in model.sections(for: projectID) {
+            result.append(
+                BoardColumn(
+                    id: section.id.uuidString,
+                    title: section.name,
+                    sectionID: section.id,
+                    tasks: projectTasks.filter { $0.sectionID == section.id }
+                )
+            )
+        }
+
+        return result
+    }
+
+    var body: some View {
+        Group {
+            if columns.isEmpty {
+                EmptyStateView(
+                    title: String(localized: "board.empty.title"),
+                    subtitle: String(localized: "board.empty.subtitle"),
+                    systemImage: "rectangle.split.3x1",
+                    actionTitle: String(localized: "board.addColumn")
+                ) {
+                    addingColumn = true
+                }
+            } else {
+                board
+            }
+        }
+        .navigationTitle(projectName)
+        .navigationSubtitle(Text(subtitle))
+        .sheet(isPresented: $addingColumn) {
+            ColumnNameSheet(
+                title: String(localized: "board.newColumn.title"),
+                confirmTitle: String(localized: "board.createColumn")
+            ) { name in
+                model.addSection(name: name, to: projectID, kind: .kanbanColumn)
+            }
+        }
+        .sheet(item: $renaming) { section in
+            ColumnNameSheet(
+                title: String(localized: "board.renameColumn"),
+                confirmTitle: String(localized: "action.ok"),
+                initial: section.name
+            ) { name in
+                section.name = name
+                section.modifiedAt = .now
+                model.save()
+                model.refresh()
+            }
+        }
+        .confirmationDialog(
+            "board.deleteColumn.confirm.title",
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("board.deleteColumn", role: .destructive) {
+                if let section = pendingDeletion {
+                    model.deleteSection(section)
+                }
+                pendingDeletion = nil
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingDeletion = nil
+            }
+        } message: {
+            Text("board.deleteColumn.confirm.message")
+        }
+    }
+
+    private var subtitle: String {
+        String(format: String(localized: "board.subtitle.format"), projectTasks.count)
+    }
+
+    // MARK: - Board
+
+    private var board: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(columns) { column in
+                    BoardColumnView(
+                        column: column,
+                        onAddTask: { addTask(to: column) },
+                        onRename: {
+                            if let id = column.sectionID,
+                               let section = model.sections(for: projectID).first(where: { $0.id == id }) {
+                                renaming = section
+                            }
+                        },
+                        onDelete: {
+                            if let id = column.sectionID,
+                               let section = model.sections(for: projectID).first(where: { $0.id == id }) {
+                                pendingDeletion = section
+                            }
+                        },
+                        onMove: { task, target in
+                            model.setSection(target, for: task)
+                        }
+                    )
+                }
+
+                addColumnCard
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(VeyraTheme.windowBackground)
+    }
+
+    private var addColumnCard: some View {
+        Button {
+            addingColumn = true
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("board.addColumn")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 220, height: 96)
+            .background(
+                RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                    .strokeBorder(
+                        Color.secondary.opacity(0.35),
+                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("board.addColumn"))
+    }
+
+    private func addTask(to column: BoardColumn) {
+        model.addTask(
+            title: String(localized: "board.newTask.title"),
+            projectID: projectID,
+            sectionID: column.sectionID
+        )
+    }
+}
+
+// MARK: - Column model
+
+private struct BoardColumn: Identifiable {
+    let id: String
+    let title: String
+    let sectionID: UUID?
+    let tasks: [TaskItem]
+}
+
+// MARK: - Column
+
+private struct BoardColumnView: View {
+    @EnvironmentObject private var model: AppModel
+    let column: BoardColumn
+    let onAddTask: () -> Void
+    let onRename: () -> Void
+    let onDelete: () -> Void
+    let onMove: (TaskItem, UUID?) -> Void
+
+    @State private var isTargeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 8) {
+                    ForEach(column.tasks, id: \.id) { task in
+                        BoardCard(task: task, onMove: onMove)
+                    }
+
+                    if column.tasks.isEmpty {
+                        Text("board.column.empty")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 18)
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(10)
+        .frame(width: 264, alignment: .topLeading)
+        .frame(minHeight: 340)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                .fill(isTargeted ? VeyraTheme.accentSoft.opacity(0.75) : Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                .strokeBorder(
+                    isTargeted ? VeyraTheme.accent.opacity(0.55) : Color.primary.opacity(0.06),
+                    lineWidth: 1
+                )
+        )
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first,
+                  let id = UUID(uuidString: raw),
+                  let task = model.tasks.first(where: { $0.id == id }) else { return false }
+            onMove(task, column.sectionID)
+            return true
+        } isTargeted: { targeted in
+            isTargeted = targeted
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text(column.title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Text(column.tasks.count, format: .number)
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.tertiary)
+
+            Spacer(minLength: 2)
+
+            Button(action: onAddTask) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("action.newTask"))
+
+            Menu {
+                Button(action: onAddTask) {
+                    Label("action.newTask", systemImage: "plus")
+                }
+
+                Divider()
+
+                Button(action: onRename) {
+                    Label("board.renameColumn", systemImage: "pencil")
+                }
+
+                Button(role: .destructive, action: onDelete) {
+                    Label("board.deleteColumn", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(Text("board.columnMenu"))
+        }
+    }
+}
+
+// MARK: - Card
+
+private struct BoardCard: View {
+    @EnvironmentObject private var model: AppModel
+    let task: TaskItem
+    let onMove: (TaskItem, UUID?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                CheckboxButton(
+                    isCompleted: task.isCompleted,
+                    isWontDo: task.status == .wontDo,
+                    size: 16
+                ) {
+                    if task.status == .wontDo {
+                        model.setWontDo(false, for: task)
+                    } else {
+                        model.toggleCompletion(task)
+                    }
+                }
+
+                Text(task.title)
+                    .font(.system(size: 12.5, weight: task.isCompleted ? .regular : .medium))
+                    .strikethrough(task.isCompleted || task.status == .wontDo)
+                    .foregroundStyle(
+                        (task.isCompleted || task.status == .wontDo)
+                            ? Color.secondary
+                            : Color.primary
+                    )
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if task.dueDate != nil || task.priority > 0 || !task.tags.isEmpty {
+                HStack(spacing: 5) {
+                    if let due = task.dueDate {
+                        BoardDueLabel(dueDate: due, isAllDay: task.isAllDay)
+                    }
+
+                    ForEach(task.tags.prefix(2), id: \.self) { tag in
+                        BoardTagChip(tag: tag)
+                    }
+
+                    if task.tags.count > 2 {
+                        Text("+\(task.tags.count - 2)")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(VeyraTheme.cardBackground)
+                .shadow(color: VeyraTheme.shadow, radius: 3, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+        )
+        .overlay(alignment: .leading) {
+            // Priority reads as a coloured edge, the way TickTick cards do.
+            if task.priority > 0 {
+                Capsule()
+                    .fill(VeyraTheme.priorityColor(task.priority))
+                    .frame(width: 3)
+                    .padding(.vertical, 8)
+                    .padding(.leading, 1)
+            }
+        }
+        .draggable(task.id.uuidString)
+        .contextMenu {
+            Button {
+                if task.status == .wontDo {
+                    model.setWontDo(false, for: task)
+                } else {
+                    model.toggleCompletion(task)
+                }
+            } label: {
+                Label(
+                    task.status == .wontDo
+                        ? String(localized: "task.wontDo.reopen")
+                        : String(localized: "task.row.complete"),
+                    systemImage: "checkmark.circle"
+                )
+            }
+
+            Divider()
+
+            Menu {
+                Button("board.moveTo.noSection") { onMove(task, nil) }
+                if let projectID = task.projectID {
+                    ForEach(model.sections(for: projectID), id: \.id) { section in
+                        Button(section.name) { onMove(task, section.id) }
+                    }
+                }
+            } label: {
+                Label("board.moveTo", systemImage: "arrow.right.square")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                model.requestDelete(task)
+            } label: {
+                Label("action.delete", systemImage: "trash")
+            }
+        }
+    }
+}
+
+// MARK: - Card metadata
+
+private struct BoardDueLabel: View {
+    let dueDate: Date
+    let isAllDay: Bool
+
+    private var isOverdue: Bool {
+        dueDate < Calendar.current.startOfDay(for: .now)
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: isOverdue ? "exclamationmark.circle.fill" : "clock")
+                .font(.system(size: 8))
+            Text(dueDate.formatted(.dateTime.month(.abbreviated).day()))
+                .font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(isOverdue ? VeyraTheme.priorityHigh : Color.secondary)
+    }
+}
+
+private struct BoardTagChip: View {
+    let tag: String
+
+    var body: some View {
+        Text("#\(tag)")
+            .font(.system(size: 9, weight: .medium))
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(VeyraTheme.tagColor(tag).opacity(0.12)))
+            .foregroundStyle(VeyraTheme.tagColor(tag))
+    }
+}
+
+// MARK: - Column name sheet
+
+private struct ColumnNameSheet: View {
+    let title: String
+    let confirmTitle: String
+    var initial = ""
+    let onCommit: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @FocusState private var focused: Bool
+
+    init(
+        title: String,
+        confirmTitle: String,
+        initial: String = "",
+        onCommit: @escaping (String) -> Void
+    ) {
+        self.title = title
+        self.confirmTitle = confirmTitle
+        self.initial = initial
+        self.onCommit = onCommit
+        _name = State(initialValue: initial)
+    }
+
+    private var trimmed: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.system(size: 18, weight: .semibold))
+
+            TextField("board.newColumn.placeholder", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 14))
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityLabel(Text("board.newColumn.placeholder"))
+
+            HStack {
+                Spacer()
+                Button("action.cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmTitle, action: commit)
+                    .buttonStyle(.borderedProminent)
+                    .tint(VeyraTheme.accent)
+                    .disabled(trimmed.isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .onAppear { focused = true }
+    }
+
+    private func commit() {
+        guard !trimmed.isEmpty else { return }
+        onCommit(trimmed)
+        dismiss()
+    }
+}

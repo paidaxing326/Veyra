@@ -18,8 +18,8 @@ final class EntityCrudM13Tests: XCTestCase {
     }
 
     func testSchemaRegistersEveryEntity() {
-        XCTAssertEqual(VeyraSchema.entities.count, 19)
-        XCTAssertEqual(VeyraSchema.version, 2)
+        XCTAssertEqual(VeyraSchema.entities.count, 20)
+        XCTAssertEqual(VeyraSchema.version, 3)
     }
 
     func testProjectGroupRoundTrip() throws {

@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// Presentation payload for the single filter sheet (create and edit share one
+/// modifier so SwiftUI never has two sheets racing on the same view).
+private enum FilterSheet: Identifiable {
+    case create
+    case edit(FilterItem)
+
+    var id: String {
+        switch self {
+        case .create: "create"
+        case .edit(let filter): "edit-\(filter.id.uuidString)"
+        }
+    }
+}
+
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -11,9 +25,12 @@ struct SidebarView: View {
     @State private var showingNewTag = false
     @State private var pendingProjectDeletion: ProjectItem?
     @State private var pendingTagDeletion: TagItem?
+    @State private var pendingFilterDeletion: FilterItem?
     @State private var renamingProject: ProjectItem?
     @State private var renamingTag: TagItem?
+    @State private var renamingFilter: FilterItem?
     @State private var recoloringProject: ProjectItem?
+    @State private var filterSheet: FilterSheet?
     @FocusState private var sidebarFocused: Bool
 
     var body: some View {
@@ -22,10 +39,11 @@ struct SidebarView: View {
                 sectionHeader(String(localized: "sidebar.smartLists"))
 
                 sidebarButton(
-                    .inbox,
-                    title: String(localized: "sidebar.inbox"),
-                    systemImage: "tray",
-                    count: model.inboxCount
+                    .all,
+                    title: String(localized: "sidebar.all"),
+                    systemImage: "checklist",
+                    tint: .blue,
+                    count: model.allCount
                 )
                 sidebarButton(
                     .today,
@@ -35,6 +53,13 @@ struct SidebarView: View {
                     count: model.todayCount
                 )
                 sidebarButton(
+                    .tomorrow,
+                    title: String(localized: "sidebar.tomorrow"),
+                    systemImage: "arrow.right.circle",
+                    tint: .teal,
+                    count: model.tomorrowCount
+                )
+                sidebarButton(
                     .upcoming,
                     title: String(localized: "sidebar.upcoming"),
                     systemImage: "calendar",
@@ -42,35 +67,17 @@ struct SidebarView: View {
                     count: model.upcomingCount
                 )
                 sidebarButton(
-                    .all,
-                    title: String(localized: "sidebar.all"),
-                    systemImage: "checklist",
-                    tint: .blue,
-                    count: model.allCount
+                    .inbox,
+                    title: String(localized: "sidebar.inbox"),
+                    systemImage: "tray",
+                    count: model.inboxCount
                 )
                 sidebarButton(
-                    .completed,
-                    title: String(localized: "sidebar.completed"),
-                    systemImage: "checkmark.circle",
-                    tint: .green,
-                    count: model.completedCount
+                    .summary,
+                    title: String(localized: "sidebar.summary"),
+                    systemImage: "chart.bar.doc.horizontal",
+                    tint: VeyraTheme.accent
                 )
-
-                Button {
-                    showingTrash = true
-                } label: {
-                    SidebarRow(
-                        title: String(localized: "sidebar.trash"),
-                        systemImage: "trash",
-                        tint: .secondary,
-                        count: model.trashCount,
-                        isSelected: showingTrash
-                    )
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .accessibilityLabel(Text("sidebar.trash"))
-                .accessibilityAddTraits(showingTrash ? [.isSelected] : [])
 
                 sectionHeader(
                     String(localized: "sidebar.projects"),
@@ -78,57 +85,36 @@ struct SidebarView: View {
                     addHelp: "sidebar.addProject"
                 )
 
-                ForEach(model.projects, id: \.id) { project in
-                    Button {
-                        showingTrash = false
-                        model.selection = .project(project.id)
-                    } label: {
-                        SidebarRow(
-                            title: project.name,
-                            projectColor: VeyraTheme.projectColor(project.colorHex),
-                            count: model.projectCount(project.id),
-                            isSelected: model.selection == .project(project.id)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .focusable(false)
-                    .contextMenu {
-                        Button {
-                            model.showingNewTask = true
-                        } label: {
-                            Label("action.newTask", systemImage: "plus")
-                        }
-
-                        Divider()
-
-                        Button {
-                            renamingProject = project
-                        } label: {
-                            Label(
-                                VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
-                                systemImage: "pencil"
-                            )
-                        }
-
-                        Button {
-                            recoloringProject = project
-                        } label: {
-                            Label(
-                                VeyraL10n.text("sidebar.changeColor", en: "Change Color…", zh: "更改颜色…"),
-                                systemImage: "paintpalette"
-                            )
-                        }
-
-                        Divider()
-
-                        Button("sidebar.deleteProject", role: .destructive) {
-                            pendingProjectDeletion = project
-                        }
-                    }
+                ForEach(model.activeProjects, id: \.id) { project in
+                    projectRow(project)
                 }
 
-                if model.projects.isEmpty {
+                if model.activeProjects.isEmpty {
                     emptyHint("sidebar.noProjects")
+                }
+
+                // Always visible: archiving has to be discoverable before the first
+                // list is archived, and the empty state explains what the row is for.
+                sidebarButton(
+                    .archivedProjects,
+                    title: String(localized: "sidebar.archivedLists"),
+                    systemImage: "archivebox",
+                    tint: .secondary,
+                    count: model.archivedProjects.isEmpty ? nil : model.archivedProjects.count
+                )
+
+                sectionHeader(
+                    String(localized: "sidebar.filters"),
+                    addAction: { filterSheet = .create },
+                    addHelp: "sidebar.addFilter"
+                )
+
+                ForEach(model.filters, id: \.id) { filter in
+                    filterRow(filter)
+                }
+
+                if model.filters.isEmpty {
+                    emptyHint("sidebar.noFilters")
                 }
 
                 sectionHeader(
@@ -138,44 +124,7 @@ struct SidebarView: View {
                 )
 
                 ForEach(model.tags, id: \.id) { tag in
-                    Button {
-                        showingTrash = false
-                        model.selection = .tag(tag.id)
-                    } label: {
-                        SidebarRow(
-                            title: "#\(tag.name)",
-                            systemImage: "tag",
-                            tint: VeyraTheme.tagColor(tag.name),
-                            count: model.tagCount(tag.name),
-                            isSelected: model.selection == .tag(tag.id)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .focusable(false)
-                    .contextMenu {
-                        Button {
-                            model.showingNewTask = true
-                        } label: {
-                            Label("action.newTask", systemImage: "plus")
-                        }
-
-                        Divider()
-
-                        Button {
-                            renamingTag = tag
-                        } label: {
-                            Label(
-                                VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
-                                systemImage: "pencil"
-                            )
-                        }
-
-                        Divider()
-
-                        Button("sidebar.deleteTag", role: .destructive) {
-                            pendingTagDeletion = tag
-                        }
-                    }
+                    tagRow(tag)
                 }
 
                 if model.tags.isEmpty {
@@ -198,7 +147,7 @@ struct SidebarView: View {
             return .handled
         }
         .safeAreaInset(edge: .bottom) {
-            settingsFooter
+            terminalFooter
         }
         .navigationTitle("app.name")
         .onChange(of: model.selection) { _, _ in
@@ -248,6 +197,56 @@ struct SidebarView: View {
                 model.save()
                 model.refresh()
             }
+        }
+        .sheet(item: $filterSheet) { sheet in
+            switch sheet {
+            case .create:
+                FilterEditorView { created in
+                    selectFilter(created)
+                }
+            case .edit(let filter):
+                filterEditor(for: filter)
+            }
+        }
+        .sheet(item: $renamingFilter) { filter in
+            RenameSheet(
+                title: String(localized: "filter.rename.title"),
+                placeholder: "filter.name.placeholder",
+                initial: filter.name
+            ) { name in
+                // `updateFilter` silently rejects a duplicate name; surface it instead
+                // of closing the sheet as if the rename had worked.
+                let taken = model.filters.contains {
+                    $0.id != filter.id
+                        && $0.name.caseInsensitiveCompare(name) == .orderedSame
+                }
+                if taken {
+                    model.errorMessage = String(localized: "filter.error.duplicateName")
+                } else {
+                    model.updateFilter(filter, name: name)
+                }
+            }
+        }
+        .confirmationDialog(
+            "filter.delete.confirm.title",
+            isPresented: Binding(
+                get: { pendingFilterDeletion != nil },
+                set: { if !$0 { pendingFilterDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("filter.delete", role: .destructive) {
+                if let filter = pendingFilterDeletion {
+                    if model.selection == .filter(filter.id) { model.selection = .all }
+                    model.deleteFilter(filter)
+                }
+                pendingFilterDeletion = nil
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingFilterDeletion = nil
+            }
+        } message: {
+            Text("filter.delete.confirm.message")
         }
         .confirmationDialog(
             "sidebar.deleteProject.confirm.title",
@@ -329,6 +328,7 @@ struct SidebarView: View {
     ) -> some View {
         Button {
             showingTrash = false
+            model.showingCalendar = false
             model.selection = selection
         } label: {
             SidebarRow(
@@ -336,7 +336,7 @@ struct SidebarView: View {
                 systemImage: systemImage,
                 tint: tint,
                 count: count,
-                isSelected: model.selection == selection
+                isSelected: isSelected(selection)
             )
         }
         .buttonStyle(.plain)
@@ -349,7 +349,181 @@ struct SidebarView: View {
             }
         }
         .accessibilityLabel(title)
-        .accessibilityAddTraits(model.selection == selection ? [.isSelected] : [])
+        .accessibilityAddTraits(isSelected(selection) ? [.isSelected] : [])
+    }
+
+    private func isSelected(_ selection: SidebarSelection) -> Bool {
+        model.selection == selection
+    }
+
+    // MARK: - Lists
+
+    private func projectRow(_ project: ProjectItem) -> some View {
+        Button {
+            showingTrash = false
+            model.showingCalendar = false
+            model.selection = .project(project.id)
+        } label: {
+            SidebarRow(
+                title: project.name,
+                projectColor: VeyraTheme.projectColor(project.colorHex),
+                count: model.projectCount(project.id),
+                isSelected: isSelected(.project(project.id))
+            )
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .contextMenu {
+            Button {
+                model.showingNewTask = true
+            } label: {
+                Label("action.newTask", systemImage: "plus")
+            }
+
+            Divider()
+
+            Button {
+                renamingProject = project
+            } label: {
+                Label(
+                    VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
+                    systemImage: "pencil"
+                )
+            }
+
+            Button {
+                recoloringProject = project
+            } label: {
+                Label(
+                    VeyraL10n.text("sidebar.changeColor", en: "Change Color…", zh: "更改颜色…"),
+                    systemImage: "paintpalette"
+                )
+            }
+
+            Button {
+                model.setArchived(true, for: project)
+            } label: {
+                Label("sidebar.archive", systemImage: "archivebox")
+            }
+
+            Divider()
+
+            Button("sidebar.deleteProject", role: .destructive) {
+                pendingProjectDeletion = project
+            }
+        }
+    }
+
+    // MARK: - Tags
+
+    private func tagRow(_ tag: TagItem) -> some View {
+        Button {
+            showingTrash = false
+            model.showingCalendar = false
+            model.selection = .tag(tag.id)
+        } label: {
+            SidebarRow(
+                title: "#\(tag.name)",
+                systemImage: "tag",
+                tint: VeyraTheme.tagColor(tag.name),
+                count: model.tagCount(tag.name),
+                isSelected: isSelected(.tag(tag.id))
+            )
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .contextMenu {
+            Button {
+                model.showingNewTask = true
+            } label: {
+                Label("action.newTask", systemImage: "plus")
+            }
+
+            Divider()
+
+            Button {
+                renamingTag = tag
+            } label: {
+                Label(
+                    VeyraL10n.text("sidebar.rename", en: "Rename…", zh: "重命名…"),
+                    systemImage: "pencil"
+                )
+            }
+
+            Divider()
+
+            Button("sidebar.deleteTag", role: .destructive) {
+                pendingTagDeletion = tag
+            }
+        }
+    }
+
+    // MARK: - Saved filters
+
+    private func filterRow(_ filter: FilterItem) -> some View {
+        Button {
+            showingTrash = false
+            selectFilter(filter)
+        } label: {
+            SidebarRow(
+                title: filter.name,
+                systemImage: filter.icon.isEmpty
+                    ? "line.3.horizontal.decrease.circle"
+                    : filter.icon,
+                tint: VeyraTheme.projectColor(filter.colorHex),
+                count: model.filterCount(for: filter),
+                isSelected: isSelected(.filter(filter.id))
+            )
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(filter.name)
+        .accessibilityAddTraits(isSelected(.filter(filter.id)) ? [.isSelected] : [])
+        .contextMenu {
+            Button {
+                model.showingNewTask = true
+            } label: {
+                Label("action.newTask", systemImage: "plus")
+            }
+
+            Divider()
+
+            Button {
+                filterSheet = .edit(filter)
+            } label: {
+                Label("filter.edit", systemImage: "slider.horizontal.3")
+            }
+
+            Button {
+                renamingFilter = filter
+            } label: {
+                Label("sidebar.rename", systemImage: "pencil")
+            }
+
+            Divider()
+
+            Button("filter.delete", role: .destructive) {
+                pendingFilterDeletion = filter
+            }
+        }
+    }
+
+    private func selectFilter(_ filter: FilterItem) {
+        model.showingCalendar = false
+        model.selection = .filter(filter.id)
+    }
+
+    private func filterEditor(for filter: FilterItem) -> some View {
+        // Capture the id up front: after `deleteFilter` runs, the model object is
+        // invalidated and must not be read again.
+        let filterID = filter.id
+        return FilterEditorView(
+            filter: filter,
+            onSaved: { selectFilter($0) },
+            onDeleted: {
+                if model.selection == .filter(filterID) { model.selection = .all }
+            }
+        )
     }
 
     private func sectionHeader(
@@ -385,32 +559,71 @@ struct SidebarView: View {
             .padding(.vertical, 4)
     }
 
-    private var settingsFooter: some View {
-        HStack {
-            SettingsLink {
-                HStack(spacing: 7) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("settings.title")
-                        .font(.system(size: 12))
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
+    /// TickTick keeps the terminal states (完成 / 已放弃 / 垃圾桶) in their own group
+    /// at the bottom of the sidebar; the "Show Completed" switch sits underneath
+    /// (DESIGN §4.1 footer).
+    private var terminalFooter: some View {
+        VStack(spacing: 1) {
+            Divider()
+
+            sidebarButton(
+                .completed,
+                title: String(localized: "sidebar.completed"),
+                systemImage: "checkmark.circle",
+                tint: .green,
+                count: model.completedOnlyCount
+            )
+
+            sidebarButton(
+                .wontDo,
+                title: String(localized: "sidebar.wontDo"),
+                systemImage: "nosign",
+                tint: .secondary,
+                count: model.wontDoCount
+            )
+
+            Button {
+                showingTrash = true
+            } label: {
+                SidebarRow(
+                    title: String(localized: "sidebar.trash"),
+                    systemImage: "trash",
+                    tint: .secondary,
+                    count: model.trashCount,
+                    isSelected: showingTrash
+                )
             }
             .buttonStyle(.plain)
-            Spacer()
+            .focusable(false)
+            .accessibilityLabel(Text("sidebar.trash"))
+            .accessibilityAddTraits(showingTrash ? [.isSelected] : [])
+
+            Divider()
+
+            Toggle(isOn: $model.showCompleted) {
+                Text("toolbar.showCompleted")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .toggleStyle(.checkbox)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .background(.ultraThinMaterial)
     }
 
     // MARK: - Keyboard navigation
 
+    /// Follows the visual order top-to-bottom, including the terminal group.
     private var selectionOrder: [SidebarSelection] {
-        var items: [SidebarSelection] = [.inbox, .today, .upcoming, .all, .completed]
-        items.append(contentsOf: model.projects.map { .project($0.id) })
+        var items: [SidebarSelection] = [.all, .today, .tomorrow, .upcoming, .inbox, .summary]
+        items.append(contentsOf: model.activeProjects.map { .project($0.id) })
+        items.append(.archivedProjects)
+        items.append(contentsOf: model.filters.map { .filter($0.id) })
         items.append(contentsOf: model.tags.map { .tag($0.id) })
+        items.append(contentsOf: [.completed, .wontDo])
         return items
     }
 

@@ -39,6 +39,21 @@ final class AppModel: ObservableObject {
     /// Domain-level undo/redo. 50 steps, cleared on launch.
     let undoStack = UndoStack(limit: 50)
 
+    /// Snapshots of every task as of the previous refresh. A mutation made *outside*
+    /// `AppModel` (a SwiftUI binding, `TaskActions`, any direct `@Model` write followed
+    /// by `save()`/`touch()`) is detected by diffing the next refresh against these,
+    /// which is what makes the UI paths undoable without the views knowing about it.
+    private var baselines: [UUID: TaskSnapshot] = [:]
+    private var hasLoadedBaselines = false
+    /// Set while `AppModel` performs a write that must not produce an undo entry:
+    /// undo/redo application, permanent deletion, and composite entity deletions that
+    /// register their own single entry.
+    private var suppressAutoUndo = false
+    /// Completions inside one run-loop turn are folded into a single undo command, so
+    /// "complete 5 tasks from the batch bar" is one ⌘Z while two separate clicks stay
+    /// two commands. Armed by a completion, disarmed on the next turn.
+    private var completionCoalescingArmed = false
+
     init(inMemory: Bool = false) {
         let schema = Schema(VeyraSchema.entities)
         let configuration = ModelConfiguration(
@@ -216,6 +231,9 @@ final class AppModel: ObservableObject {
         tags = (try? context.fetch(tagDescriptor)) ?? []
         checklistItems = (try? context.fetch(checklistDescriptor)) ?? []
         filters = (try? context.fetch(filterDescriptor)) ?? []
+
+        registerForeignChangesIfNeeded()
+        rebuildBaselines()
     }
 
     func save() {
@@ -229,6 +247,9 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Saves without touching the undo stack. Used for per-keystroke writes (the note
+    /// editor) where one undo entry per character would be useless; the edit is picked
+    /// up by the next refresh instead.
     func saveOnly() {
         save()
     }
@@ -238,6 +259,122 @@ final class AppModel: ObservableObject {
         task.modifiedAt = .now
         save()
         refresh()
+    }
+
+    // MARK: - Automatic undo detection
+
+    /// Runs `body` with the automatic change detector disabled.
+    private func withAutoUndoSuppressed<T>(_ body: () throws -> T) rethrows -> T {
+        let previous = suppressAutoUndo
+        suppressAutoUndo = true
+        defer { suppressAutoUndo = previous }
+        return try body()
+    }
+
+    /// Diff the freshly-fetched tasks against the previous baseline and, when something
+    /// changed outside `AppModel`, register exactly one undo entry for the whole write.
+    private func registerForeignChangesIfNeeded() {
+        guard !suppressAutoUndo, hasLoadedBaselines else { return }
+
+        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
+        var seen = Set<UUID>()
+
+        for task in tasks where !task.isDeleted {
+            seen.insert(task.id)
+            let after = task.snapshot
+            guard let before = baselines[task.id] else {
+                changes.append((id: task.id, before: nil, after: after))
+                continue
+            }
+            if !before.hasSameContent(as: after) {
+                changes.append((id: task.id, before: before, after: after))
+            }
+        }
+
+        // Rows that vanished since the last baseline were hard-deleted.
+        for (id, before) in baselines where !seen.contains(id) {
+            changes.append((id: id, before: before, after: nil))
+        }
+
+        guard !changes.isEmpty else { return }
+
+        let category = categorize(changes)
+        let coalescible = category == .complete
+        let coalesce = coalescible && completionCoalescingArmed
+
+        undoStack.register(
+            UndoableChange(
+                name: name(for: category),
+                undo: { [weak self] in
+                    self?.applySnapshots(changes.map { ($0.id, $0.before) })
+                },
+                redo: { [weak self] in
+                    self?.applySnapshots(changes.map { ($0.id, $0.after) })
+                },
+                isCoalescible: coalescible
+            ),
+            coalescing: coalesce
+        )
+        undoRevision += 1
+
+        if coalescible {
+            completionCoalescingArmed = true
+            Task { @MainActor [weak self] in self?.completionCoalescingArmed = false }
+        }
+    }
+
+    private func rebuildBaselines() {
+        var next: [UUID: TaskSnapshot] = [:]
+        next.reserveCapacity(tasks.count)
+        for task in tasks where !task.isDeleted {
+            next[task.id] = task.snapshot
+        }
+        baselines = next
+        hasLoadedBaselines = true
+    }
+
+    private enum ChangeCategory {
+        case create, delete, softDelete, restore, complete, reopen, move, edit
+    }
+
+    private func categorize(
+        _ changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)]
+    ) -> ChangeCategory {
+        let total = changes.count
+        let creates = changes.filter { $0.before == nil }.count
+        let hardDeletes = changes.filter { $0.after == nil }.count
+
+        if hardDeletes == total { return .delete }
+        if creates == total { return .create }
+
+        let softDeletes = changes.filter { $0.before?.deletedAt == nil && $0.after?.deletedAt != nil }.count
+        let restores = changes.filter { $0.before?.deletedAt != nil && $0.after?.deletedAt == nil }.count
+        if softDeletes == total { return .softDelete }
+        if restores == total { return .restore }
+
+        let completions = changes.filter { $0.before?.completedAt == nil && $0.after?.completedAt != nil }.count
+        let reopens = changes.filter { $0.before?.completedAt != nil && $0.after?.completedAt == nil }.count
+        // Completing a repeating task also inserts the next occurrence, so "all
+        // completions plus some creates" is still one completion command.
+        if completions > 0, completions + creates == total { return .complete }
+        if reopens > 0, reopens + creates == total { return .reopen }
+
+        let moves = changes.filter { $0.before?.projectID != $0.after?.projectID }.count
+        if moves == total { return .move }
+
+        return .edit
+    }
+
+    private func name(for category: ChangeCategory) -> String {
+        switch category {
+        case .create: "Add task"
+        case .delete, .softDelete: "Delete task"
+        case .restore: "Restore task"
+        case .complete: "Complete task"
+        case .reopen: "Reopen task"
+        case .move: "Move task"
+        case .edit: "Edit task"
+        }
     }
 
     // MARK: - Undo / Redo
@@ -259,54 +396,21 @@ final class AppModel: ObservableObject {
 
     /// Re-applies a batch of snapshots in one save. `nil` means "the row must not exist".
     private func applySnapshots(_ changes: [(id: UUID, snapshot: TaskSnapshot?)]) {
-        for change in changes {
-            if let snapshot = change.snapshot {
-                if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
-                    existing.apply(snapshot)
-                } else {
-                    context.insert(TaskItem(snapshot: snapshot))
+        withAutoUndoSuppressed {
+            for change in changes {
+                if let snapshot = change.snapshot {
+                    if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
+                        existing.apply(snapshot)
+                    } else {
+                        context.insert(TaskItem(snapshot: snapshot))
+                    }
+                } else if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
+                    context.delete(existing)
                 }
-            } else if let existing = tasks.first(where: { $0.id == change.id }), !existing.isDeleted {
-                context.delete(existing)
             }
+            save()
+            refresh()
         }
-        save()
-        refresh()
-    }
-
-    private func registerTaskChange(
-        _ name: String,
-        before: TaskSnapshot?,
-        after: TaskSnapshot?,
-        taskID: UUID
-    ) {
-        undoStack.register(
-            UndoableChange(
-                name: name,
-                undo: { [weak self] in self?.applySnapshots([(id: taskID, snapshot: before)]) },
-                redo: { [weak self] in self?.applySnapshots([(id: taskID, snapshot: after)]) }
-            )
-        )
-        undoRevision += 1
-    }
-
-    /// Registers a single change covering many tasks (bulk move / complete / delete).
-    private func registerBulkChange(
-        _ name: String,
-        changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)]
-    ) {
-        undoStack.register(
-            UndoableChange(
-                name: name,
-                undo: { [weak self] in
-                    self?.applySnapshots(changes.map { ($0.id, $0.before) })
-                },
-                redo: { [weak self] in
-                    self?.applySnapshots(changes.map { ($0.id, $0.after) })
-                }
-            )
-        )
-        undoRevision += 1
     }
 
     // MARK: - Tasks
@@ -352,43 +456,37 @@ final class AppModel: ObservableObject {
         refresh()
         selectedTaskID = task.id
         scheduleReminderIfNeeded(for: task)
-        registerTaskChange("Add task", before: nil, after: task.snapshot, taskID: task.id)
     }
 
-    /// Legacy hard delete, kept for existing call sites and tests. Prefer
-    /// `softDeleteTask` for user-driven deletion so the task can be restored.
+    /// Hard delete. Kept for internal/permanent use and for the M1.2 lifecycle tests.
+    /// User-facing deletion goes through `softDeleteTask` so it can be undone and
+    /// restored from the Trash.
     func deleteTask(_ task: TaskItem) {
-        let before = task.snapshot
         ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
         if selectedTaskID == task.id { selectedTaskID = nil }
         context.delete(task)
         save()
         refresh()
-        registerTaskChange("Delete task", before: before, after: nil, taskID: before.id)
     }
 
     /// Moves a task to the Trash. Restorable, and reversible with Undo.
     func softDeleteTask(_ task: TaskItem) {
         guard !task.isTrashed else { return }
-        let before = task.snapshot
         task.deletedAt = .now
         task.modifiedAt = .now
         ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
         if selectedTaskID == task.id { selectedTaskID = nil }
         save()
         refresh()
-        registerTaskChange("Delete task", before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Takes a task out of the Trash.
     func restoreTask(_ task: TaskItem) {
         guard task.isTrashed else { return }
-        let before = task.snapshot
         task.deletedAt = nil
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Restore task", before: before, after: task.snapshot, taskID: task.id)
         scheduleReminderIfNeeded(for: task)
     }
 
@@ -398,9 +496,11 @@ final class AppModel: ObservableObject {
         guard task.isTrashed else { return }
         if selectedTaskID == task.id { selectedTaskID = nil }
         let taskID = task.id
-        context.delete(task)
-        save()
-        refresh()
+        withAutoUndoSuppressed {
+            context.delete(task)
+            save()
+            refresh()
+        }
         Task { @MainActor in await ReminderService.shared.cancelAll(taskID: taskID) }
     }
 
@@ -409,11 +509,13 @@ final class AppModel: ObservableObject {
         let trashed = trashedTasks
         guard !trashed.isEmpty else { return }
         let identifiers = trashed.map(\.id)
-        for task in trashed {
-            context.delete(task)
+        withAutoUndoSuppressed {
+            for task in trashed {
+                context.delete(task)
+            }
+            save()
+            refresh()
         }
-        save()
-        refresh()
         Task { @MainActor in
             for id in identifiers {
                 await ReminderService.shared.cancelAll(taskID: id)
@@ -422,7 +524,6 @@ final class AppModel: ObservableObject {
     }
 
     func toggleCompletion(_ task: TaskItem) {
-        let before = task.snapshot
         let now = Date.now
 
         if task.completedAt != nil {
@@ -432,7 +533,6 @@ final class AppModel: ObservableObject {
             refresh()
             pruneSelection()
             scheduleReminderIfNeeded(for: task)
-            registerTaskChange("Reopen task", before: before, after: task.snapshot, taskID: task.id)
             return
         }
 
@@ -452,27 +552,6 @@ final class AppModel: ObservableObject {
         if let nextTask {
             scheduleReminderIfNeeded(for: nextTask)
         }
-
-        // Undo restores the completed task *and* removes the occurrence that
-        // completion generated; redo re-applies both halves.
-        let after = task.snapshot
-        let nextChange: (id: UUID, snapshot: TaskSnapshot?)? = nextTask.map { ($0.id, $0.snapshot) }
-        undoStack.register(
-            UndoableChange(
-                name: "Complete task",
-                undo: { [weak self] in
-                    var changes: [(id: UUID, snapshot: TaskSnapshot?)] = [(id: before.id, snapshot: before)]
-                    if let nextChange { changes.append((id: nextChange.id, snapshot: nil)) }
-                    self?.applySnapshots(changes)
-                },
-                redo: { [weak self] in
-                    var changes: [(id: UUID, snapshot: TaskSnapshot?)] = [(id: after.id, snapshot: after)]
-                    if let nextChange { changes.append(nextChange) }
-                    self?.applySnapshots(changes)
-                }
-            )
-        )
-        undoRevision += 1
     }
 
     func toggleSelectedTask() {
@@ -484,10 +563,12 @@ final class AppModel: ObservableObject {
         taskPendingDeletion = task
     }
 
+    /// The user-facing delete path (row menu, detail menu). REQ-TASK-008: a delete is
+    /// a move to the Trash, never a hard delete.
     func confirmDeletePendingTask() {
         guard let task = taskPendingDeletion else { return }
         taskPendingDeletion = nil
-        deleteTask(task)
+        softDeleteTask(task)
     }
 
     func deleteSelectedTask() {
@@ -572,49 +653,47 @@ final class AppModel: ObservableObject {
         name: String = "Edit task",
         _ mutation: (TaskItem) -> Void
     ) {
-        let before = task.snapshot
         mutation(task)
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange(name, before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Moves a task to another list (or to the Inbox when `nil`).
     func moveTask(_ task: TaskItem, toProjectID: UUID?) {
         guard task.projectID != toProjectID else { return }
-        let before = task.snapshot
         task.projectID = toProjectID
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Move task", before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Assigns a task to a list section / kanban column.
     func setSection(_ sectionID: UUID?, for task: TaskItem) {
         guard task.sectionID != sectionID else { return }
-        let before = task.snapshot
         task.sectionID = sectionID
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Move task", before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Marks a task as "Won't Do" — a terminal state distinct from completion.
+    /// A Won't Do task must never fire a reminder (REQ-TASK-007).
     func setWontDo(_ wontDo: Bool, for task: TaskItem) {
-        let before = task.snapshot
         task.status = wontDo ? .wontDo : .normal
         task.modifiedAt = .now
         save()
         refresh()
         pruneSelection()
-        registerTaskChange(wontDo ? "Won't Do" : "Reopen task", before: before, after: task.snapshot, taskID: task.id)
+
+        if wontDo {
+            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        } else {
+            scheduleReminderIfNeeded(for: task)
+        }
     }
 
     func setRecurrence(_ rule: RecurrenceRule?, for task: TaskItem) {
-        let before = task.snapshot
         task.recurrenceRule = rule
         if rule != nil {
             if task.seriesID == nil { task.seriesID = task.id }
@@ -626,17 +705,14 @@ final class AppModel: ObservableObject {
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit repeat", before: before, after: task.snapshot, taskID: task.id)
     }
 
     func setReminder(_ minutes: Int?, for task: TaskItem) {
-        let before = task.snapshot
         task.reminderMinutesBefore = minutes
         task.reminderOffsets = minutes.map { [$0] } ?? []
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit reminder", before: before, after: task.snapshot, taskID: task.id)
 
         guard minutes != nil else {
             ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
@@ -656,14 +732,12 @@ final class AppModel: ObservableObject {
     /// Replaces every reminder of a task with the given offsets (minutes before due).
     /// Negative values are dropped, duplicates collapse, the result is sorted.
     func setReminderOffsets(_ offsets: [Int], for task: TaskItem) {
-        let before = task.snapshot
         let normalized = Array(Set(offsets.filter { $0 >= 0 })).sorted()
         task.reminderOffsets = normalized
         task.reminderMinutesBefore = normalized.first
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit reminders", before: before, after: task.snapshot, taskID: task.id)
 
         guard !normalized.isEmpty else {
             ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
@@ -690,13 +764,11 @@ final class AppModel: ObservableObject {
             seen.insert(key)
             return trimmed
         }
-        let before = task.snapshot
         task.tags = normalized
         ensureTagsExist(normalized)
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     func addTag(_ raw: String, to task: TaskItem) {
@@ -705,22 +777,18 @@ final class AppModel: ObservableObject {
         guard !task.tags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             return
         }
-        let before = task.snapshot
         task.tags.append(trimmed)
         ensureTagsExist([trimmed])
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     func removeTag(_ tag: String, from task: TaskItem) {
-        let before = task.snapshot
         task.tags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
         task.modifiedAt = .now
         save()
         refresh()
-        registerTaskChange("Edit tags", before: before, after: task.snapshot, taskID: task.id)
     }
 
     /// Keeps the `TagItem` index in sync with the strings stored on tasks.
@@ -740,19 +808,14 @@ final class AppModel: ObservableObject {
     func bulkSetCompleted(_ items: [TaskItem], completed: Bool) {
         let targets = items.filter { $0.isCompleted != completed }
         guard !targets.isEmpty else { return }
-        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
 
         for task in targets {
-            let before = task.snapshot
             if completed {
                 task.completedAt = .now
                 task.wontDoAt = nil
                 ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
-                if let rule = task.recurrenceRule,
-                   let next = scheduleNextOccurrence(for: task, rule: rule, completedAt: .now) {
-                    // The generated occurrence is part of the same undoable change:
-                    // undo removes it, redo brings it back.
-                    changes.append((id: next.id, before: nil, after: next.snapshot))
+                if let rule = task.recurrenceRule {
+                    _ = scheduleNextOccurrence(for: task, rule: rule, completedAt: .now)
                 }
             } else {
                 // "Reopen" means "make it a normal task again", so a Won't Do entry
@@ -761,51 +824,41 @@ final class AppModel: ObservableObject {
                 task.wontDoAt = nil
             }
             task.modifiedAt = .now
-            changes.append((id: task.id, before: before, after: task.snapshot))
         }
 
         save()
         refresh()
         pruneSelection()
-        registerBulkChange(completed ? "Complete tasks" : "Reopen tasks", changes: changes)
     }
 
     /// Moves every task to the same list as one undoable change.
     func bulkMove(_ items: [TaskItem], toProjectID: UUID?) {
         let targets = items.filter { $0.projectID != toProjectID }
         guard !targets.isEmpty else { return }
-        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
 
         for task in targets {
-            let before = task.snapshot
             task.projectID = toProjectID
             task.modifiedAt = .now
-            changes.append((id: task.id, before: before, after: task.snapshot))
         }
 
         save()
         refresh()
-        registerBulkChange("Move tasks", changes: changes)
     }
 
     /// Moves every task to the Trash as one undoable change.
     func bulkSoftDelete(_ items: [TaskItem]) {
         let targets = items.filter { !$0.isTrashed }
         guard !targets.isEmpty else { return }
-        var changes: [(id: UUID, before: TaskSnapshot?, after: TaskSnapshot?)] = []
 
         for task in targets {
-            let before = task.snapshot
             task.deletedAt = .now
             task.modifiedAt = .now
             ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
             if selectedTaskID == task.id { selectedTaskID = nil }
-            changes.append((id: task.id, before: before, after: task.snapshot))
         }
 
         save()
         refresh()
-        registerBulkChange("Delete tasks", changes: changes)
     }
 
     // MARK: - Smart lists
@@ -822,9 +875,7 @@ final class AppModel: ObservableObject {
     ) -> FilterItem? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard !filters.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            return nil
-        }
+        guard !isFilterNameTaken(trimmed, excluding: nil) else { return nil }
         guard FilterCompiler.validate(rule).isEmpty else { return nil }
 
         let filter = FilterItem(
@@ -846,6 +897,9 @@ final class AppModel: ObservableObject {
         if let name {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
+            // REQ-FLT-002: filter names are unique. A rename that would collide with
+            // another filter (case-insensitively) is rejected outright.
+            guard !isFilterNameTaken(trimmed, excluding: filter.id) else { return }
             filter.name = trimmed
         }
         if let rule {
@@ -865,6 +919,12 @@ final class AppModel: ObservableObject {
 
     func filterRule(for filter: FilterItem) -> FilterRule? {
         filter.rule
+    }
+
+    private func isFilterNameTaken(_ name: String, excluding id: UUID?) -> Bool {
+        filters.contains {
+            $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame
+        }
     }
 
     /// Tasks matching a rule. Deleted tasks never match.
@@ -900,27 +960,120 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
+    /// Deletes a list. Its tasks go to the Trash **with their `projectID` intact**, so
+    /// restoring them puts them back in the list (and the list itself can be restored
+    /// by undo). REQ-TASK-008 / REQ-DAT-002.
     func deleteProject(_ project: ProjectItem) {
-        for task in tasks where task.projectID == project.id {
-            task.projectID = nil
-            task.modifiedAt = .now
+        guard !project.isDeleted else { return }
+        let projectSnapshot = project.snapshot
+        let sectionSnapshots = sections(for: project.id).map(\.snapshot)
+        let affected = tasks.filter { $0.projectID == project.id }
+        let taskChanges: [(id: UUID, before: TaskSnapshot?)] = affected.map { ($0.id, $0.snapshot) }
+
+        withAutoUndoSuppressed {
+            for task in affected {
+                task.deletedAt = .now
+                task.modifiedAt = .now
+                ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+                if selectedTaskID == task.id { selectedTaskID = nil }
+            }
+            for section in sections(for: project.id) {
+                context.delete(section)
+            }
+            context.delete(project)
+            save()
+            refresh()
         }
-        // A list owns its sections; they disappear with it.
-        for section in sections(for: project.id) {
-            context.delete(section)
+
+        undoStack.register(
+            UndoableChange(
+                name: "Delete list",
+                undo: { [weak self] in
+                    guard let self else { return }
+                    self.applySnapshots(taskChanges.map { ($0.id, $0.before) })
+                    self.restore(projectSnapshot, sections: sectionSnapshots)
+                },
+                redo: { [weak self] in
+                    guard let self else { return }
+                    self.withAutoUndoSuppressed {
+                        for task in self.tasks where task.projectID == projectSnapshot.id {
+                            task.deletedAt = .now
+                            task.modifiedAt = .now
+                        }
+                        for section in self.sections(for: projectSnapshot.id) {
+                            self.context.delete(section)
+                        }
+                        if let project = self.projects.first(where: { $0.id == projectSnapshot.id }) {
+                            self.context.delete(project)
+                        }
+                        self.save()
+                        self.refresh()
+                    }
+                }
+            )
+        )
+        undoRevision += 1
+    }
+
+    private func restore(_ snapshot: ProjectSnapshot, sections: [SectionSnapshot]) {
+        withAutoUndoSuppressed {
+            context.insert(ProjectItem(snapshot: snapshot))
+            for section in sections {
+                context.insert(SectionItem(snapshot: section))
+            }
+            save()
+            refresh()
         }
-        context.delete(project)
-        save()
-        refresh()
     }
 
     func deleteTag(_ tag: TagItem) {
-        for task in tasks {
-            task.tags.removeAll { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+        guard !tag.isDeleted else { return }
+        let tagSnapshot = tag.snapshot
+        let affected = tasks.filter {
+            $0.tags.contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
         }
-        context.delete(tag)
-        save()
-        refresh()
+        let taskChanges: [(id: UUID, before: TaskSnapshot?)] = affected.map { ($0.id, $0.snapshot) }
+
+        withAutoUndoSuppressed {
+            for task in affected {
+                task.tags.removeAll { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+                task.modifiedAt = .now
+            }
+            context.delete(tag)
+            save()
+            refresh()
+        }
+
+        undoStack.register(
+            UndoableChange(
+                name: "Delete tag",
+                undo: { [weak self] in
+                    guard let self else { return }
+                    self.applySnapshots(taskChanges.map { ($0.id, $0.before) })
+                    self.withAutoUndoSuppressed {
+                        self.context.insert(TagItem(snapshot: tagSnapshot))
+                        self.save()
+                        self.refresh()
+                    }
+                },
+                redo: { [weak self] in
+                    guard let self else { return }
+                    self.withAutoUndoSuppressed {
+                        for task in self.tasks {
+                            task.tags.removeAll {
+                                $0.caseInsensitiveCompare(tagSnapshot.name) == .orderedSame
+                            }
+                        }
+                        if let tag = self.tags.first(where: { $0.id == tagSnapshot.id }) {
+                            self.context.delete(tag)
+                        }
+                        self.save()
+                        self.refresh()
+                    }
+                }
+            )
+        )
+        undoRevision += 1
     }
 
     // MARK: - Folders / sections
@@ -968,13 +1121,50 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSection(_ section: SectionItem) {
-        for task in tasks where task.sectionID == section.id {
-            task.sectionID = nil
-            task.modifiedAt = .now
+        guard !section.isDeleted else { return }
+        let sectionSnapshot = section.snapshot
+        let affected = tasks.filter { $0.sectionID == section.id }
+        let taskChanges: [(id: UUID, before: TaskSnapshot?)] = affected.map { ($0.id, $0.snapshot) }
+
+        withAutoUndoSuppressed {
+            for task in affected {
+                task.sectionID = nil
+                task.modifiedAt = .now
+            }
+            context.delete(section)
+            save()
+            refresh()
         }
-        context.delete(section)
-        save()
-        refresh()
+
+        undoStack.register(
+            UndoableChange(
+                name: "Delete section",
+                undo: { [weak self] in
+                    guard let self else { return }
+                    self.applySnapshots(taskChanges.map { ($0.id, $0.before) })
+                    self.withAutoUndoSuppressed {
+                        self.context.insert(SectionItem(snapshot: sectionSnapshot))
+                        self.save()
+                        self.refresh()
+                    }
+                },
+                redo: { [weak self] in
+                    guard let self else { return }
+                    self.withAutoUndoSuppressed {
+                        for task in self.tasks where task.sectionID == sectionSnapshot.id {
+                            task.sectionID = nil
+                        }
+                        if let section = self.sections(for: sectionSnapshot.projectID)
+                            .first(where: { $0.id == sectionSnapshot.id }) {
+                            self.context.delete(section)
+                        }
+                        self.save()
+                        self.refresh()
+                    }
+                }
+            )
+        )
+        undoRevision += 1
     }
 
     // MARK: - Checklist
@@ -1022,7 +1212,8 @@ final class AppModel: ObservableObject {
         guard !offsets.isEmpty,
               let dueDate = task.dueDate,
               !task.isCompleted,
-              !task.isTrashed else { return }
+              !task.isTrashed,
+              task.status != .wontDo else { return }
         let title = task.title
         let isAllDay = task.isAllDay
         let occurrenceIndex = task.occurrenceIndex
@@ -1044,7 +1235,8 @@ final class AppModel: ObservableObject {
         guard !offsets.isEmpty,
               let dueDate = task.dueDate,
               !task.isCompleted,
-              !task.isTrashed else { return }
+              !task.isTrashed,
+              task.status != .wontDo else { return }
         await ReminderService.shared.schedule(
             taskID: task.id,
             title: task.title,
@@ -1056,6 +1248,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Reconciles pending notifications with the current store. Called on launch.
+    /// Won't Do and trashed tasks are skipped: neither may fire a reminder.
     func syncReminders() async {
         await refreshNotificationStatus()
         guard notificationStatus == .authorized
@@ -1063,7 +1256,7 @@ final class AppModel: ObservableObject {
         else {
             return
         }
-        for task in activeTasks {
+        for task in activeTasks where task.status != .wontDo {
             await scheduleReminder(for: task)
         }
     }

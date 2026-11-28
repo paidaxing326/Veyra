@@ -10,15 +10,20 @@ public struct UndoableChange: @unchecked Sendable {
     public let name: String
     public let undo: @MainActor () -> Void
     public let redo: @MainActor () -> Void
+    /// `true` when a following change of the same kind may be folded into this one.
+    /// Used for "complete 5 tasks from the batch bar", which must be a single ⌘Z.
+    public let isCoalescible: Bool
 
     public init(
         name: String,
         undo: @escaping @MainActor () -> Void,
-        redo: @escaping @MainActor () -> Void
+        redo: @escaping @MainActor () -> Void,
+        isCoalescible: Bool = false
     ) {
         self.name = name
         self.undo = undo
         self.redo = redo
+        self.isCoalescible = isCoalescible
     }
 }
 
@@ -60,7 +65,27 @@ public final class UndoStack {
 
     /// Pushes a change. Any pending redo branch is discarded, matching every
     /// desktop editor the user already knows.
-    public func register(_ change: UndoableChange) {
+    ///
+    /// - Parameter coalescing: when `true` and the newest entry is itself
+    ///   coalescible, the two are folded into one entry instead of pushing a second
+    ///   one. Undo runs the newer half first, so the stack unwinds in reverse order.
+    public func register(_ change: UndoableChange, coalescing: Bool = false) {
+        if coalescing, let previous = undoEntries.last, previous.isCoalescible {
+            undoEntries[undoEntries.count - 1] = UndoableChange(
+                name: previous.name,
+                undo: { @MainActor in
+                    change.undo()
+                    previous.undo()
+                },
+                redo: { @MainActor in
+                    previous.redo()
+                    change.redo()
+                },
+                isCoalescible: true
+            )
+            return
+        }
+
         undoEntries.append(change)
         if undoEntries.count > limit {
             undoEntries.removeFirst(undoEntries.count - limit)

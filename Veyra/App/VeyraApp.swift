@@ -18,6 +18,22 @@ struct VeyraApp: App {
         }
     }
 
+    private var undoTitle: String {
+        let prefix = String(localized: "edit.undo")
+        if let name = model.undoStack.nextUndoName {
+            return "\(prefix) \(name)"
+        }
+        return prefix
+    }
+
+    private var redoTitle: String {
+        let prefix = String(localized: "edit.redo")
+        if let name = model.undoStack.nextRedoName {
+            return "\(prefix) \(name)"
+        }
+        return prefix
+    }
+
     private var locale: Locale {
         switch language {
         case "en": Locale(identifier: "en")
@@ -41,6 +57,22 @@ struct VeyraApp: App {
         }
         .defaultSize(width: 1200, height: 780)
         .commands {
+            // REQ-TASK-013: ⌘Z / ⇧⌘Z must reach the app's own undo stack instead of the
+            // responder chain (nothing in the UI is a first responder that can undo).
+            CommandGroup(replacing: .undoRedo) {
+                Button(undoTitle) {
+                    model.undo()
+                }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!model.canUndo)
+
+                Button(redoTitle) {
+                    model.redo()
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!model.canRedo)
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("action.newTask") {
                     model.showingNewTask = true

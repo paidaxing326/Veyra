@@ -46,7 +46,7 @@ struct TaskListView: View {
             focusSearch()
         }
         .confirmationDialog(
-            VeyraL10n.text("task.batch.delete.confirm.title", en: "Delete selected tasks?", zh: "删除所选任务？"),
+            VeyraL10n.text("task.batch.delete.confirm.title", en: "Move selected tasks to Trash?", zh: "将所选任务移入垃圾桶？"),
             isPresented: $pendingBatchDeletion,
             titleVisibility: .visible
         ) {
@@ -204,12 +204,11 @@ struct TaskListView: View {
         }
     }
 
+    /// REQ-TASK-008 AC-1: the batch bar sends tasks to the Trash, never hard-deletes.
     private func batchDelete() {
         let tasks = selectedTasks
         pendingBatchDeletion = false
-        for task in tasks {
-            model.deleteTask(task)
-        }
+        TaskActions.delete(tasks, model: model)
         clearSelection()
     }
 
@@ -850,5 +849,176 @@ extension TaskSortOption {
         case .modified: String(localized: "sort.modified")
         case .sortOrder: String(localized: "sort.manual")
         }
+    }
+}
+
+
+// MARK: - Trash
+
+/// REQ-TASK-008: a restorable Trash instead of hard deletes.
+struct TrashView: View {
+    @EnvironmentObject private var model: AppModel
+
+    @State private var pendingEmptyTrash = false
+    @State private var pendingPermanentDeletion: TaskItem?
+
+    private var tasks: [TaskItem] { model.trashedTasks }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            trashBar
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(tasks, id: \.id) { task in
+                        TrashRow(task: task) {
+                            pendingPermanentDeletion = task
+                        }
+                        .padding(.horizontal, 10)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .background(VeyraTheme.windowBackground)
+            .overlay {
+                if tasks.isEmpty {
+                    EmptyStateView(
+                        title: String(localized: "trash.empty.title"),
+                        subtitle: String(localized: "trash.empty.subtitle"),
+                        systemImage: "trash"
+                    )
+                }
+            }
+        }
+        .navigationTitle("sidebar.trash")
+        .navigationSubtitle(Text(subtitle))
+        .confirmationDialog(
+            "trash.empty.confirm.title",
+            isPresented: $pendingEmptyTrash,
+            titleVisibility: .visible
+        ) {
+            Button("trash.empty", role: .destructive) {
+                model.emptyTrash()
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingEmptyTrash = false
+            }
+        } message: {
+            Text("trash.empty.confirm.message")
+        }
+        .confirmationDialog(
+            "trash.deleteForever.confirm.title",
+            isPresented: Binding(
+                get: { pendingPermanentDeletion != nil },
+                set: { if !$0 { pendingPermanentDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("trash.deleteForever", role: .destructive) {
+                if let task = pendingPermanentDeletion {
+                    model.permanentlyDeleteTask(task)
+                }
+                pendingPermanentDeletion = nil
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingPermanentDeletion = nil
+            }
+        } message: {
+            Text("trash.deleteForever.confirm.message")
+        }
+    }
+
+    private var subtitle: String {
+        let count = tasks.count
+        if count == 1 {
+            return String(localized: "trash.subtitle.one")
+        }
+        return String(format: String(localized: "trash.subtitle.format"), count)
+    }
+
+    private var trashBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "trash")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Text(VeyraL10n.text("trash.retention", en: "Tasks stay here until you delete them forever.", zh: "任务会保留在这里，直到你永久删除。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button("trash.empty", role: .destructive) {
+                pendingEmptyTrash = true
+            }
+            .controlSize(.small)
+            .disabled(tasks.isEmpty)
+        }
+    }
+}
+
+private struct TrashRow: View {
+    @EnvironmentObject private var model: AppModel
+    let task: TaskItem
+    let onDeleteForever: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "trash")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 20)
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(task.title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .strikethrough()
+                    .lineLimit(2)
+
+                if let deleted = task.deletedAt {
+                    Text(
+                        String(
+                            format: String(localized: "trash.deletedOn.format"),
+                            deleted.formatted(date: .abbreviated, time: .shortened)
+                        )
+                    )
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Button("trash.restore") {
+                model.restoreTask(task)
+            }
+            .controlSize(.small)
+            .buttonStyle(.bordered)
+
+            Button(role: .destructive) {
+                onDeleteForever()
+            } label: {
+                Image(systemName: "xmark.bin")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("trash.deleteForever")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(task.title)
     }
 }

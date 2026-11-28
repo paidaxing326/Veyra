@@ -99,6 +99,16 @@ public struct TaskSnapshot: Identifiable, Equatable, Sendable {
 
     public var isRecurring: Bool { recurrence != nil }
 
+    /// Content equality that ignores `modifiedAt`.
+    ///
+    /// Every write bumps `modifiedAt`, so it must never be the only reason a change is
+    /// treated as user-visible — otherwise saving a task would flood the undo stack.
+    public func hasSameContent(as other: TaskSnapshot) -> Bool {
+        var lhs = self
+        lhs.modifiedAt = other.modifiedAt
+        return lhs == other
+    }
+
     /// Offsets that should be scheduled, falling back to the legacy single-offset field.
     public var effectiveReminderOffsets: [Int] {
         if !reminderOffsets.isEmpty { return reminderOffsets }

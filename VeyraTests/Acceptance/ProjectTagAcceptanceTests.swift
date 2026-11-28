@@ -55,7 +55,7 @@ final class ProjectTagAcceptanceTests: XCTestCase {
         XCTAssertEqual(model.tags.count, 1)
     }
 
-    func testDeletingProjectDetachesTasksWithoutDeletingThem() throws {
+    func testDeletingProjectMovesItsTasksToTrash() throws {
         let model = AppModel(inMemory: true)
         model.addProject(name: "Work")
         let project = try XCTUnwrap(model.projects.first)
@@ -64,9 +64,9 @@ final class ProjectTagAcceptanceTests: XCTestCase {
         model.deleteProject(project)
 
         XCTAssertTrue(model.projects.isEmpty)
-        XCTAssertEqual(model.tasks.count, 1, "deleting a project must not delete its tasks")
-        XCTAssertNil(model.tasks.first?.projectID, "tasks must fall back to the inbox")
-        XCTAssertEqual(model.filteredTasks.count, 1)
+        XCTAssertEqual(model.trashCount, 1, "deleting a project moves its tasks to the Trash")
+        XCTAssertEqual(model.trashedTasks.first?.projectID, project.id, "ownership is preserved")
+        XCTAssertTrue(model.filteredTasks.isEmpty, "trashed tasks leave normal lists")
     }
 
     func testDeletingTagRemovesItFromTasks() throws {

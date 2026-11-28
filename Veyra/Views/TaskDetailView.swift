@@ -6,7 +6,10 @@ struct TaskDetailView: View {
 
     @State private var newSubtask = ""
     @State private var tagInput = ""
+    @State private var draftTitle = ""
+    @State private var draftNotes = ""
     @FocusState private var titleFocused: Bool
+    @FocusState private var notesFocused: Bool
 
     private var subtasks: [ChecklistItem] {
         model.checklistItems.filter { $0.taskID == task.id }
@@ -28,10 +31,16 @@ struct TaskDetailView: View {
         }
         .background(VeyraTheme.windowBackground)
         .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
+        .onAppear {
+            draftTitle = task.title
+            draftNotes = task.notes
+        }
+        .onChange(of: task.id) { _, _ in
+            draftTitle = task.title
+            draftNotes = task.notes
+        }
         .onDisappear {
-            // A deleted @Model no longer has a context; touching it would crash.
-            guard task.modelContext != nil else { return }
-            model.touch(task)
+            commitNotes()
         }
     }
 
@@ -40,14 +49,14 @@ struct TaskDetailView: View {
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
-                TextField("detail.title.placeholder", text: $task.title, axis: .vertical)
+                TextField("detail.title.placeholder", text: $draftTitle, axis: .vertical)
                     .font(.system(size: 26, weight: .semibold))
                     .lineLimit(1...3)
                     .textFieldStyle(.plain)
                     .focused($titleFocused)
-                    .onSubmit { model.touch(task) }
+                    .onSubmit(commitTitle)
                     .onChange(of: titleFocused) { _, focused in
-                        if !focused { model.touch(task) }
+                        if !focused { commitTitle() }
                     }
                     .accessibilityLabel(Text("detail.title"))
 
@@ -74,7 +83,7 @@ struct TaskDetailView: View {
             }
 
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $task.notes)
+                TextEditor(text: $draftNotes)
                     .font(.system(size: 13))
                     .frame(minHeight: 60)
                     .scrollContentBackground(.hidden)
@@ -83,13 +92,13 @@ struct TaskDetailView: View {
                         RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
                             .fill(Color.primary.opacity(0.045))
                     )
-                    .onChange(of: task.notes) { _, _ in
-                        task.modifiedAt = .now
-                        model.saveOnly()
+                    .focused($notesFocused)
+                    .onChange(of: notesFocused) { _, focused in
+                        if !focused { commitNotes() }
                     }
                     .accessibilityLabel(Text("detail.notes"))
 
-                if task.notes.isEmpty {
+                if draftNotes.isEmpty {
                     Text("detail.notes.placeholder")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
@@ -143,13 +152,11 @@ struct TaskDetailView: View {
 
         return Menu {
             Button("detail.project.inbox") {
-                task.projectID = nil
-                model.touch(task)
+                model.moveTask(task, toProjectID: nil)
             }
             ForEach(model.projects, id: \.id) { candidate in
                 Button(candidate.name) {
-                    task.projectID = candidate.id
-                    model.touch(task)
+                    model.moveTask(task, toProjectID: candidate.id)
                 }
             }
         } label: {
@@ -176,8 +183,7 @@ struct TaskDetailView: View {
         return Menu {
             ForEach([0, 1, 2, 3], id: \.self) { value in
                 Button(VeyraTheme.priorityTitle(value)) {
-                    task.priority = value
-                    model.touch(task)
+                    model.updateTask(task, name: "Set priority") { $0.priority = value }
                 }
             }
         } label: {
@@ -201,8 +207,7 @@ struct TaskDetailView: View {
 
     private var pinChip: some View {
         Button {
-            task.isPinned.toggle()
-            model.touch(task)
+            model.updateTask(task, name: "Pin task") { $0.isPinned.toggle() }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: task.isPinned ? "pin.fill" : "pin")
@@ -240,8 +245,7 @@ struct TaskDetailView: View {
             Toggle(isOn: Binding(
                 get: { task.isAllDay },
                 set: { value in
-                    task.isAllDay = value
-                    model.touch(task)
+                    model.updateTask(task, name: "Toggle all-day") { $0.isAllDay = value }
                     model.scheduleReminderIfNeeded(for: task)
                 }
             )) {
@@ -256,8 +260,7 @@ struct TaskDetailView: View {
                 Toggle("", isOn: Binding(
                     get: { task.dueDate != nil },
                     set: { value in
-                        task.dueDate = value ? Date.now : nil
-                        model.touch(task)
+                        model.updateTask(task, name: "Set due date") { $0.dueDate = value ? Date.now : nil }
                         model.scheduleReminderIfNeeded(for: task)
                     }
                 ))
@@ -274,8 +277,7 @@ struct TaskDetailView: View {
                     selection: Binding(
                         get: { task.dueDate ?? .now },
                         set: { value in
-                            task.dueDate = value
-                            model.touch(task)
+                            model.updateTask(task, name: "Set due date") { $0.dueDate = value }
                             model.scheduleReminderIfNeeded(for: task)
                         }
                     ),
@@ -308,8 +310,7 @@ struct TaskDetailView: View {
                 Toggle("", isOn: Binding(
                     get: { task.startDate != nil },
                     set: { value in
-                        task.startDate = value ? Date.now : nil
-                        model.touch(task)
+                        model.updateTask(task, name: "Set start date") { $0.startDate = value ? Date.now : nil }
                     }
                 ))
                 .labelsHidden()
@@ -325,8 +326,7 @@ struct TaskDetailView: View {
                     selection: Binding(
                         get: { task.startDate ?? .now },
                         set: { value in
-                            task.startDate = value
-                            model.touch(task)
+                            model.updateTask(task, name: "Set start date") { $0.startDate = value }
                         }
                     ),
                     displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
@@ -501,6 +501,27 @@ struct TaskDetailView: View {
         .accessibilityLabel(
             Text(VeyraL10n.text("detail.moreActions", en: "More actions", zh: "更多操作"))
         )
+    }
+
+    // MARK: - Editable text (undoable)
+
+    /// Text fields keep a local draft so the model is only written once, as a single
+    /// undoable change (REQ-TASK-013 AC-1).
+    private func commitTitle() {
+        let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != task.title else { return }
+        guard !trimmed.isEmpty else {
+            draftTitle = task.title
+            return
+        }
+        model.updateTask(task, name: "Rename task") { $0.title = trimmed }
+        draftTitle = task.title
+    }
+
+    private func commitNotes() {
+        guard task.modelContext != nil else { return }
+        guard draftNotes != task.notes else { return }
+        model.updateTask(task, name: "Edit notes") { $0.notes = draftNotes }
     }
 
     private func addSubtask() {

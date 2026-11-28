@@ -3,6 +3,10 @@ import SwiftUI
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
 
+    /// The Trash is a local mode rather than a `SidebarSelection` case: that enum is
+    /// owned by Workstream A (`Veyra/Persistence/AppModel.swift`).
+    @Binding var showingTrash: Bool
+
     @State private var showingNewProject = false
     @State private var showingNewTag = false
     @State private var pendingProjectDeletion: ProjectItem?
@@ -52,6 +56,22 @@ struct SidebarView: View {
                     count: model.completedCount
                 )
 
+                Button {
+                    showingTrash = true
+                } label: {
+                    SidebarRow(
+                        title: String(localized: "sidebar.trash"),
+                        systemImage: "trash",
+                        tint: .secondary,
+                        count: model.trashCount,
+                        isSelected: showingTrash
+                    )
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .accessibilityLabel(Text("sidebar.trash"))
+                .accessibilityAddTraits(showingTrash ? [.isSelected] : [])
+
                 sectionHeader(
                     String(localized: "sidebar.projects"),
                     addAction: { showingNewProject = true },
@@ -60,6 +80,7 @@ struct SidebarView: View {
 
                 ForEach(model.projects, id: \.id) { project in
                     Button {
+                        showingTrash = false
                         model.selection = .project(project.id)
                     } label: {
                         SidebarRow(
@@ -118,6 +139,7 @@ struct SidebarView: View {
 
                 ForEach(model.tags, id: \.id) { tag in
                     Button {
+                        showingTrash = false
                         model.selection = .tag(tag.id)
                     } label: {
                         SidebarRow(
@@ -306,6 +328,7 @@ struct SidebarView: View {
         count: Int? = nil
     ) -> some View {
         Button {
+            showingTrash = false
             model.selection = selection
         } label: {
             SidebarRow(

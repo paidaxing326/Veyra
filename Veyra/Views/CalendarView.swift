@@ -177,10 +177,11 @@ struct CalendarView: View {
             .accessibilityLabel(Text("calendar.previousMonth"))
 
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(minWidth: 96, alignment: .leading)
+                .minimumScaleFactor(0.75)
+                .layoutPriority(1)
+                .frame(minWidth: 120, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
 
             Button {
@@ -401,14 +402,17 @@ struct CalendarView: View {
         }
     }
 
-    /// Timed tasks bucketed by the hour they start in (due time minus 30 minutes when
-    /// the task has no explicit start date).
+    /// Timed tasks bucketed by the hour they start in.
+    ///
+    /// A task without a start date is a point-in-time item, so it belongs to the hour
+    /// of its **due** date. Using `due - 30min` here drew 09:00 tasks in the 08:00 row
+    /// (TEST_REPORT_M13 §6.2 P1-7).
     private func eventsByHour(index: [Date: [TaskItem]]) -> [Int: [TaskItem]] {
         var buckets: [Int: [TaskItem]] = [:]
         for day in visibleDays {
             for task in timedTasks(on: day, index: index) {
                 guard let due = task.dueDate else { continue }
-                let start = task.startDate ?? calendar.date(byAdding: .minute, value: -30, to: due) ?? due
+                let start = task.startDate ?? due
                 buckets[calendar.component(.hour, from: start), default: []].append(task)
             }
         }
@@ -419,7 +423,11 @@ struct CalendarView: View {
     }
 
     private func scrollToWorkHours(_ proxy: ScrollViewProxy) {
-        proxy.scrollTo("hour.8", anchor: .top)
+        // `onChange(of: mode)` fires before the new grid is in the hierarchy, so the
+        // scroll has to wait one turn (TEST_REPORT_M13 P2-8).
+        DispatchQueue.main.async {
+            proxy.scrollTo("hour.8", anchor: .top)
+        }
     }
 
     private func dayHeader(_ day: Date) -> some View {
@@ -525,11 +533,16 @@ private struct MonthDayCell: View {
                 Spacer(minLength: 0)
 
                 if isHovering && tasks.isEmpty {
-                    Text(VeyraL10n.text("calendar.addCell", en: "Add", zh: "添加"))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(VeyraTheme.accent)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.bottom, 2)
+                    Button(action: onCreate) {
+                        Text(VeyraL10n.text("calendar.addCell", en: "Add", zh: "添加"))
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(VeyraTheme.accent)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 2)
+                    .accessibilityLabel(Text(VeyraL10n.text("calendar.newTask", en: "New task", zh: "新建任务")))
                 }
             }
         }
@@ -540,7 +553,8 @@ private struct MonthDayCell: View {
                 .fill(isHovering ? Color.primary.opacity(0.055) : background)
         )
         .contentShape(Rectangle())
-        .onTapGesture(perform: onCreate)
+        // REQ-CAL-006 AC-2: a single click only selects the day, a double click creates.
+        .onTapGesture(count: 2) { _ in onCreate() }
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.14), value: isHovering)
         .accessibilityElement(children: .contain)
@@ -753,7 +767,7 @@ private struct CalendarHourCell: View {
     private var ownedEvents: [TaskItem] {
         events.filter { task in
             guard let due = task.dueDate else { return false }
-            let start = task.startDate ?? calendar.date(byAdding: .minute, value: -30, to: due) ?? due
+            let start = task.startDate ?? due
             return calendar.isDate(start, inSameDayAs: day)
         }
     }

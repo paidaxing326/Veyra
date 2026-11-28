@@ -60,6 +60,12 @@ public struct RecurrenceRule: Codable, Equatable, Sendable {
     public var weekdays: Set<Int>
     /// Day-of-month numbers. Negative values count from the end of the month.
     public var monthDays: Set<Int>
+    /// Monthly "Nth weekday" mode: 1 = Sunday ... 7 = Saturday.
+    /// Only used when `frequency == .monthly` and `monthDays` is empty.
+    public var monthlyWeekday: Int?
+    /// 1...5 = first...fifth occurrence; -1 = last occurrence.
+    /// Only used with `monthlyWeekday`.
+    public var monthlyWeekdayOrdinal: Int?
     public var count: Int?
     public var until: Date?
     public var repeatFrom: RepeatFrom
@@ -69,6 +75,8 @@ public struct RecurrenceRule: Codable, Equatable, Sendable {
         interval: Int = 1,
         weekdays: Set<Int> = [],
         monthDays: Set<Int> = [],
+        monthlyWeekday: Int? = nil,
+        monthlyWeekdayOrdinal: Int? = nil,
         count: Int? = nil,
         until: Date? = nil,
         repeatFrom: RepeatFrom = .originalDate
@@ -77,12 +85,20 @@ public struct RecurrenceRule: Codable, Equatable, Sendable {
         self.interval = max(1, interval)
         self.weekdays = weekdays
         self.monthDays = monthDays
+        self.monthlyWeekday = monthlyWeekday
+        self.monthlyWeekdayOrdinal = monthlyWeekdayOrdinal
         self.count = count
         self.until = until
         self.repeatFrom = repeatFrom
     }
 
     public var isEffective: Bool { interval > 0 && (count ?? 1) > 0 }
+
+    /// `true` when the monthly rule uses "Nth weekday" rather than a day of month.
+    /// `monthDays` wins when both are present, matching the RRULE export precedence.
+    public var usesMonthlyWeekday: Bool {
+        frequency == .monthly && monthDays.isEmpty && monthlyWeekday != nil && monthlyWeekdayOrdinal != nil
+    }
 
     public static let none = RecurrenceRule(frequency: .daily, interval: 1)
 }
@@ -323,13 +339,30 @@ public struct RecurrenceEngine: Sendable {
         case .monthly:
             let months = (year - anchorYear) * 12 + (month - anchorMonth)
             guard months % rule.interval == 0 else { return false }
-            let allowed = rule.monthDays.isEmpty ? [anchorDay] : Array(rule.monthDays)
-            if allowed.contains(day) { return true }
-            if allowed.contains(where: { $0 < 0 }) {
-                let daysInMonth = calendar.range(of: .day, in: .month, for: date)?.count ?? 0
-                return allowed.contains { $0 < 0 && day == daysInMonth + $0 + 1 }
+
+            // Day-of-month wins if both modes are stored (defensive: the UI keeps
+            // them mutually exclusive).
+            if !rule.monthDays.isEmpty {
+                let allowed = Array(rule.monthDays)
+                if allowed.contains(day) { return true }
+                if allowed.contains(where: { $0 < 0 }) {
+                    let daysInMonth = calendar.range(of: .day, in: .month, for: date)?.count ?? 0
+                    return allowed.contains { $0 < 0 && day == daysInMonth + $0 + 1 }
+                }
+                return false
             }
-            return false
+
+            if let weekday = rule.monthlyWeekday,
+               let ordinal = rule.monthlyWeekdayOrdinal {
+                guard weekday == comps.weekday else { return false }
+                if ordinal > 0 {
+                    return (day - 1) / 7 + 1 == ordinal
+                }
+                let daysInMonth = calendar.range(of: .day, in: .month, for: date)?.count ?? 0
+                return day + 7 > daysInMonth
+            }
+
+            return day == anchorDay
 
         case .yearly:
             guard (year - anchorYear) % rule.interval == 0 else { return false }

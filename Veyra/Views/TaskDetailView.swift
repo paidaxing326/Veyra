@@ -917,6 +917,11 @@ private struct RecurrenceEditor: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var task: TaskItem
 
+    private enum MonthlyMode: Hashable {
+        case monthDay
+        case weekday
+    }
+
     private var rule: RecurrenceRule? { task.recurrenceRule }
 
     var body: some View {
@@ -950,10 +955,25 @@ private struct RecurrenceEditor: View {
 
                 if rule.frequency == .monthly {
                     VStack(alignment: .leading, spacing: 8) {
+                        Picker("recurrence.monthly.mode", selection: monthlyModeBinding) {
+                            Text("recurrence.monthly.mode.monthDay").tag(MonthlyMode.monthDay)
+                            Text("recurrence.monthly.mode.weekday").tag(MonthlyMode.weekday)
+                        }
+                        .pickerStyle(.segmented)
+
                         Text("recurrence.monthDays")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                         MonthDayPicker(selection: monthDayBinding)
+                            .disabled(monthlyMode == .weekday)
+                            .opacity(monthlyMode == .weekday ? 0.45 : 1)
+
+                        MonthlyWeekdayPicker(
+                            ordinal: monthlyOrdinalBinding,
+                            weekday: monthlyWeekdayBinding
+                        )
+                        .disabled(monthlyMode == .monthDay)
+                        .opacity(monthlyMode == .monthDay ? 0.45 : 1)
                     }
                 }
 
@@ -1038,6 +1058,72 @@ private struct RecurrenceEditor: View {
             set: { value in
                 guard var updated = task.recurrenceRule else { return }
                 updated.monthDays = value
+                if !value.isEmpty {
+                    // The two monthly modes are mutually exclusive.
+                    updated.monthlyWeekday = nil
+                    updated.monthlyWeekdayOrdinal = nil
+                }
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var monthlyMode: MonthlyMode {
+        guard let rule else { return .monthDay }
+        return rule.usesMonthlyWeekday ? .weekday : .monthDay
+    }
+
+    private var monthlyModeBinding: Binding<MonthlyMode> {
+        Binding(
+            get: { monthlyMode },
+            set: { mode in
+                guard var updated = task.recurrenceRule else { return }
+                switch mode {
+                case .monthDay:
+                    updated.monthlyWeekday = nil
+                    updated.monthlyWeekdayOrdinal = nil
+                    if updated.monthDays.isEmpty {
+                        updated.monthDays = [1]
+                    }
+                case .weekday:
+                    updated.monthDays = []
+                    if updated.monthlyWeekday == nil {
+                        updated.monthlyWeekday = 2
+                    }
+                    if updated.monthlyWeekdayOrdinal == nil {
+                        updated.monthlyWeekdayOrdinal = 1
+                    }
+                }
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var monthlyWeekdayBinding: Binding<Int> {
+        Binding(
+            get: { task.recurrenceRule?.monthlyWeekday ?? 2 },
+            set: { value in
+                guard var updated = task.recurrenceRule else { return }
+                updated.monthDays = []
+                updated.monthlyWeekday = value
+                if updated.monthlyWeekdayOrdinal == nil {
+                    updated.monthlyWeekdayOrdinal = 1
+                }
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var monthlyOrdinalBinding: Binding<Int> {
+        Binding(
+            get: { task.recurrenceRule?.monthlyWeekdayOrdinal ?? 1 },
+            set: { value in
+                guard var updated = task.recurrenceRule else { return }
+                updated.monthDays = []
+                updated.monthlyWeekdayOrdinal = value
+                if updated.monthlyWeekday == nil {
+                    updated.monthlyWeekday = 2
+                }
                 model.setRecurrence(updated, for: task)
             }
         )

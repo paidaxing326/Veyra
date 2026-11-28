@@ -1,0 +1,46 @@
+suggested_id,domain,feature_en,priority,source_ids,evidence,notes
+TSK-58,Task,Quick-add dropdown actions,P1,TT-008,public-web: https://help.ticktick.com/articles/6444c9738506e195a1e6a575,Quick-add row action dropdown; no static row.
+NOTE-12,Note,Collapsible headings,P2,TT-029,public-web: https://help.ticktick.com/articles/6aaf89e53c1f6db0a1d6e55e,Collapsible headings in long notes.
+TSK-51,Task,Customizable detail action menu,P2,TT-055,public-web: https://help.ticktick.com/articles/6444c9708506e195a1e6a56c,User-configurable detail action menu.
+TSK-52,Task,Undo / redo,P0,TT-061,ui-audit: docs/research/TICKTICK_UI_AUDIT.md,"Global Undo/Redo; strings 'Undo'/'Redo' + Edit menu exist, but no feature row and no REQ. Highest-impact omission."
+REC-29,Recurrence,Repeat by specific dates,P1,TT-070,public-web: https://help.ticktick.com/articles/6444c9408506e195a1e6a4f7,Repeat on specific dates (not interval rules).
+REC-30,Recurrence,Ebbinghaus repeat,P2,TT-079,public-web: https://dida365.com/about/features,Ebbinghaus-curve repeat; app strings contain 'Ebbinghaus Curve'.
+REM-23,Reminder,Daily reminder,P2,TT-089,public-web: https://ticktick.com/about/features,Daily digest reminder.
+REM-24,Reminder,Constant reminder,P1,TT-090,public-web: https://help.ticktick.com/articles/68ca85022b48f89cec47a860,Constant/repeating reminder until acted on.
+REM-25,Reminder,Priority-based ringtone,P2,TT-094,public-web: https://help.ticktick.com/articles/6444c96d8506e195a1e6a563,Ringtone varies by priority.
+ORG-36,List,Create folder by dragging,P1,TT-104,public-web: https://help.ticktick.com/articles/6444c9558506e195a1e6a52d,Create a folder by dropping one list onto another.
+ORG-37,List,List emoji icon,P1,TT-106,public-web: https://help.ticktick.com/articles/6444c9528506e195a1e6a524,Emoji icon per list.
+ORG-38,List,List background,P2,TT-107,public-web: https://help.ticktick.com/articles/6444c9528506e195a1e6a524,Per-list background; public mac_support=No (mobile only).
+FLT-19,Filter,Filter preview,P1,TT-119,public-web: https://help.ticktick.com/articles/6444c9488506e195a1e6a509,Preview matching task count before saving a filter.
+FLT-20,Filter,Smart groups,P1,TT-122,public-web: https://help.ticktick.com/articles/6447bdf4405e2314d178ecbf,Dynamic 'smart groups' without manual sections.
+TSK-53,Task,Drag tasks between lists/sections,P0,TT-128,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Drag tasks between lists/sections; only in-list reorder and move dialog exist today.
+TSK-54,Task,Drag onto smart list sets date,P1,TT-129,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Drop task on Today/Next 7 Days to set the matching due date.
+TSK-55,Task,Drag onto tag applies tag,P1,TT-130,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Drop task on a tag to apply it.
+CAL-36,Calendar,Calendar batch operations,P2,TT-134,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Calendar batch operations; documented Mac limitation in TickTick.
+VIEW-36,View,Kanban section colors,P2,TT-152,public-web: https://help.ticktick.com/articles/6444c9638506e195a1e6a548,Kanban section colors.
+CAL-37,Calendar,Option-drag duplicate,P1,TT-177,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Option-drag duplicates a task into a new slot.
+CAL-38,Calendar,Shift-scroll horizontal,P1,TT-180,public-web: https://help.ticktick.com/articles/6878affa2b48f89cec47a158,Shift+wheel horizontal scroll in day/week views.
+CAL-39,Calendar,Current-time indicator,P1,TT-191,ui-audit: docs/research/TICKTICK_UI_AUDIT.md,Current-time indicator line in day/week views.
+CAL-40,Calendar,Calendar add button,P0,TT-193,ui-audit: docs/research/TICKTICK_UI_AUDIT.md,Plus button to create a task at the current calendar date.
+SRCH-08,Search,Search result filters,P1,TT-198,public-web: https://help.ticktick.com/articles/6a339e43db3c2b8936cb55aa,Narrow search results by list/tag/priority/date.
+HAB-32,Habit,Habit gallery,P1,TT-212,public-web: https://help.ticktick.com/articles/6444c8f18506e195a1e6a455,Preset habit gallery.
+HAB-33,Habit,Automatic check-in,P2,TT-218,public-web: https://help.ticktick.com/articles/6444c8e08506e195a1e6a44c,Automatic check-in (e.g. linked task completion).
+HAB-34,Habit,Complete all,P2,TT-219,public-web: https://help.ticktick.com/articles/6444c8e08506e195a1e6a44c,Complete-all action for a day's habits.
+HAB-35,Habit,Habit heatmap,P2,TT-222,public-web: https://help.ticktick.com/articles/6444c8db8506e195a1e6a443,Year heatmap of check-ins; REQ §4.3 already describes a monthly heat view.
+HAB-36,Habit,Reorder habit,P2,TT-226,public-web: https://developer.ticktick.com/docs/openapi.md,Manual reorder of habits.
+FOC-33,Focus,Start focus from reminder,P1,TT-243,public-web: https://help.ticktick.com/articles/6444c9118506e195a1e6a494,Start a focus session from a reminder pop-up.
+CNT-21,Countdown,Lunar countdown date,P2,TT-249,public-web: https://help.dida365.com/articles/680b454d1c42a13a390b9fc6,Lunar countdown date.
+CNT-22,Countdown,Countdown reminder,P1,TT-251,public-web: https://help.ticktick.com/articles/680f30206484e12ab3c2022a,Reminder before/on the countdown date.
+CNT-23,Countdown,Countdown groups,P2,TT-260,public-web: https://help.ticktick.com/articles/680f39896484e12ab3c2027f,Countdown groups/sections.
+MTX-13,Matrix,Completed section in quadrant,P1,TT-269,ui-audit: docs/research/TICKTICK_UI_AUDIT.md,Completed section inside a quadrant.
+TPL-12,Template,Template gallery,P1,TT-276,public-web: https://help.ticktick.com/articles/6444c9708506e195a1e6a56c,Template gallery/picker.
+SUM-09,Summary,Summary filters,P1,TT-278,public-web: https://help.ticktick.com/articles/6444c7a38506e195a1e6a1b3,Filter the summary by list/tag/status.
+STK-12,Sticky,Sticky note hotkey,P1,TT-287,public-web: https://help.ticktick.com/articles/6444c7988506e195a1e6a198,Global hotkey to create a sticky note.
+TSK-56,Task,Comment as private note,P2,TT-295,public-web: https://help.ticktick.com/articles/6444c9708506e195a1e6a56c,Comment as a private note surface (no collaboration).
+IMP-11,ImportExport,Share task as text/image,P1,TT-296,public-web: https://help.ticktick.com/articles/6444c9708506e195a1e6a56c,Share a task as text/image via the system share sheet.
+DAT-16,Data,Data backup,P1,TT-298,public-web: https://help.ticktick.com/articles/6444c8818506e195a1e6a3a1,Full local backup; REQ-DAT-004 already covers JSON backup.
+DAT-17,Data,Import backup,P1,TT-299,public-web: https://help.ticktick.com/articles/6444c8818506e195a1e6a3a1,Restore from a backup file.
+IMP-12,ImportExport,Import from other apps,P1,TT-300,public-web: https://help.ticktick.com/articles/6444c8918506e195a1e6a3c5,Import from other apps; REQ-DAT-005 covers CSV/iCal/Markdown only.
+IMP-13,ImportExport,Import Apple Reminders,P2,TT-301,public-web: https://help.ticktick.com/articles/6444c8918506e195a1e6a3c5,Import Apple Reminders.
+IMP-11,ImportExport,Share task,P1,TT-342,public-web: https://help.ticktick.com/articles/6444c9708506e195a1e6a56c,Duplicate of TT-296; do not create a second backlog item.
+VIEW-37,View,Hover actions,P0,TT-345,ui-audit: docs/research/TICKTICK_UI_AUDIT.md,Row hover actions; REQ prose already mentions hover toolbars.

@@ -1,0 +1,352 @@
+public_id,public_feature,public_domain,mapped_static_id,mapping_confidence,union_status,notes
+TT-001,Global quick add,Capture & Quick Add,SHE-02; SET-25,high,already-covered,Global hotkey + Quick Add window; SET-25 covers shortcut config. Priority: public P0 vs GAP P1.
+TT-002,Inline add bar,Capture & Quick Add,TSK-02; SET-22; SET-23,exact,already-covered,Inline add bar + show/hide preferences.
+TT-003,Description while adding (Shift+Enter),Capture & Quick Add,TSK-05,medium,duplicate-with-different-scope,Shift+Enter is documented in static §6.1 but has no feature row; description field itself is TSK-05.
+TT-004,Quick-add metadata chips,Capture & Quick Add,TSK-49,high,already-covered,TSK-49 UI note explicitly mentions parsed chips shown inline. Priority: public P0 vs GAP P1.
+TT-005,Natural-language date parsing,Capture & Quick Add,TSK-50,exact,already-covered,Natural-language date parser (TTNLPDateParser).
+TT-006,Smart recognition toggle,Capture & Quick Add,TSK-49,medium,duplicate-with-different-scope,'Smart Recognition' toggle appears in static §4 preferences but has no dedicated row/AC. Priority: public P0 vs GAP P1.
+TT-007,Task defaults,Capture & Quick Add,ORG-09; REM-08; REM-09,medium,duplicate-with-different-scope,"Default list/reminders covered; default priority/tag/date modes are only in static §4 prose, no row. Priority: public P1 vs GAP P0."
+TT-008,Quick-add dropdown actions,Capture & Quick Add,—,none,new-feature,Quick-add row action dropdown not inventoried. No static ID in the 596-row inventory.
+TT-009,Input box style,Capture & Quick Add,SET-24,exact,already-covered,Input box setting. Priority: public P2 vs GAP P1.
+TT-010,Add from template,Capture & Quick Add,TPL-02,exact,already-covered,Add from template.
+TT-011,Paste multiple tasks,Capture & Quick Add,TSK-23,exact,already-covered,"Paste multiple tasks, one per line."
+TT-012,Add via email,Capture & Quick Add,INT-14,exact,out-of-scope-cut,Email-to-task is cloud; INT-14 is Cut.
+TT-013,Add via Siri / Shortcuts,Capture & Quick Add,AUT-01,high,already-covered,AppIntents add task; exact Mac Siri behavior still unverified.
+TT-014,Add via URL scheme,Capture & Quick Add,AUT-18,high,already-covered,URL scheme ticktick:// / dida://.
+TT-015,macOS Services: Add to TickTick,Capture & Quick Add,AUT-23,exact,already-covered,Services menu 'Add to TickTick'.
+TT-016,Add via widget,Capture & Quick Add,AUT-19; AUT-21,medium,duplicate-with-different-scope,Widgets exist but 'add task from widget' is not a separate row.
+TT-017,Add via WeChat (CN),Capture & Quick Add,—,none,out-of-scope-cut,China-only WeChat capture channel.
+TT-018,Add via Telegram,Capture & Quick Add,—,none,out-of-scope-cut,Cloud Telegram integration.
+TT-019,Voice add,Capture & Quick Add,—,none,out-of-scope-cut,Voice capture is mobile-oriented; no Mac row.
+TT-020,AI voice capture,Capture & Quick Add,AI-01,medium,out-of-scope-cut,Cloud AI voice capture.
+TT-021,AI assistant task creation,Capture & Quick Add,AI-03,medium,out-of-scope-cut,Cloud AI task creation.
+TT-022,Duplicate task,Capture & Quick Add,TSK-19,exact,already-covered,Duplicate task. Priority: public P0 vs GAP P1.
+TT-023,Convert note to task,Capture & Quick Add,TSK-26,exact,already-covered,Note → task conversion.
+TT-024,Task title,Task & Detail,TSK-01,exact,already-covered,Task title.
+TT-025,Task description,Task & Detail,TSK-05,exact,already-covered,Task description / note body.
+TT-026,Rich text formatting,Task & Detail,TSK-05,high,already-covered,Static row states multi-line rich text with Markdown rendering. Priority: public P1 vs GAP P0.
+TT-027,Markdown input,Task & Detail,TSK-05; NOTE-04,high,already-covered,Markdown input for task description and notes. Priority: public P1 vs GAP P0.
+TT-028,Slash command menu,Task & Detail,NOTE-04,high,duplicate-with-different-scope,Static mentions slash commands for the note editor only; task-description slash menu is not specified.
+TT-029,Collapsible headings,Task & Detail,—,none,new-feature,Collapsible headings not in static inventory. No static ID in the 596-row inventory.
+TT-030,Task links,Task & Detail,TSK-34; TSK-36,high,already-covered,Task deep link + related-task link.
+TT-031,Check items / subtasks,Task & Detail,SUB-01; SUB-02,exact,already-covered,Subtasks and lightweight checklist items.
+TT-032,Checklist item reminder,Task & Detail,SUB-04,exact,already-covered,Checklist item reminder.
+TT-033,Five-level subtasks,Task & Detail,SUB-13,exact,already-covered,Nested subtasks (5 levels).
+TT-034,Expand/collapse subtasks,Task & Detail,TSK-32,exact,already-covered,Collapse/expand all subtasks. Priority: public P0 vs GAP P1.
+TT-035,Link/unlink parent task,Task & Detail,TSK-35,exact,already-covered,Link/unlink parent task.
+TT-036,Drag to make subtask,Task & Detail,TSK-31,medium,duplicate-with-different-scope,Indent/hierarchy row exists; drag-to-reparent interaction is not specified.
+TT-037,Four priority levels,Task & Detail,TSK-11,exact,already-covered,Four priority levels.
+TT-038,Due date and time,Task & Detail,TSK-07; TSK-10,exact,already-covered,Due date + time.
+TT-039,All-day task,Task & Detail,TSK-09,exact,already-covered,All-day task.
+TT-040,Duration (start and end),Task & Detail,TSK-08,exact,already-covered,Start/end duration. Priority: public P0 vs GAP P1.
+TT-041,Multi-day duration,Task & Detail,TSK-08,medium,duplicate-with-different-scope,End date exists; multi-day span display rules are not specified. Priority: public P0 vs GAP P1.
+TT-042,Move to list,Task & Detail,TSK-21,exact,already-covered,Move task to another list.
+TT-043,Tags,Task & Detail,TAG-02,exact,already-covered,Tag a task.
+TT-044,Pin task,Task & Detail,TSK-29,exact,already-covered,Pin task. Priority: public P1 vs GAP P0.
+TT-045,Progress percentage,Task & Detail,TSK-12,exact,already-covered,Progress percentage.
+TT-046,Attachments,Task & Detail,ATT-01,exact,already-covered,Attachments.
+TT-047,Comments,Task & Detail,TSK-38; CLB-05,exact,out-of-scope-cut,Comments are collaboration; both static rows are Cut. Priority: public P2 vs GAP Cut.
+TT-048,Copy task link,Task & Detail,TSK-34,high,already-covered,Copy task link / deep link.
+TT-049,Save as template,Task & Detail,TPL-01,exact,already-covered,Save task as template.
+TT-050,Task activities,Task & Detail,TSK-37,exact,already-covered,Task activity history. Priority: public P2 vs GAP P1.
+TT-051,Won't do,Task & Detail,TSK-43,exact,already-covered,Won't Do terminal state. Priority: public P1 vs GAP P0.
+TT-052,Restart abandoned task,Task & Detail,TSK-15,medium,duplicate-with-different-scope,Reopen completed task; 'restart abandoned' wording differs. Priority: public P1 vs GAP P0.
+TT-053,Convert to note,Task & Detail,TSK-25,exact,already-covered,Task → note conversion.
+TT-054,Start focus from task,Task & Detail,FOC-16,exact,already-covered,Start focus from task.
+TT-055,Customizable detail action menu,Task & Detail,—,none,new-feature,Customizable detail action menu not inventoried. No static ID in the 596-row inventory.
+TT-056,Task kind,Task & Detail,TSK-28,exact,already-covered,Task vs note kind attribute.
+TT-057,Floating / unscheduled task,Task & Detail,TSK-07,low,duplicate-with-different-scope,Floating/unscheduled means no due date; only implied by clearing TSK-07.
+TT-058,Note indicator,Task & Detail,VIEW-28,high,already-covered,Item icons include task/note indicator. Priority: public P0 vs GAP P1.
+TT-059,Checkbox completion,Task & Detail,TSK-14; TSK-45,exact,already-covered,Checkbox completion.
+TT-060,Complete multiple tasks,Task & Detail,TSK-22; VIEW-35,medium,duplicate-with-different-scope,Batch complete is part of multi-select but no explicit AC.
+TT-061,Undo / redo,Task & Detail,—,none,new-feature,Global Undo/Redo exists only in the static menu inventory and UX_FLOWS shortcut table; no feature row and no requirement. No static ID in the 596-row inventory.
+TT-062,Task default reminder,Task & Detail,REM-08; REM-09,high,already-covered,Default reminders for all-day/timed tasks.
+TT-063,Daily repeat,Recurrence,REC-02,exact,already-covered,Daily repeat.
+TT-064,Weekly repeat,Recurrence,REC-02,exact,already-covered,Weekly repeat.
+TT-065,Monthly repeat,Recurrence,REC-02,exact,already-covered,Monthly repeat.
+TT-066,Yearly repeat,Recurrence,REC-02; REC-06,exact,already-covered,Yearly repeat.
+TT-067,Custom repeat interval,Recurrence,REC-03,exact,already-covered,Every N days/weeks/months/years.
+TT-068,Repeat by due date,Recurrence,REC-09,exact,already-covered,Repeat by due date.
+TT-069,Repeat by completion date,Recurrence,REC-09,exact,already-covered,Repeat by completion date.
+TT-070,Repeat by specific dates,Recurrence,—,none,new-feature,Repeat on specific dates is not in the static inventory (only interval rules). No static ID in the 596-row inventory.
+TT-071,Repeat ends on date,Recurrence,REC-08,exact,already-covered,End by date.
+TT-072,Repeat ends after N occurrences,Recurrence,REC-08,exact,already-covered,End after N occurrences.
+TT-073,Edit single occurrence,Recurrence,REC-12,exact,already-covered,Edit single occurrence.
+TT-074,Show all repeat cycles,Recurrence,REC-15,exact,already-covered,Show future cycles.
+TT-075,Remove repeat,Recurrence,REC-01,medium,duplicate-with-different-scope,'Repeat: none' covers setting none; removing a rule from an existing task is not separately specified.
+TT-076,Repeat preview text,Recurrence,REC-28,exact,already-covered,Human-readable repeat preview. Priority: public P0 vs GAP P1.
+TT-077,Workday / holiday repeat,Recurrence,REC-19; REC-20,exact,already-covered,Workday/last-workday repeat.
+TT-078,Lunar repeat,Recurrence,REC-21,exact,already-covered,Lunar repeat.
+TT-079,Ebbinghaus repeat,Recurrence,—,none,new-feature,Ebbinghaus repeat not in static inventory. No static ID in the 596-row inventory.
+TT-080,Repeat calendar default,Recurrence,REC-09,exact,already-covered,Calendar default anchor.
+TT-081,Repeat on countdowns,Recurrence,CNT-06,exact,already-covered,Repeat countdown. Priority: public P1 vs GAP P2.
+TT-082,Multiple reminders,Reminders & Notifications,REM-03,exact,already-covered,Multiple reminders. Priority: public P0 vs GAP P1.
+TT-083,Custom reminder time,Reminders & Notifications,REM-04,exact,already-covered,Custom reminder time.
+TT-084,Default reminder,Reminders & Notifications,REM-08; REM-09,exact,already-covered,Default reminders.
+TT-085,Reminder pop-up actions,Reminders & Notifications,REM-15; REM-17,high,already-covered,Close/dismiss and remind-later actions. Priority: public P0 vs GAP P1.
+TT-086,System notification outside app,Reminders & Notifications,REM-11,high,already-covered,System notification style. Priority: public P0 vs GAP P1.
+TT-087,Lock-screen notification,Reminders & Notifications,REM-11,medium,duplicate-with-different-scope,"macOS has Notification Center, not a lock screen; same row."
+TT-088,Email reminder,Reminders & Notifications,REM-13,exact,out-of-scope-cut,Email reminder is cloud.
+TT-089,Daily reminder,Reminders & Notifications,—,none,new-feature,Daily digest reminder not in static inventory. No static ID in the 596-row inventory.
+TT-090,Constant reminder,Reminders & Notifications,—,none,new-feature,Constant/repeating reminder not in static inventory. No static ID in the 596-row inventory.
+TT-091,End-time reminder,Reminders & Notifications,REM-06,exact,already-covered,End-date reminder.
+TT-092,Location reminder,Reminders & Notifications,—,none,out-of-scope-cut,Location reminder is mobile-only.
+TT-093,Reminder ringtone,Reminders & Notifications,REM-12,exact,already-covered,Reminder ringtone. Priority: public P1 vs GAP P2.
+TT-094,Priority-based ringtone,Reminders & Notifications,—,none,new-feature,Priority-based ringtone not in static inventory. No static ID in the 596-row inventory.
+TT-095,Notification permission settings,Reminders & Notifications,REM-20,exact,already-covered,Notification permission troubleshooting.
+TT-096,Snooze duration,Reminders & Notifications,REM-10,high,already-covered,Snooze; duration presets are in static §10 notification model. Priority: public P1 vs GAP P0.
+TT-097,WeChat reminder (CN),Reminders & Notifications,—,none,out-of-scope-cut,WeChat reminder is cloud/CN-only.
+TT-098,Checklist item reminder,Reminders & Notifications,SUB-04,exact,already-covered,Checklist item reminder.
+TT-099,Notification deep link,Reminders & Notifications,TSK-34,medium,duplicate-with-different-scope,Deep link exists; notification-click deep link is not a separate AC. Priority: public P0 vs GAP P1.
+TT-100,Regular lists,Organization,ORG-01,exact,already-covered,Regular list.
+TT-101,Smart lists,Organization,FLT-01; FLT-02,high,already-covered,Built-in + custom smart lists.
+TT-102,Inbox,Organization,ORG-24,exact,already-covered,Inbox.
+TT-103,Folders / project groups,Organization,ORG-20,exact,already-covered,Folder / project group. Priority: public P1 vs GAP P0.
+TT-104,Create folder by dragging,Organization,—,none,new-feature,Create folder by dragging one list onto another is not inventoried. No static ID in the 596-row inventory.
+TT-105,List color,Organization,ORG-04,exact,already-covered,List color.
+TT-106,List emoji icon,Organization,—,none,new-feature,List emoji icon not in static inventory. No static ID in the 596-row inventory.
+TT-107,List background,Organization,—,none,new-feature,List background is mobile-only (public mac_support=No). No static ID in the 596-row inventory.
+TT-108,List sort type,Organization,ORG-07,exact,already-covered,List sort type. Priority: public P0 vs GAP P1.
+TT-109,List view mode,Organization,ORG-06,exact,already-covered,List view mode.
+TT-110,Close / archive list,Organization,ORG-13; ORG-14,exact,already-covered,Archive/unarchive list.
+TT-111,Mute list,Organization,ORG-31,exact,out-of-scope-cut,Mute list is shared-list notification setting. Priority: public P1 vs GAP Cut.
+TT-112,Show list in smart list,Organization,ORG-11,exact,already-covered,Show list in smart list.
+TT-113,Tags,Organization,TAG-01,exact,already-covered,Tags.
+TT-114,Nested tags,Organization,TAG-07,exact,already-covered,Nested tags. Priority: public P1 vs GAP P2.
+TT-115,Tag sorting,Organization,TAG-10,exact,already-covered,Tag order.
+TT-116,Tag color,Organization,TAG-03,exact,already-covered,Tag color. Priority: public P1 vs GAP P0.
+TT-117,Normal filter,Organization,FLT-02; FLT-01,medium,duplicate-with-different-scope,Basic vs advanced filter split is not modeled; both map to custom filter. Priority: public P1 vs GAP P0.
+TT-118,Advanced filter,Organization,FLT-03; FLT-04,exact,already-covered,Advanced filter + condition builder. Priority: public P1 vs GAP P0.
+TT-119,Filter preview,Organization,—,none,new-feature,Filter preview (match count before save) not inventoried. No static ID in the 596-row inventory.
+TT-120,Filter sorting,Organization,FLT-15,exact,already-covered,Filter sort/view settings.
+TT-121,Custom groups / sections,Organization,ORG-17,exact,already-covered,Custom groups/sections. Priority: public P1 vs GAP P0.
+TT-122,Smart groups,Organization,—,none,new-feature,Smart groups (dynamic grouping without manual sections) not inventoried. No static ID in the 596-row inventory.
+TT-123,Group by time buckets,Organization,VIEW-14,high,already-covered,Group by time buckets. Priority: public P1 vs GAP P0.
+TT-124,Group by priority,Organization,VIEW-14,exact,already-covered,Group by priority. Priority: public P1 vs GAP P0.
+TT-125,Group by tag,Organization,VIEW-14,exact,already-covered,Group by tag. Priority: public P1 vs GAP P0.
+TT-126,Group by created time,Organization,VIEW-14,medium,already-covered,Group by created time; static row lists list/date/priority/tag/assignee. Priority: public P1 vs GAP P0.
+TT-127,Group by assignee,Organization,VIEW-14,exact,out-of-scope-cut,Assignee grouping is collaboration-only. Priority: public Cut vs GAP P0.
+TT-128,Drag tasks between lists/sections,Organization,—,none,new-feature,Drag tasks between lists/sections is a distinct interaction; static only has in-list reorder (TSK-30) and move dialog (TSK-21). No static ID in the 596-row inventory.
+TT-129,Drag onto smart list sets date,Organization,—,none,new-feature,Drag onto smart list to set date not inventoried. No static ID in the 596-row inventory.
+TT-130,Drag onto tag applies tag,Organization,—,none,new-feature,Drag onto tag to apply tag not inventoried. No static ID in the 596-row inventory.
+TT-131,Multi-select,Organization,VIEW-35,exact,already-covered,Multi-select.
+TT-132,Batch edit toolbar,Organization,TSK-22,high,already-covered,Batch edit toolbar.
+TT-133,Batch complete/delete/move,Organization,TSK-22; TSK-17,high,already-covered,Batch complete/delete/move. Priority: public P1 vs GAP P0.
+TT-134,Calendar batch operations,Organization,CAL-32,low,new-feature,Calendar batch operations are a documented Mac limitation; not modeled as a row. Priority: public P2 vs GAP P1. No static ID in the 596-row inventory.
+TT-135,List/task activities,Organization,ORG-26; TSK-37,exact,already-covered,List/task activity log. Priority: public P2 vs GAP P1.
+TT-136,Trash,Organization,ORG-33,exact,already-covered,Trash.
+TT-137,Completed list,Organization,ORG-34,exact,already-covered,Completed list.
+TT-138,Won't do list,Organization,ORG-35,exact,already-covered,Won't Do list.
+TT-139,All tasks,Organization,ORG-25,exact,already-covered,All Lists aggregate.
+TT-140,Assigned to me,Organization,CLB-04,exact,out-of-scope-cut,Assigned to me is collaboration.
+TT-141,List view,Views,VIEW-01,exact,already-covered,List view.
+TT-142,Kanban view,Views,VIEW-03,exact,already-covered,Kanban view.
+TT-143,Timeline view,Views,VIEW-09,exact,already-covered,Timeline view.
+TT-144,Switch view per list,Views,VIEW-13,exact,already-covered,Per-list view profiles.
+TT-145,View switcher in list menu,Views,ORG-06; VIEW-13,medium,already-covered,View switcher in list menu.
+TT-146,Group & sort menu,Views,VIEW-14; VIEW-15,exact,already-covered,Group & sort menu.
+TT-147,Manual drag sorting,Views,VIEW-18,exact,already-covered,Manual drag sorting. Priority: public P0 vs GAP P1.
+TT-148,Pin in list view,Views,TSK-29,exact,already-covered,Pin in list view. Priority: public P1 vs GAP P0.
+TT-149,Batch editing in list view,Views,VIEW-35,exact,already-covered,Batch editing in list view.
+TT-150,Separate mobile/desktop views,Views,VIEW-13,low,duplicate-with-different-scope,Separate mobile/desktop view profiles; static has per-list profiles only. Priority: public P2 vs GAP P1.
+TT-151,Kanban sections,Views,VIEW-04; VIEW-07,exact,already-covered,Kanban sections/columns.
+TT-152,Kanban section colors,Views,—,none,new-feature,Kanban section colors not inventoried. No static ID in the 596-row inventory.
+TT-153,Kanban drag and sort,Views,VIEW-07,exact,already-covered,Kanban drag and sort.
+TT-154,Kanban add task,Views,VIEW-04,exact,already-covered,Kanban add task. Priority: public P0 vs GAP P1.
+TT-155,Kanban group & sort,Views,VIEW-05; VIEW-14,medium,already-covered,Kanban group & sort. Priority: public P1 vs GAP P0.
+TT-156,Timeline add task,Views,VIEW-09,exact,already-covered,Timeline add task.
+TT-157,Timeline schedule tasks,Views,VIEW-09; CAL-11,high,already-covered,Timeline schedule tasks. Priority: public P1 vs GAP P0.
+TT-158,Timeline drag duration,Views,CAL-12,high,already-covered,Timeline drag duration.
+TT-159,Timeline display ratio,Views,VIEW-10,exact,already-covered,Timeline zoom / display ratio. Priority: public P1 vs GAP P2.
+TT-160,Timeline scroll,Views,VIEW-10,low,duplicate-with-different-scope,Timeline scroll behavior is not a separate row. Priority: public P1 vs GAP P2.
+TT-161,Timeline arrange tasks,Views,VIEW-09; VIEW-11,medium,already-covered,Timeline arrange tasks.
+TT-162,Timeline group list,Views,VIEW-11,exact,already-covered,Timeline group list. Priority: public P1 vs GAP P2.
+TT-163,Day view,Calendar,CAL-05,exact,already-covered,Day view. Priority: public P1 vs GAP P0.
+TT-164,Week view,Calendar,CAL-04,exact,already-covered,Week view. Priority: public P1 vs GAP P0.
+TT-165,Month view,Calendar,CAL-03,exact,already-covered,Month view. Priority: public P1 vs GAP P0.
+TT-166,Year view,Calendar,CAL-01,exact,already-covered,Year view. Priority: public P1 vs GAP P2.
+TT-167,Agenda view,Calendar,CAL-08,exact,already-covered,Agenda view.
+TT-168,Multi-day view,Calendar,CAL-06,exact,already-covered,3-day / multi-day view.
+TT-169,Multi-week view,Calendar,CAL-07,exact,already-covered,Multi-week view. Priority: public P1 vs GAP P2.
+TT-170,Mini month picker,Calendar,CAL-33,exact,already-covered,Mini month picker.
+TT-171,Lunar dates,Calendar,CAL-24,exact,already-covered,Lunar dates.
+TT-172,Year heatmap,Calendar,CAL-02,exact,already-covered,Year heatmap.
+TT-173,Modern calendar style,Calendar,CAL-17,exact,already-covered,Modern calendar style. Priority: public P1 vs GAP P2.
+TT-174,Show all repeat cycles,Calendar,REC-15,exact,already-covered,Show all repeat cycles.
+TT-175,Drag to reschedule,Calendar,CAL-11,exact,already-covered,Drag to reschedule.
+TT-176,Drag to change duration,Calendar,CAL-12,exact,already-covered,Drag to change duration.
+TT-177,Option-drag duplicate,Calendar,—,none,new-feature,Option-drag duplicate not inventoried. No static ID in the 596-row inventory.
+TT-178,Show checkboxes with Option,Calendar,CAL-19,high,duplicate-with-different-scope,Checkbox display exists; Option-key modifier is not specified.
+TT-179,Arrow-key date navigation,Calendar,CAL-35,medium,already-covered,Date range navigation; arrow-key behavior not specified.
+TT-180,Shift-scroll horizontal,Calendar,—,none,new-feature,Shift-scroll horizontal navigation not inventoried. No static ID in the 596-row inventory.
+TT-181,Command-scroll zoom,Calendar,CAL-14,medium,already-covered,Calendar zoom; Command-scroll modifier not specified. Priority: public P1 vs GAP P2.
+TT-182,Split view,Calendar,SHE-15,exact,already-covered,Split view (list + calendar).
+TT-183,Calendar filter lists,Calendar,CAL-16,exact,already-covered,Calendar filter lists.
+TT-184,Calendar color options,Calendar,CAL-18,exact,already-covered,Calendar color options.
+TT-185,Additional time zone,Calendar,CAL-28,exact,already-covered,Additional time zone.
+TT-186,Calendar view options,Calendar,CAL-31,exact,already-covered,Calendar display options.
+TT-187,Postpone tasks,Calendar,TSK-44,exact,already-covered,Postpone task.
+TT-188,Calendar subscriptions,Calendar,INT-08; INT-10,exact,out-of-scope-cut,Calendar subscriptions are cloud/account-based.
+TT-189,Show tasks with calendar,Calendar,CAL-16,medium,duplicate-with-different-scope,Show/hide lists in calendar covers visibility; 'show tasks with calendar' wording differs.
+TT-190,All-day lane,Calendar,CAL-13,exact,already-covered,All-day lane. Priority: public P0 vs GAP P1.
+TT-191,Current-time indicator,Calendar,—,none,new-feature,Current-time indicator not inventoried. No static ID in the 596-row inventory.
+TT-192,Today / previous / next controls,Calendar,CAL-34,exact,already-covered,Today / previous / next. Priority: public P0 vs GAP P1.
+TT-193,Calendar add button,Calendar,—,none,new-feature,Calendar add button not inventoried. No static ID in the 596-row inventory.
+TT-194,Calendar view menu,Calendar,CAL-09,exact,already-covered,Calendar view menu.
+TT-195,Calendar more menu,Calendar,CAL-32,medium,duplicate-with-different-scope,More menu vs item context actions; scope differs.
+TT-196,Global search,"Search, Filter & Sort",SRCH-01,exact,already-covered,Global search.
+TT-197,Search scope,"Search, Filter & Sort",SRCH-03,high,already-covered,Search scope/result grouping. Priority: public P0 vs GAP P1.
+TT-198,Search result filters,"Search, Filter & Sort",—,none,new-feature,Search result filters (narrow by list/tag/priority/date) not inventoried. No static ID in the 596-row inventory.
+TT-199,Save search as filter,"Search, Filter & Sort",FLT-16,exact,already-covered,Save search as filter.
+TT-200,Search empty state,"Search, Filter & Sort",SRCH-06,exact,already-covered,Search empty state.
+TT-201,Sort by date,"Search, Filter & Sort",VIEW-15,exact,already-covered,Sort by date.
+TT-202,Sort by priority,"Search, Filter & Sort",VIEW-15,exact,already-covered,Sort by priority.
+TT-203,Sort by title,"Search, Filter & Sort",VIEW-15,exact,already-covered,Sort by title. Priority: public P1 vs GAP P0.
+TT-204,Sort by created time,"Search, Filter & Sort",VIEW-15,exact,already-covered,Sort by created time. Priority: public P1 vs GAP P0.
+TT-205,Sort by modified time,"Search, Filter & Sort",VIEW-15,exact,already-covered,Sort by modified time. Priority: public P1 vs GAP P0.
+TT-206,Custom/manual sort,"Search, Filter & Sort",VIEW-18,exact,already-covered,Custom/manual sort. Priority: public P0 vs GAP P1.
+TT-207,Sort direction,"Search, Filter & Sort",VIEW-16,exact,already-covered,Sort direction.
+TT-208,Restore default order,"Search, Filter & Sort",VIEW-17,exact,already-covered,Restore default order. Priority: public P1 vs GAP P2.
+TT-209,Filter empty state,"Search, Filter & Sort",ONB-09,medium,duplicate-with-different-scope,Generic empty-state guidance; per-filter empty state is not specified.
+TT-210,Search CJK/pinyin,"Search, Filter & Sort",SRCH-07,exact,already-covered,Pinyin/CJK search.
+TT-211,Habit tracker module,Habit,HAB-01,exact,already-covered,Habit module.
+TT-212,Habit gallery,Habit,—,none,new-feature,Habit gallery (preset habit templates) not inventoried. No static ID in the 596-row inventory.
+TT-213,Custom habit,Habit,HAB-02; HAB-03,exact,already-covered,Create/edit custom habit.
+TT-214,Habit frequency,Habit,HAB-10,exact,already-covered,Habit frequency.
+TT-215,Habit goal and unit,Habit,HAB-11; HAB-12,exact,already-covered,Habit goal and unit.
+TT-216,Habit reminder,Habit,HAB-14,exact,already-covered,Habit reminder.
+TT-217,Manual check-in,Habit,HAB-07,exact,already-covered,Manual check-in.
+TT-218,Automatic check-in,Habit,—,none,new-feature,Automatic check-in not inventoried. No static ID in the 596-row inventory.
+TT-219,Complete all,Habit,—,none,new-feature,'Complete all' habit action not inventoried. No static ID in the 596-row inventory.
+TT-220,Habit sections,Habit,HAB-16,exact,already-covered,Habit sections.
+TT-221,Habit statistics,Habit,HAB-20,exact,already-covered,Habit statistics.
+TT-222,Habit heatmap,Habit,—,none,new-feature,Habit year heatmap not inventoried. No static ID in the 596-row inventory.
+TT-223,Habit weekly/monthly review,Habit,HAB-24,medium,duplicate-with-different-scope,Habit cycles view; weekly/monthly review framing differs. Priority: public P1 vs GAP P2.
+TT-224,Habit records,Habit,HAB-09; HAB-22,exact,already-covered,Habit records/log. Priority: public P2 vs GAP P1.
+TT-225,Archive habit,Habit,HAB-04,exact,already-covered,Archive/end habit.
+TT-226,Reorder habit,Habit,—,none,new-feature,Reorder habit not inventoried. No static ID in the 596-row inventory.
+TT-227,Habit streaks,Habit,HAB-20,exact,already-covered,Streaks are part of habit statistics.
+TT-228,Habit widget,Habit,HAB-30,exact,already-covered,Habit widget. Priority: public P1 vs GAP P2.
+TT-229,Pomodoro timer,Focus & Pomodoro,FOC-02,exact,already-covered,Pomodoro timer.
+TT-230,Stopwatch mode,Focus & Pomodoro,FOC-03,exact,already-covered,Stopwatch.
+TT-231,Timer presets,Focus & Pomodoro,FOC-32,exact,already-covered,Timer presets.
+TT-232,Auto pomodoro / auto break,Focus & Pomodoro,FOC-09,exact,already-covered,Auto pomodoro / auto break.
+TT-233,Daily focus goal,Focus & Pomodoro,FOC-27,exact,already-covered,Daily focus goal.
+TT-234,White noise,Focus & Pomodoro,FOC-11,exact,already-covered,White noise.
+TT-235,Full-screen focus,Focus & Pomodoro,FOC-12,exact,already-covered,Immersive/full-screen focus.
+TT-236,Floating focus window,Focus & Pomodoro,FOC-13,exact,already-covered,Floating focus window. Priority: public P1 vs GAP P2.
+TT-237,Strict mode,Focus & Pomodoro,FOC-29,medium,duplicate-with-different-scope,End focus when switching apps approximates strict mode.
+TT-238,Focus note,Focus & Pomodoro,FOC-20,exact,already-covered,Focus note. Priority: public P1 vs GAP P2.
+TT-239,Edit focus duration,Focus & Pomodoro,FOC-24,exact,already-covered,Edit focus duration. Priority: public P1 vs GAP P2.
+TT-240,Focus statistics,Focus & Pomodoro,FOC-26,exact,already-covered,Focus statistics.
+TT-241,Focus records,Focus & Pomodoro,FOC-21,exact,already-covered,Focus records.
+TT-242,Start focus from task,Focus & Pomodoro,FOC-16,exact,already-covered,Start focus from task.
+TT-243,Start focus from reminder,Focus & Pomodoro,—,none,new-feature,Start focus from a reminder pop-up not inventoried. No static ID in the 596-row inventory.
+TT-244,Focus widget,Focus & Pomodoro,AUT-21,high,already-covered,Focus widget. Priority: public P1 vs GAP P2.
+TT-245,Apple Health sync,Focus & Pomodoro,—,none,out-of-scope-cut,Apple Health sync is mobile-centric/cloud.
+TT-246,Common focus presets,Focus & Pomodoro,FOC-32,high,duplicate-with-different-scope,Common focus presets overlap timer presets. Priority: public P2 vs GAP P1.
+TT-247,Countdown module,Countdown,CNT-01,exact,already-covered,Countdown module. Priority: public P1 vs GAP P2.
+TT-248,Add countdown,Countdown,CNT-02,exact,already-covered,Add countdown. Priority: public P1 vs GAP P2.
+TT-249,Lunar countdown date,Countdown,—,none,new-feature,Lunar countdown date not inventoried. No static ID in the 596-row inventory.
+TT-250,Repeat countdown,Countdown,CNT-06,exact,already-covered,Repeat countdown. Priority: public P1 vs GAP P2.
+TT-251,Countdown reminder,Countdown,—,none,new-feature,Countdown reminder not inventoried. No static ID in the 596-row inventory.
+TT-252,Countdown styles,Countdown,CNT-08,exact,already-covered,Countdown styles/background.
+TT-253,Countdown notes,Countdown,CNT-10,exact,already-covered,Countdown note. Priority: public P1 vs GAP P2.
+TT-254,Show age,Countdown,CNT-13,exact,already-covered,Show age on birthday.
+TT-255,Counting mode,Countdown,CNT-11,exact,already-covered,Count up / count down mode. Priority: public P1 vs GAP P2.
+TT-256,Day calculation option,Countdown,CNT-11,high,already-covered,Day Calculation Mode is in the CNT-11 evidence.
+TT-257,Show countdown in smart list,Countdown,CNT-17,exact,already-covered,Countdown in list rows. Priority: public P1 vs GAP P2.
+TT-258,Show countdown on calendar,Countdown,CNT-12,exact,already-covered,Countdown in calendar. Priority: public P1 vs GAP P2.
+TT-259,Pin / archive / delete countdown,Countdown,CNT-03; CNT-04; CNT-05,exact,already-covered,Pin/archive/delete countdown. Priority: public P1 vs GAP P2.
+TT-260,Countdown groups,Countdown,—,none,new-feature,Countdown groups not inventoried. No static ID in the 596-row inventory.
+TT-261,Countdown widget,Countdown,CNT-16,exact,already-covered,Countdown widget. Priority: public P1 vs GAP P2.
+TT-262,Eisenhower matrix module,Eisenhower Matrix,MTX-01,exact,already-covered,Eisenhower matrix module. Priority: public P1 vs GAP P2.
+TT-263,Default matrix rule,Eisenhower Matrix,MTX-07,high,already-covered,Default matrix rule. Priority: public P1 vs GAP P2.
+TT-264,Time + priority rule,Eisenhower Matrix,MTX-07,exact,already-covered,Time + priority rule. Priority: public P1 vs GAP P2.
+TT-265,Custom matrix rules,Eisenhower Matrix,MTX-07,exact,already-covered,Custom matrix rules. Priority: public P1 vs GAP P2.
+TT-266,Multiple matrix views,Eisenhower Matrix,MTX-06; MTX-08,exact,already-covered,Multiple matrix views/profiles. Priority: public P1 vs GAP P2.
+TT-267,Drag between quadrants,Eisenhower Matrix,MTX-09,exact,already-covered,Drag between quadrants. Priority: public P1 vs GAP P2.
+TT-268,Add task in quadrant,Eisenhower Matrix,MTX-11,exact,already-covered,Add task in quadrant. Priority: public P1 vs GAP P2.
+TT-269,Completed section in quadrant,Eisenhower Matrix,—,none,new-feature,Completed section inside a quadrant not inventoried. No static ID in the 596-row inventory.
+TT-270,Matrix widget,Eisenhower Matrix,MTX-12,exact,already-covered,Matrix widget. Priority: public P1 vs GAP P2.
+TT-271,Matrix assignee filter,Eisenhower Matrix,—,none,out-of-scope-cut,Assignee filter is collaboration.
+TT-272,Notes module,"Notes, Summary & Templates",NOTE-01,exact,already-covered,Notes module.
+TT-273,Note editor,"Notes, Summary & Templates",NOTE-03; NOTE-04,exact,already-covered,Note editor.
+TT-274,Note list / kanban,"Notes, Summary & Templates",NOTE-02,high,already-covered,Note list; kanban variant not specified.
+TT-275,Templates,"Notes, Summary & Templates",TPL-03,exact,already-covered,Task vs note template.
+TT-276,Template gallery,"Notes, Summary & Templates",—,none,new-feature,Template gallery not inventoried. No static ID in the 596-row inventory.
+TT-277,Summary view,"Notes, Summary & Templates",SUM-01,exact,already-covered,Summary view.
+TT-278,Summary filters,"Notes, Summary & Templates",—,none,new-feature,Summary filters not inventoried. No static ID in the 596-row inventory.
+TT-279,Insert summary,"Notes, Summary & Templates",SUM-07,exact,already-covered,Insert summary.
+TT-280,Summary content and format,"Notes, Summary & Templates",SUM-05,high,already-covered,Summary content and format. Priority: public P2 vs GAP P1.
+TT-281,Export summary,"Notes, Summary & Templates",SUM-08,high,duplicate-with-different-scope,Summary print vs export; scope differs. Priority: public P1 vs GAP P2.
+TT-282,Desktop sticky notes,"Notes, Summary & Templates",STK-01,exact,already-covered,Desktop sticky note. Priority: public P1 vs GAP P2.
+TT-283,Sticky note settings,"Notes, Summary & Templates",STK-02; STK-03; STK-04; STK-05; STK-06; STK-07,exact,already-covered,Sticky settings. Priority: public P1 vs GAP P2.
+TT-284,Pin sticky note,"Notes, Summary & Templates",STK-08,exact,already-covered,Pin sticky note. Priority: public P1 vs GAP P2.
+TT-285,Arrange sticky notes,"Notes, Summary & Templates",STK-06; STK-07,high,duplicate-with-different-scope,Alignment/arrange defaults; explicit arrange command not inventoried.
+TT-286,Single-line sticky note,"Notes, Summary & Templates",STK-11,medium,duplicate-with-different-scope,Collapsed sticky approximates single-line mode.
+TT-287,Sticky note hotkey,"Notes, Summary & Templates",—,none,new-feature,Sticky note hotkey not inventoried. No static ID in the 596-row inventory.
+TT-288,Share list,Collaboration,CLB-01; CLB-02,exact,out-of-scope-cut,Share list by email/link.
+TT-289,Assign task,Collaboration,CLB-04,exact,out-of-scope-cut,Assign task.
+TT-290,Task comments,Collaboration,CLB-05,exact,out-of-scope-cut,Task comments in shared list.
+TT-291,Task activity history,Collaboration,CLB-07,exact,out-of-scope-cut,Activity feed.
+TT-292,Team collaboration,Collaboration,CLB-12,exact,out-of-scope-cut,Team management.
+TT-293,List permission,Collaboration,CLB-03,exact,out-of-scope-cut,Member roles/permissions.
+TT-294,Assigned to me,Collaboration,CLB-04,exact,out-of-scope-cut,Assigned to me.
+TT-295,Comment as private note,Collaboration,—,none,new-feature,Private comment as note surface not inventoried. No static ID in the 596-row inventory.
+TT-296,Share task as text/image,Collaboration,—,none,new-feature,Share task as text/image not inventoried. No static ID in the 596-row inventory.
+TT-297,Copy link to task,Collaboration,TSK-34,high,already-covered,Copy link to task.
+TT-298,Data backup,"Import, Export & Integrations",—,none,new-feature,Full data backup not in static inventory (only 2FA backup codes). No static ID in the 596-row inventory.
+TT-299,Import backup,"Import, Export & Integrations",—,none,new-feature,Restore from backup not in static inventory. No static ID in the 596-row inventory.
+TT-300,Import from other apps,"Import, Export & Integrations",—,none,new-feature,Import from other apps not inventoried (only holiday import). No static ID in the 596-row inventory.
+TT-301,Import Apple Reminders,"Import, Export & Integrations",—,none,new-feature,Import Apple Reminders not inventoried. No static ID in the 596-row inventory.
+TT-302,CSV / iCal exchange,"Import, Export & Integrations",IMP-02,high,duplicate-with-different-scope,Plain text/CSV-like export exists; iCal exchange is not covered.
+TT-303,Calendar subscription,"Import, Export & Integrations",INT-08; INT-10,exact,out-of-scope-cut,Calendar subscription.
+TT-304,Google Calendar integration,"Import, Export & Integrations",INT-05,exact,out-of-scope-cut,Google Calendar.
+TT-305,Outlook Calendar integration,"Import, Export & Integrations",INT-06,exact,out-of-scope-cut,Outlook calendar.
+TT-306,iCloud Calendar integration,"Import, Export & Integrations",INT-03,exact,out-of-scope-cut,iCloud calendar.
+TT-307,Exchange Calendar integration,"Import, Export & Integrations",INT-04,exact,out-of-scope-cut,Exchange calendar.
+TT-308,CalDAV integration,"Import, Export & Integrations",INT-02,exact,out-of-scope-cut,CalDAV.
+TT-309,Local calendar,"Import, Export & Integrations",INT-01,exact,already-covered,Local macOS Calendar read-only display. Priority: public P2 vs GAP P1.
+TT-310,Third-party calendar subscription,"Import, Export & Integrations",INT-08,exact,out-of-scope-cut,Third-party calendar subscription.
+TT-311,Notion integration,"Import, Export & Integrations",INT-12,exact,out-of-scope-cut,Notion integration.
+TT-312,Spark integration,"Import, Export & Integrations",INT-14,exact,out-of-scope-cut,Spark/email integration.
+TT-313,Telegram integration,"Import, Export & Integrations",—,none,out-of-scope-cut,Telegram integration.
+TT-314,MCP server,"Import, Export & Integrations",INT-13,exact,out-of-scope-cut,MCP server.
+TT-315,TickTick CLI,"Import, Export & Integrations",INT-13,exact,out-of-scope-cut,TickTick CLI.
+TT-316,Open API,"Import, Export & Integrations",—,none,out-of-scope-cut,"Open API is a cloud reference surface, not a Mac client feature."
+TT-317,AppleScript support,"Import, Export & Integrations",INT-17; AUT-22,exact,already-covered,AppleScript support.
+TT-318,URL scheme commands,"Import, Export & Integrations",AUT-18,exact,already-covered,URL scheme commands.
+TT-319,Apple Health import,"Import, Export & Integrations",—,none,out-of-scope-cut,Apple Health import is mobile-centric.
+TT-320,Settings window,Settings & Appearance,SET-01,exact,already-covered,Settings window with tabs.
+TT-321,Account pane,Settings & Appearance,SET-02,exact,out-of-scope-cut,Account pane.
+TT-322,Features module toggles,Settings & Appearance,SET-10,exact,already-covered,Feature module toggles.
+TT-323,Smart list visibility,Settings & Appearance,FLT-11; ORG-11,high,already-covered,Smart list visibility settings.
+TT-324,Notifications & permissions,Settings & Appearance,SET-05; REM-20,exact,already-covered,Notifications & permissions.
+TT-325,Date & time settings,Settings & Appearance,SET-11,exact,already-covered,Date & time settings. Priority: public P0 vs GAP P1.
+TT-326,Appearance settings,Settings & Appearance,SET-03,exact,already-covered,Appearance settings.
+TT-327,Themes,Settings & Appearance,SET-14; SET-15,exact,already-covered,Themes and theme color.
+TT-328,Dark mode,Settings & Appearance,SET-12,exact,already-covered,Dark mode / auto dark mode.
+TT-329,Custom dark accent,Settings & Appearance,SET-15,medium,duplicate-with-different-scope,Theme color covers accent; custom dark-only accent is not separate.
+TT-330,Language,Settings & Appearance,SET-17,exact,already-covered,Language.
+TT-331,Font size zoom,Settings & Appearance,SET-18,exact,already-covered,Font size zoom.
+TT-332,Shortcut customization,Settings & Appearance,SET-27,exact,already-covered,Shortcut customization.
+TT-333,Shortcut list,Settings & Appearance,SET-29,exact,already-covered,Shortcut list.
+TT-334,Menu bar item,Settings & Appearance,SHE-09,exact,already-covered,Menu bar item.
+TT-335,Dock tile,Settings & Appearance,SHE-10,exact,already-covered,Dock tile. Priority: public P2 vs GAP P1.
+TT-336,Widgets (macOS),Settings & Appearance,AUT-19; AUT-20; AUT-21,exact,already-covered,macOS widgets.
+TT-337,Siri / App Intents,Settings & Appearance,SET-30; AUT-01,exact,already-covered,Siri / App Intents.
+TT-338,Handoff,Settings & Appearance,AUT-17,high,duplicate-with-different-scope,Public marks Handoff Cut; static has AUT-17 as P2. Priority conflict to resolve. Priority: public Cut vs GAP P2.
+TT-339,Quick note / sticky note,Settings & Appearance,STK-01,high,already-covered,Quick note / sticky note. Priority: public P1 vs GAP P2.
+TT-340,Print task,Settings & Appearance,IMP-05,exact,already-covered,Print task.
+TT-341,Export task,Settings & Appearance,IMP-01,exact,already-covered,Export task.
+TT-342,Share task,Settings & Appearance,—,none,new-feature,Share task duplicates TT-296. No static ID in the 596-row inventory.
+TT-343,Menu bar shortcuts,Settings & Appearance,SHE-09; SET-06,medium,duplicate-with-different-scope,Menu bar item + shortcut settings; dedicated menu-bar shortcut set not modeled. Priority: public P0 vs GAP P1.
+TT-344,Context menus,Settings & Appearance,SHE-19,medium,duplicate-with-different-scope,Quick Access global action menu approximates context menus; right-click per-object menus not inventoried. Priority: public P0 vs GAP P2.
+TT-345,Hover actions,Settings & Appearance,—,none,new-feature,Hover actions not inventoried. No static ID in the 596-row inventory.
+TT-346,Empty states,Settings & Appearance,ONB-09,exact,already-covered,Empty states. Priority: public P1 vs GAP P0.
+TT-347,Two-step verification,Settings & Appearance,ACC-10,exact,out-of-scope-cut,Two-step verification.
+TT-348,Delete account,Settings & Appearance,ACC-09,exact,out-of-scope-cut,Delete account.
+TT-349,Premium upgrade,Settings & Appearance,ACC-12,exact,out-of-scope-cut,Premium upgrade.
+TT-350,Education offer,Settings & Appearance,ACC-13,exact,out-of-scope-cut,Education offer.
+TT-351,Cross-platform apps,Settings & Appearance,—,none,out-of-scope-cut,Cross-platform apps; Veyra is macOS-only by scope.

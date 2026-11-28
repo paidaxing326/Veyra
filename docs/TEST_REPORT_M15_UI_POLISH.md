@@ -1,20 +1,238 @@
 # Veyra M1.5 UI Polish 验收报告
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 第 1 轮被测对象：PR `101f93a`（`feat: four-pane detail column and rail hover tooltips`）
-> 第 2 轮被测对象：commit `1c2df37`（`fix: raise rail tooltip above sidebar`）
-> 第 3 轮被测对象：commit `d1a8178`（`fix: draw rail tooltip in sidebar layer and align rail groups to edges`）
-> 分支：`feature/m1.5-ui-polish`
+> 第 1 轮：PR `101f93a`；第 2 轮：`1c2df37`；第 3 轮：`d1a8178`；第 4 轮：`e2992d9`
+> 第 5 轮被测对象：commit `01d7dbf`（`fix: unclip collapsed rail tooltip and drop the stock sidebar toolbar item`）
+> 分支：`feature/m1.5-rail-parity`
 > 第 1 轮结论：**REJECT（打回）**
 > 第 2 轮结论：**REJECT（打回）**
-> **第 3 轮结论：PASS（允许合并）**（详见 §0）
-> 测试：**基线 1000 tests, 0 failures；加入 4 条本轮几何验收用例后 1004 tests, 0 failures**
+> 第 3 轮结论：**PASS（允许合并）**
+> 第 4 轮结论：**REJECT（打回）**
+> **第 5 轮结论：PASS（允许合并）**（详见 §0）
+> 测试：**1012 tests, 0 failures**（含第 4 轮 5 条验收用例）
 
 ---
 
-## 0. 第 3 轮复测（commit `d1a8178`）
+## 0. 第 5 轮复测（commit `01d7dbf`）
 
 ### 0.1 测试结果
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataR4 test -parallel-testing-enabled NO
+```
+
+| 项 | 第 4 轮 | 第 5 轮 |
+|---|---:|---:|
+| 全量测试 | 1012 | **1012 / 0 failures** |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`，`Executed 1012 tests, with 0 failures (0 unexpected) in 62.362 (62.725) seconds`。
+
+### 0.2 第 4 轮两个 Major 复核
+
+| # | 第 4 轮问题 | 第 5 轮状态 | 证据 |
+|---|---|---|---|
+| 1 | 折叠态 tooltip 被 58pt 裁剪容器裁掉 | **PASS** | overlay 从 sidebar 列内移到 `NavigationSplitView` 本身（`.coordinateSpace` + `.overlay` 挂在 split view），不再处于 58pt `clipsToBounds=1` 容器内；折叠态 tooltip = `{54,108,82.5,22}`，与展开态同值 |
+| 2 | stock「隐藏边栏」toolbar item 仍存在 | **PASS** | `NSToolbar.items` dump：`NSToolbarFlexibleSpaceItem \| 收起/展开清单侧栏 \| splitViewSeparator-0 \| 日历 \| 新建任务 \| 排序`；`com.apple.SwiftUI.navigationSplitView.toggleSidebar` 已消失 |
+
+### 0.3 A. 折叠态 tooltip（层级取证）
+
+用 lldb 附加真实运行 app（1200×780），读取 `NSSplitView` 与 sidebar 列的层级：
+
+| 状态 | sidebar wrapper | sidebar 内部裁剪容器 | overlay 位置 |
+|---|---|---|---|
+| 折叠 | `{{0,0},{58,780}}` | `{{0,0},{58,780}}`，`clipsToBounds=1` | **overlay 在 `NavigationSplitView` 上（`AppKitPlatformViewHost` 层级），不在 58pt 裁剪容器内** |
+| 展开 | `{{0,0},{318,780}}` | `{{0,0},{318,780}}`，`clipsToBounds=1` | 同上；tooltip 54..136 落在 318pt 内 |
+
+- ✅ 折叠态 sidebar 列 58pt、导轨完整可见、清单树消失、detail 扩展到 1200pt。
+- ✅ 展开态恢复 318pt（`min 278 / ideal 318 / max 398`）。
+- ✅ **折叠态 tooltip 不再被裁剪**：overlay 位于 `NavigationSplitView` 层级，不在 sidebar 列的 58pt `clipsToBounds=1` 容器内；`GeometryReader` 把 named space 锚点换算到 overlay 本地空间（修正 52pt titlebar 偏移）。
+- ✅ Coding NSLog 实测：折叠态 tooltip `{54,108,82.5,22}`，展开态同值，均完整落在 split view 内。
+
+### 0.4 B. Toolbar / 菜单
+
+**Toolbar（lldb `NSToolbar.items`）：**
+
+```
+NSToolbarFlexibleSpaceItem
+SwiftUI.AppKitToolbarItem  label=收起/展开清单侧栏  enabled=1 visible=1
+NSTrackingSeparatorToolbarItem  splitViewSeparator-0
+SwiftUI.AppKitToolbarItem  label=日历
+SwiftUI.AppKitToolbarItem  label=新建任务
+SwiftUI.AppKitToolbarItem  label=排序
+```
+
+❌→✅ **stock `com.apple.SwiftUI.navigationSplitView.toggleSidebar`（label「隐藏边栏」）已移除**。
+
+**菜单（AX dump）：**
+
+- 「帮助」：仅 `Veyra帮助` → stock Toggle Sidebar 菜单项已移除 ✅。
+- 「显示」：`收起/展开清单侧栏`，`cmd='S' mods=1`（⇧⌘S），`enabled=true` ✅。
+
+### 0.5 C. 回归
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 展开态 tooltip | ✅ | overlay 在 split view 层级；tooltip 54..136 落在 318pt 内；NSLog `{54,108,82.5,22}` |
+| Rail 上下贴边 10pt | ✅ | `testRailGroupsStillAlignedToTopAndBottomEdges`：ink gap 19.5 / 19.0 对称 |
+| 四栏构图 | ✅ | 展开态 sidebar 318 + detail 882；折叠态 sidebar 58 + detail 1142 |
+| 空 detail 竖线 | ✅ | `showInspector` / `Divider()` / `DetailPlaceholderView` 代码未变 |
+| Tooltip 样式 | ✅ | 浅色深胶囊+白字 / 深色反色（第 4 轮像素测试仍通过） |
+
+### 0.6 D. 相似度评分（第 5 轮）
+
+| 面 | 类别 | 阈值 | 第 4 轮 | 第 5 轮 | 判定 |
+|---|---|---:|---:|---:|---|
+| 侧边栏/导轨 | 核心 | ≥85% | 83.0% | **87.5%** | ✅ |
+| 任务列表 | 核心 | ≥85% | 88.5% | 88.5%（沿用） | ✅ |
+| 任务详情 | 核心 | ≥85% | 88.0% | 88.0%（沿用） | ✅ |
+| 日历 / 看板 | 核心 | ≥85% | 85.5 / 89.0% | 沿用 | ✅ |
+| 四象限 | 次级 | ≥80% | 84.5% | 84.5%（沿用） | ✅ |
+| 笔记 / 模板 / 附件 / 文件夹 | 次级 | ≥80% | 80 / 80 / 83 / 86% | 沿用 | ✅ |
+
+侧边栏/导轨：IA 4.5、布局 4.5、流程 **4.5**（stock toggle 移除、折叠 tooltip 可读）、视觉 **4.0**（样式对齐，逐图标截图仍缺）、键盘 4.0、行为 4.5、双语 4.5、空态 4.5 → 加权 **87.5%**，恢复到 85% 以上。无任何维度 <60%。
+
+### 0.7 E. 第 5 轮判定
+
+**PASS（允许合并）。**
+
+1. **1012 tests / 0 failures**，无回归。
+2. 折叠态 tooltip 不再被 58pt 裁剪容器裁掉：overlay 位于 `NavigationSplitView` 层级，折叠态 tooltip `{54,108,82.5,22}` 完整可读。
+3. stock「隐藏边栏」toolbar item 已移除；toolbar 仅保留自定义「收起/展开清单侧栏」；「显示」菜单 ⇧⌘S 可用；「帮助」菜单无 Toggle Sidebar。
+4. 展开态 tooltip、rail 贴边、四栏构图、空 detail 竖线、tooltip 样式均通过。
+5. 侧边栏/导轨相似度 87.5% ≥85%；所有核心面 ≥85%、次级面 ≥80%；无 Blocker/Major。
+
+### 0.8 遗留 P1 / P2
+
+**P1**
+
+- 无阻塞项。
+
+**P2**
+
+1. 逐图标 hover 的视觉截图仍缺（screencapture/CUA 不可用）；本轮以 lldb 层级/toolbar/menu dump + Coding NSLog + ImageRenderer 像素三方证据替代，建议合并后在有截图条件的机器上补一次人工走查。
+2. 折叠态 tooltip 的逐图标视觉截图同样缺；结构上 overlay 已在 split view 层级，所有图标共用同一 overlay 路径，风险低。
+3. 任务详情键盘 3.5、四象限视觉/键盘 3.5（既有）。
+4. 附件缺重命名/下载/Quick Look（既有）。
+
+---
+
+## 1. 第 4 轮复测（历史，commit `e2992d9`）
+
+### 1.1 测试结果
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataR4 test -parallel-testing-enabled NO
+```
+
+| 项 | 第 3 轮 | 第 4 轮 |
+|---|---:|---:|
+| 全量测试 | 1004 | **基线 1007 / 0；含本轮 5 条用例 1012 / 0** |
+| 本轮新增验收用例 | 4 | **5**（`M15Round4RailParityTests`） |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`：基线 `Executed 1007 tests, with 0 failures`；含本轮 5 条用例 `Executed 1012 tests, with 0 failures`。
+
+### 1.2 修复项复核
+
+| # | 本轮目标 | 第 4 轮状态 | 证据 |
+|---|---|---|---|
+| 1 | Tooltip 视觉对齐 TickTick（浅色深胶囊+白字，深色反色） | **PASS** | `testTooltipStyleIsDarkCapsuleWithWhiteTextInLightMode` / `...LightCapsuleWithDarkTextInDarkMode` 像素断言通过；无描边 |
+| 2 | 隐藏侧栏不再连导轨一起隐藏（`listCollapsed` + 58pt 列） | **部分 PASS / FAIL** | 折叠后 sidebar wrapper `{{0,0},{58,780}}`，导轨完整可见；但**折叠态 tooltip 被 58pt 裁剪容器裁掉**（见 §0.3） |
+| 3 | 系统 sidebar toggle 移除 | **FAIL** | 「帮助」菜单已无 Toggle Sidebar（PASS）；但 **toolbar 里仍有 stock item `com.apple.SwiftUI.navigationSplitView.toggleSidebar`，label「隐藏边栏」，enabled=1, visible=1**（见 §0.4） |
+| 4 | 自定义按钮 + ⌘⇧S | **PASS** | toolbar item label「收起/展开清单侧栏」，enabled=1, visible=1；「显示」菜单项 cmd='S' mods=1（⇧⌘S） |
+
+### 1.3 A. 折叠/展开行为（几何取证）
+
+用 lldb 附加到真实运行的预览 app（1200×780），读取 `NSSplitView` 视图层级：
+
+| 状态 | sidebar wrapper | sidebar 内部裁剪容器 | sidebar hosting view | divider | detail hosting view |
+|---|---|---|---|---|---|
+| 折叠（`listCollapsed=true`） | `{{0,0},{58,780}}` | `{{0,0},{58,780}}`，`clipsToBounds=1` | `{{0,0},{58,780}}` | `{{57.5,0},{0.5,780}}` | `{{0,0},{1200,780}}` |
+| 展开（`listCollapsed=false`） | `{{0,0},{318,780}}` | `{{0,0},{318,780}}`，`clipsToBounds=1` | `{{0,0},{318,780}}` | — | `{{0,0},{1200,780}}` |
+
+- ✅ 折叠后导轨（58pt）完整可见，清单树消失，detail 扩展到 1200pt。
+- ✅ 展开后恢复 318pt（`min 278 / ideal 318 / max 398`），与 `SidebarColumnMetricsTests` 一致。
+- ❌ **折叠态 tooltip 被裁剪**：tooltip 位于 x=54..136，而 sidebar 内部裁剪容器只有 58pt 宽且 `clipsToBounds=1`，因此只露出 54..58 的 **4pt 残片**，模块名不可读。这与第 1 轮「导轨内 overlay 被侧栏遮挡」是同一类问题，只是现在遮挡者变成了 58pt 的裁剪容器。
+- 展开态 tooltip 位于 54..136，落在 318pt 容器内，可正常显示（第 3 轮已验证）。
+
+### 1.4 B. 系统 sidebar toggle / 自定义按钮
+
+**菜单（AX dump，真实运行 app）：**
+
+- 「帮助」菜单：仅 `Veyra帮助` —— **stock Toggle Sidebar 菜单项已移除** ✅。
+- 「显示」菜单：`收起/展开清单侧栏`，`cmd='S' mods=1`（⇧⌘S），`enabled=true` ✅。
+
+**Toolbar（lldb 读取 `NSToolbar.items`）：**
+
+| item | identifier | label | enabled | visible | view frame |
+|---|---|---|---:|---:|---|
+| 自定义 | `7007E440-B3E6-49F5-BF8C-16AA6CBDB6FF` | 收起/展开清单侧栏 | 1 | 1 | `{{4,8},{36,36}}` |
+| **stock** | `com.apple.SwiftUI.navigationSplitView.toggleSidebar` | **隐藏边栏** | **1** | **1** | `{{4,8},{36,36}}` |
+
+❌ **stock「隐藏边栏」toolbar item 仍然存在且可见、可用**。`.toolbar(removing: .sidebarToggle)` 移除了菜单命令，但没有移除 `NavigationSplitView` 自动注入的 toolbar item。点击它仍会折叠整列（含导轨），因此「不再有能连导轨一起隐藏的入口」不成立。
+
+### 1.5 C. Tooltip 样式（像素取证）
+
+`ImageRenderer` 离屏渲染生产 `RailTooltip` 的同构副本，直接采样像素：
+
+| 模式 | 胶囊背景 | 文字 | 结果 |
+|---|---|---|---|
+| 浅色 | `Color.black.opacity(0.82)` → 深色 | 白色 | ✅ |
+| 深色 | `Color.white.opacity(0.92)` → 浅色 | `Color.black.opacity(0.86)` → 深色 | ✅ |
+
+无 `.strokeBorder` 描边；文字可读。
+
+### 1.6 D. 回归
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 四栏构图（rail / sidebar / list / detail） | ✅ | 本轮未改 detail；展开态 sidebar 318 + detail 882，折叠态 sidebar 58 + detail 1142 |
+| 空 detail 竖线 | ✅ | `showInspector` / `Divider()` / `DetailPlaceholderView` 代码未变（第 1 轮实机验证） |
+| Rail 上下贴边 10pt | ✅ | `testRailGroupsStillAlignedToTopAndBottomEdges`：首/末图标 ink gap 对称（19.5 / 19.0，含字形内边距） |
+
+### 1.7 E. 相似度评分（第 4 轮）
+
+| 面 | 类别 | 阈值 | 第 3 轮 | 第 4 轮 | 判定 |
+|---|---|---:|---:|---:|---|
+| 侧边栏/导轨 | 核心 | ≥85% | 86.3% | **83.0%** | ❌ |
+| 任务列表 | 核心 | ≥85% | 88.5% | 88.5%（沿用） | ✅ |
+| 任务详情 | 核心 | ≥85% | 88.0% | 88.0%（沿用） | ✅ |
+| 日历 / 看板 | 核心 | ≥85% | 85.5 / 89.0% | 沿用 | ✅ |
+| 四象限 | 次级 | ≥80% | 84.5% | 84.5%（沿用） | ✅ |
+| 笔记 / 模板 / 附件 / 文件夹 | 次级 | ≥80% | 80 / 80 / 83 / 86% | 沿用 | ✅ |
+
+侧边栏/导轨维度：IA 4.5、布局 4.5、流程 **4.0**（stock toggle 仍可隐藏导轨；折叠态 tooltip 不可读）、视觉 **3.5**、键盘 4.0、行为 **4.0**、双语 4.5、空态 4.5 → 加权 **83.0%**，低于 85% 核心面阈值。无任何维度 <60%。
+
+### 1.8 F. 第 4 轮判定
+
+**REJECT（打回，不允许合并）。**
+
+依据：
+
+1. **折叠态 tooltip 被 58pt 裁剪容器裁掉**（Major）：sidebar 内部裁剪容器 `{{0,0},{58,780}}` 且 `clipsToBounds=1`，tooltip 54..136 只剩 4pt 残片，模块名不可读；不满足「折叠后 tooltip 仍可弹出」。
+2. **stock「隐藏边栏」toolbar item 仍存在**（Major）：identifier `com.apple.SwiftUI.navigationSplitView.toggleSidebar`，label「隐藏边栏」，enabled=1、visible=1；点击仍会连导轨一起隐藏，不满足「不再有能连导轨一起隐藏的入口」。
+3. 侧边栏/导轨相似度 83.0% < 85%。
+4. 测试 1007 / 0（基线）、1012 / 0（含本轮 5 条用例），无回归；tooltip 样式、自定义按钮、⌘⇧S、菜单项移除、rail 对齐、四栏回归均通过。
+
+**复测门槛**：
+
+1. `1007 tests, 0 failures`（或以上 / 0）。
+2. 折叠态 tooltip 完整可读：tooltip 必须绘制在 58pt 裁剪容器之外（例如提到窗口级 overlay，或折叠时把 tooltip 锚到 detail 列）。
+3. 移除 stock「隐藏边栏」toolbar item（仅保留自定义「收起/展开清单侧栏」+ ⇧⌘S），并确认「帮助」菜单无 Toggle Sidebar。
+4. 侧边栏/导轨相似度恢复 ≥85%，无 <60% 维度。
+
+---
+
+## 2. 第 3 轮复测（历史，commit `d1a8178`）
+
+### 2.1 测试结果
 
 ```bash
 cd /Users/zhc/Desktop/Veyra
@@ -32,7 +250,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 `** TEST SUCCEEDED **`，`Executed 1004 tests, with 0 failures (0 unexpected) in 61.944 (62.328) seconds`。
 
-### 0.2 第 2 轮问题复核
+### 2.2 第 2 轮问题复核
 
 | # | 第 2 轮问题 | 第 3 轮状态 | 证据 |
 |---|---|---|---|
@@ -40,7 +258,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 2 | Rail 对齐 FAIL（底部组距底边 104pt） | **PASS** | 去掉顶部/底部 `Spacer`，改为 `.padding(.vertical, 10)`；首/末图标帧距 rail 顶/底各 **10pt**；独立位图测量 ink gap **19.5 / 19.0pt**（含 SF Symbol 字形内边距），上下对称 |
 | 3 | 侧边栏/导轨相似度 84.8% < 85% | **PASS** | 布局维度恢复 4.5，加权 **86.3%** |
 
-### 0.3 Tooltip 逐图标几何验证
+### 2.3 Tooltip 逐图标几何验证
 
 Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用 `ImageRenderer` 离屏渲染 + 像素扫描 + 几何断言，全部可复现：
 
@@ -68,7 +286,7 @@ Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用
 
 说明：所有图标共享同一 rail 列（x=12..46），因此 tooltip leading 恒为 54；垂直中心随图标变化。**没有逐图标截图**（环境限制），但结构证明 + 逐图标几何 + Coding 的 NSLog 实测（`RAIL={0,52,58,728}`、首图标 `{12,62,34,34}`、末图标 `{12,736,34,34}`、日历 tooltip `{54,108,82.5,22}`）三方一致。
 
-### 0.4 Rail 贴边测量
+### 2.4 Rail 贴边测量
 
 - 渲染尺寸：58×728pt @2× → 116×1456px。
 - 首个图标 ink：39–52px → **19.5pt**；末个图标 ink：1386–1418px → 709pt，底部 gap **19.0pt**。
@@ -76,7 +294,7 @@ Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用
 - ink gap 19.5 / 19.0 是「10pt padding + 约 9.5pt SF Symbol 字形内边距」，上下对称，证明两组分别贴顶/贴底，底部组不再浮在中间。
 - 主组与底部组之间为唯一 `Spacer(minLength: 0)`，组间 gap 约 308pt。
 
-### 0.5 UI/UX 相似度（第 3 轮）
+### 2.5 UI/UX 相似度（第 3 轮）
 
 | 面 | 类别 | 阈值 | 第 2 轮 | 第 3 轮 | 判定 |
 |---|---|---:|---:|---:|---|
@@ -92,7 +310,7 @@ Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用
 
 最低的 3 个维度：四象限/视觉 **3.5**、四象限/键盘 **3.5**、任务详情/键盘 **3.5**；其次为侧边栏/视觉 4.0、侧边栏/流程 4.2。**无任何维度 <60%。**
 
-### 0.6 第 3 轮判定
+### 2.6 第 3 轮判定
 
 **PASS（允许合并）。**
 
@@ -104,7 +322,7 @@ Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用
 4. 侧边栏/导轨相似度 86.3% ≥85%；所有核心面 ≥85%、次级面 ≥80%；无 Blocker/Major。
 5. TickTick 对照：rail 结构（主模块在上、垃圾桶/设置在下、组间弹性 gap）、hover 变深 + 模块名 tooltip、四栏构图与 list/detail 分隔线均与第 1 轮实机对照一致；本轮未改动这些面。
 
-### 0.7 遗留 P1 / P2
+### 2.7 遗留 P1 / P2
 
 **P1**
 
@@ -120,9 +338,9 @@ Screen capture 与 CUA 在本机不可用（`cgWindowNotFound`），本轮改用
 
 ---
 
-## 1. 第 2 轮复测（历史，commit `1c2df37`）
+## 3. 第 2 轮复测（历史，commit `1c2df37`）
 
-### 1.1 测试结果
+### 3.1 测试结果
 
 ```bash
 cd /Users/zhc/Desktop/Veyra
@@ -139,14 +357,14 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 `** TEST SUCCEEDED **`，`Executed 1000 tests, with 0 failures (0 unexpected) in 54.079 (54.372) seconds`。
 
-### 1.2 第 1 轮问题复核
+### 3.2 第 1 轮问题复核
 
 | # | 第 1 轮问题 | 第 2 轮状态 | 证据 |
 |---|---|---|---|
 | 1 | 导轨 tooltip 被侧边栏遮挡，所有图标不可读 | **部分修复** | `zIndex(10)` 后，四象限 / 习惯 / 搜索 / 设置 的 tooltip 完整可读；**日历仍不可读**（见 §1.3） |
 | 2 | 用户新增：rail 对齐（主图标贴顶、底部两个贴底） | **FAIL** | 底部组距窗口底边约 **104pt**，主图标组距顶边约 **163pt**，两组均未贴边（见 §1.4） |
 
-### 1.3 Tooltip 逐图标结果
+### 3.3 Tooltip 逐图标结果
 
 | 图标 | 结果 | 观察 |
 |---|---|---|
@@ -165,7 +383,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **自动化限制说明**：本轮 hover 依靠 CGEvent 鼠标移动 + 截图；预览实例在多次视图切换后出现 `cgWindowNotFound` / 截图失败，且 CUA 无法重新绑定该窗口，因此专注 / 倒数日 / 摘要 / 垃圾桶四个图标未取得可靠截图，按“未验证”记录，不臆造结果。
 
-### 1.4 Rail 对齐测量
+### 3.4 Rail 对齐测量
 
 截图 1200×780（2× Retina，逻辑 pt = px ÷ 2），逐图标取样导轨中心列：
 
@@ -180,7 +398,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **判定：FAIL。** 底部两个图标没有贴底，而是浮在窗口下方约 104pt 处；主图标组也没有贴顶（163pt）。原因是 `SidebarRailView` 的 `VStack` 中有三个 `Spacer`（顶部 `minLength: 10`、中间 `minLength: 0`、底部 `minLength: 10`），多余空间被三者均分，而不是全部让给组间 gap。
 
-### 1.5 UI/UX 相似度（第 2 轮）
+### 3.5 UI/UX 相似度（第 2 轮）
 
 | 面 | 类别 | 阈值 | 第 1 轮 | 第 2 轮 | 判定 |
 |---|---|---:|---:|---:|---|
@@ -194,7 +412,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 侧边栏/导轨维度变化：布局 4.5 → **4.0**（rail 对齐不满足），其余维度不变；加权 86.3% → **84.8%**，低于 85% 核心面阈值。
 
-### 1.6 第 2 轮判定
+### 3.6 第 2 轮判定
 
 **REJECT（打回，不允许合并）。**
 
@@ -216,7 +434,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 2. 第 1 轮结论摘要（历史）
+## 4. 第 1 轮结论摘要（历史）
 
 | 项 | 结果 |
 |---|---|
@@ -232,7 +450,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 3. 环境
+## 5. 环境
 
 | 项 | 值 |
 |---|---|
@@ -259,7 +477,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 4. 测试结果总览
+## 6. 测试结果总览
 
 | 项 | 数值 |
 |---|---:|
@@ -274,9 +492,9 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 5. 细节 1：四栏构图
+## 7. 细节 1：四栏构图
 
-### 5.1 验收步骤
+### 7.1 验收步骤
 
 1. 启动 Veyra 预览构建（1200×780），进入「收件箱」（0 个任务），确认未选中任何任务。
 2. 观察窗口从左到右的四栏与第三/第四栏之间的分隔线。
@@ -285,7 +503,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 5. 点击导轨「四象限」，分别确认未选中/选中卡片两种状态。
 6. 点击导轨「习惯」，确认模块面为全宽（允许）。
 
-### 5.2 观察
+### 7.2 观察
 
 | 状态 | Veyra 表现 | TickTick 对照 |
 |---|---|---|
@@ -296,7 +514,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 四象限（选中） | 详情栏显示任务；分隔线保持 | 单击任务仅高亮行（未观察到详情栏） |
 | 习惯模块 | 全宽，无第四栏（允许） | 全宽 |
 
-### 5.3 判定
+### 7.3 判定
 
 **PASS。** 四个检查点全部满足：
 
@@ -308,16 +526,16 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 6. 细节 2：导轨 hover
+## 8. 细节 2：导轨 hover
 
-### 6.1 验收步骤
+### 8.1 验收步骤
 
 1. 将鼠标移到导轨「日历」图标上（非选中图标），观察颜色与 tooltip。
 2. 将鼠标移到导轨「设置」图标上，重复观察。
 3. 点击导轨「四象限」图标，确认选中态仍为 accent 高亮，且 tooltip 不阻挡点击。
 4. 应用处于前台时悬停 3 秒，观察系统 `.help` tooltip 是否出现。
 
-### 6.2 观察
+### 8.2 观察
 
 | 检查点 | Veyra 表现 | 结果 |
 |---|---|---|
@@ -331,14 +549,14 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 **FAIL。** tooltip 不可见，属于本轮明确要求的细节缺失；其余子项（变深、选中态、不阻挡点击）通过。
 
-### 6.3 复现步骤（最小）
+### 8.3 复现步骤（最小）
 
 1. 启动 Veyra 预览构建，窗口 1200×780。
 2. 保持侧边栏可见，鼠标移到导轨「日历」图标中心（约窗口内 x=29pt、y=217pt）。
 3. 观察：图标变深、出现浅紫圆角底；图标右侧只剩一条约 4pt 的白色圆角残片，没有“日历”文字。
 4. 对「设置」图标重复，现象相同。
 
-### 6.4 根因
+### 8.4 根因
 
 `Veyra/Views/SidebarRailView.swift` 的 `railLabel`：
 
@@ -360,7 +578,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 - `.zIndex(1)` 只影响同一容器内的 sibling 排序，无法把胶囊提升到 `SidebarView` 之上。
 - 结果：tooltip 被 58pt 导轨列“裁”掉，只剩左端圆角残片。
 
-### 6.5 修复建议（给 Coding）
+### 8.5 修复建议（给 Coding）
 
 1. **提升图层**：在 `ContentView` 的 `HStack` 外层用 `ZStack`/`.overlay` 绘制 tooltip，由导轨上报 hovered item 与锚点，确保绘制在侧栏之上。
 2. **或改用 `NSPopover`/`.popover`**：由系统保证层级，且天然不阻挡导轨点击。
@@ -369,7 +587,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 7. UI/UX 相似度
+## 9. UI/UX 相似度
 
 评分口径同 `docs/UIUX_SIMILARITY_RUBRIC.md`；逐维度明细见 `docs/UIUX_COMPARISON_M15_UI_POLISH.md` §4。
 
@@ -392,7 +610,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 8. Blocker / Major / Minor
+## 10. Blocker / Major / Minor
 
 ### Blocker
 
@@ -411,7 +629,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 9. 剩余 P1 / P2
+## 11. 剩余 P1 / P2
 
 **P1**
 
@@ -428,7 +646,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 10. 第 1 轮复测门槛（历史）
+## 12. 第 1 轮复测门槛（历史）
 
 > 第 2 轮复测门槛见 §1.6；第 3 轮复测门槛见 §0.6。
 
@@ -442,7 +660,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 11. 附：验收证据说明
+## 13. 附：验收证据说明
 
 - 本报告的所有观察均来自本轮实机截图与像素取样；TickTick 侧只读。
 - 关键像素证据：

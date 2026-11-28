@@ -112,6 +112,20 @@ struct VeyraApp: App {
                 .disabled(model.selectedTask == nil)
             }
 
+            // The stock "Toggle Sidebar" command hides the whole navigation column,
+            // rail included. Replace it so the module rail always stays on screen and
+            // only the list tree folds away (TickTick parity).
+            CommandGroup(replacing: .sidebar) {
+                Button("sidebar.toggleList") {
+                    let key = "sidebar.listCollapsed"
+                    UserDefaults.standard.set(
+                        !UserDefaults.standard.bool(forKey: key),
+                        forKey: key
+                    )
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+
             CommandGroup(after: .sidebar) {
                 Button("sidebar.inbox") { model.selection = .inbox }
                     .keyboardShortcut("1", modifiers: .command)
@@ -166,6 +180,42 @@ enum NotificationRouter {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // SwiftUI installs its own "Toggle Sidebar" command (action `toggleSidebar:`).
+        // On this app it lands in the Help menu and hides the *whole* navigation
+        // column — rail included — which breaks TickTick's "rail always visible"
+        // behaviour. Our own command (⌘⇧S) only folds the list tree, so drop the
+        // system one once the menu is built.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            Self.removeSystemSidebarToggle()
+        }
+    }
+
+    private static func removeSystemSidebarToggle() {
+        // 1) The menu command in the Help menu.
+        let selector = NSSelectorFromString("toggleSidebar:")
+        if let mainMenu = NSApp.mainMenu {
+            for menu in mainMenu.items.compactMap(\.submenu) {
+                for item in menu.items where item.action == selector {
+                    menu.removeItem(item)
+                }
+            }
+        }
+
+        // 2) The toolbar item NavigationSplitView injects on its own. SwiftUI's
+        //    `.toolbar(removing: .sidebarToggle)` only covers the command, not this
+        //    item, so remove it from every window toolbar by identifier.
+        let stockIdentifier = NSToolbarItem.Identifier(
+            "com.apple.SwiftUI.navigationSplitView.toggleSidebar"
+        )
+        for window in NSApp.windows {
+            guard let toolbar = window.toolbar else { continue }
+            let indices = toolbar.items.indices.filter {
+                toolbar.items[$0].itemIdentifier == stockIdentifier
+            }
+            for index in indices.reversed() {
+                toolbar.removeItem(at: index)
+            }
+        }
     }
 
     nonisolated func userNotificationCenter(

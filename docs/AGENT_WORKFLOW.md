@@ -782,3 +782,19 @@ M1.2（界面/系统能力）
 | Testing |  |  |
 
 > 本流程的目标不是“流程本身”，而是让 PM、Coding、Testing 各自独立地做对事，并且任何结论都可追溯、可复现、可审计。
+
+---
+
+## 15. 本机测试环境注意事项（踩坑记录）
+
+1. **跑测试前必须先杀掉残留实例**：`pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"`。
+   残留的 Veyra 实例会让 `xcodebuild test` 的测试宿主卡在启动阶段（主线程停在 SwiftConcurrency `completeTaskWithClosure`，0% CPU，十几分钟不超时）。
+2. **`usernoted` 卡住会让 reminder 测试全挂**：症状是 `UNUserNotificationCenter` 只登记 1 条请求，`M13ReminderAcceptanceTests` / `M13RegressionFixTests` 出现 `("1") is not equal to ("N")`，随后测试宿主卡死。
+   修复：`killall -9 usernoted`（系统会自动重启该守护进程），然后重跑。
+3. **同一时间只能跑一个 `xcodebuild test`**：多个 worktree 同时跑时，两个测试宿主共用同一 bundle id（`com.veyra.app`）会互相干扰并全部卡死。需要并行时，只跑各自的 `-only-testing:` 目标，全量回归由主控串行执行。
+4. **`-only-testing:VeyraTests/<目录>` 匹配 0 个用例**：目录只是工程 group，测试类直接挂在 target 下。要写具体类名。
+5. **截图能力不可用**：本机 `screencapture` 无屏幕录制权限（输出全黑），CUA 报 `cgWindowNotFound`。UI 验收改用：
+   - `ImageRenderer` 离屏渲染 + 像素采样；
+   - `NSLog` 打印真实运行 app 的 frame；
+   - lldb 读取 `NSToolbar.items` / NSView 层级；
+   - AX menu dump。

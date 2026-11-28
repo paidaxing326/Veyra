@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// Column metrics for the navigation sidebar.
+///
+/// TickTick keeps the 58pt module rail on screen when the list column is collapsed,
+/// so collapsing shrinks the column to the rail width instead of hiding it.
+struct SidebarColumnMetrics: Equatable {
+    let min: CGFloat
+    let ideal: CGFloat
+    let max: CGFloat
+
+    static let expanded = SidebarColumnMetrics(min: 278, ideal: 318, max: 398)
+    static let collapsed = SidebarColumnMetrics(
+        min: SidebarRailView.width,
+        ideal: SidebarRailView.width,
+        max: SidebarRailView.width
+    )
+}
+
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -9,6 +26,10 @@ struct ContentView: View {
 
     /// Hovered rail item, used to draw the tooltip above both the rail and sidebar.
     @State private var railHover: RailHover?
+
+    /// TickTick keeps the module rail on screen when the list column is collapsed, so
+    /// the sidebar toggle only folds the list tree — the rail is a separate column.
+    @AppStorage("sidebar.listCollapsed") private var listCollapsed = false
 
     /// List vs kanban for the selected list (UI/UX gate M1.3-B §2.2). List stays the
     /// default; the toggle only appears where a board makes sense.
@@ -21,8 +42,10 @@ struct ContentView: View {
         NavigationSplitView {
             HStack(spacing: 0) {
                 SidebarRailView(showingTrash: $showingTrash)
-                Divider()
-                SidebarView(showingTrash: $showingTrash)
+                if !listCollapsed {
+                    Divider()
+                    SidebarView(showingTrash: $showingTrash)
+                }
             }
             .coordinateSpace(name: "content")
             .onPreferenceChange(RailHoverKey.self) { railHover = $0 }
@@ -38,7 +61,23 @@ struct ContentView: View {
                         .position(x: hover.frame.minX + 42, y: hover.frame.midY)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 278, ideal: 318, max: 398)
+            .navigationSplitViewColumnWidth(
+                min: sidebarMetrics.min,
+                ideal: sidebarMetrics.ideal,
+                max: sidebarMetrics.max
+            )
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
+                    } label: {
+                        Label("sidebar.toggleList", systemImage: "sidebar.leading")
+                    }
+                    .help("sidebar.toggleList.help")
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .accessibilityLabel(Text("sidebar.toggleList"))
+                }
+            }
         } detail: {
             HStack(spacing: 0) {
                 detailContent
@@ -110,6 +149,7 @@ struct ContentView: View {
                 }
             }
         }
+        .toolbar(removing: .sidebarToggle)
         .onChange(of: model.showCompleted) { _, _ in
             model.pruneSelection()
         }
@@ -222,6 +262,10 @@ struct ContentView: View {
         }
     }
 
+    private var sidebarMetrics: SidebarColumnMetrics {
+        listCollapsed ? .collapsed : .expanded
+    }
+
     private var showInspector: Bool {
         if showingTrash || model.showingCalendar { return false }
         // The matrix keeps the list+detail split: selecting a card opens its detail
@@ -266,14 +310,24 @@ private struct DetailPlaceholderView: View {
 private struct RailTooltip: View {
     let label: LocalizedStringKey
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Text(label)
             .font(.system(size: 11, weight: .medium))
+            // TickTick uses an inverted tooltip: near-black capsule with white text in
+            // light mode, and the mirror image in dark mode.
+            .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.86) : Color.white)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
-            .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+            .background(
+                Capsule().fill(
+                    colorScheme == .dark
+                        ? Color.white.opacity(0.92)
+                        : Color.black.opacity(0.82)
+                )
+            )
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .fixedSize()
             .allowsHitTesting(false)
             .transition(.opacity)

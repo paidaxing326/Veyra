@@ -13277,6 +13277,40 @@
           }
         }
       }
+    },
+    "sidebar.toggleList": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle List Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起/展开清单侧栏"
+          }
+        }
+      }
+    },
+    "sidebar.toggleList.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the list sidebar; the module rail stays visible."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示或隐藏清单侧栏；模块导航栏保持可见。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

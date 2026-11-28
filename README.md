@@ -4,7 +4,16 @@ Veyra is a local-first macOS task manager built with Swift and SwiftUI. It is a 
 
 ## Status
 
-Project bootstrap. The MVP is being built by a multi-agent team:
+**M0 scaffold complete; M1.1 core correctness in progress.**
+
+- macOS 14+ SwiftUI + AppKit app with SwiftData persistence.
+- Task / project / tag / subtask models.
+- Recurrence engine with interval, weekday/month-day, count/until, and TickTick-style `repeatFrom` 0/1/2.
+- Sorting, filtering, search, month calendar, quick add, settings.
+- **79 tests passing** (22 original + 57 acceptance tests).
+- REA-based reverse-engineering notes in `docs/REVERSE_ENGINEERING.md`.
+
+The MVP is built by a three-role agent team:
 
 - **PM / product** — scope, PRD, acceptance criteria, documentation.
 - **Coding** — Swift implementation on feature branches.
@@ -35,7 +44,10 @@ make test
 - [`docs/PRD.md`](docs/PRD.md) — product requirements and MVP scope
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — technical design
 - [`docs/TESTING.md`](docs/TESTING.md) — test strategy and acceptance gates
+- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — current acceptance verdict
 - [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) — REA-based analysis notes
+- [`docs/AGENT_WORKFLOW.md`](docs/AGENT_WORKFLOW.md) — PM / Coding / Testing workflow
+- [`docs/NEXT_STEPS.md`](docs/NEXT_STEPS.md) — prioritized backlog
 
 ## License
 

@@ -13,8 +13,8 @@ import UniformTypeIdentifiers
 /// Veyra keeps that sequence inside two blocks — "add content / start focus" and
 /// "status" — instead of interleaving pin and give-up between the add actions, and it
 /// puts its own extras (complete, manage templates, move to) in the block they belong
-/// to. Task activity, copy link and the sticky note depend on later workstreams and
-/// are intentionally absent.
+/// to. "Convert to Note" comes before "Duplicate", as in TickTick. Task activity and
+/// the sticky note depend on later workstreams and are intentionally absent.
 ///
 /// The view renders this list verbatim, which turns "menu order" into a property a
 /// unit test can assert instead of something only a screenshot can show.
@@ -28,8 +28,9 @@ enum TaskDetailMenuKind: String, Equatable {
     case pin
     case giveUp
     case saveAsTemplate
-    case duplicate
     case convertToNote
+    case duplicate
+    case copyLink
     case manageTemplates
     case moveTo
     case exportAsText
@@ -79,10 +80,14 @@ enum TaskDetailMenuModel {
         entries.append(.separator)
         entries.append(contentsOf: [
             TaskDetailMenuEntry(kind: .saveAsTemplate, isEnabled: true),
-            TaskDetailMenuEntry(kind: .duplicate, isEnabled: true),
             TaskDetailMenuEntry(
                 kind: .convertToNote,
                 isEnabled: model.canConvertTaskToNote(task)
+            ),
+            TaskDetailMenuEntry(kind: .duplicate, isEnabled: true),
+            TaskDetailMenuEntry(
+                kind: .copyLink,
+                isEnabled: TaskDetailActions.linkURL(for: task) != nil
             ),
             TaskDetailMenuEntry(kind: .manageTemplates, isEnabled: true),
             TaskDetailMenuEntry(kind: .moveTo, isEnabled: true)
@@ -111,6 +116,29 @@ enum TaskDetailMenuModel {
 enum TaskDetailActions {
     static func canStartFocus(on task: TaskItem) -> Bool {
         !task.isCompleted && task.status != .wontDo && !task.isTrashed
+    }
+
+    /// `veyra://task/<uuid>`, or `nil` while the task is not attached to a store yet
+    /// (no model context, so the UUID cannot be resolved by anything later).
+    ///
+    /// The URL scheme handler is a later workstream; the link format is fixed now so
+    /// anything that stores it keeps working when the handler lands.
+    static func linkURL(for task: TaskItem) -> URL? {
+        guard task.modelContext != nil else { return nil }
+        var components = URLComponents()
+        components.scheme = "veyra"
+        components.host = "task"
+        components.path = "/\(task.id.uuidString)"
+        return components.url
+    }
+
+    /// Puts the task link on the pasteboard. `false` when there is no resolvable link.
+    @discardableResult
+    static func copyLink(for task: TaskItem) -> Bool {
+        guard let url = linkURL(for: task) else { return false }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        return true
     }
 
     static func startFocus(on task: TaskItem, timer: FocusTimerCenter = .shared) {
@@ -347,6 +375,65 @@ private extension TaskTextExporter {
     /// `"Due Nov 29, 2026"` style rows, used by the print header.
     static func metadataLines(for task: TaskItem) -> [String] {
         metadata(task).map { "\($0.0) \($0.1)" }
+    }
+}
+
+// MARK: - Print pagination
+
+/// One printed page: the character range of the document that lands on it.
+struct TaskPrintPage: Equatable {
+    /// One-based page number, matching `NSPrintOperation.currentPage`.
+    let number: Int
+    let characterRange: NSRange
+}
+
+/// Splits an attributed string into page-sized character ranges with TextKit.
+///
+/// One `NSTextContainer` per page lets TextKit flow the text exactly the way it is
+/// drawn, so a page break never lands mid-line and a page never repeats text. This is
+/// the single source of truth for both `knowsPageRange` and `draw`, which is what
+/// keeps multi-page output from repeating or truncating.
+@MainActor
+enum TaskPrintPaginator {
+    static func pages(
+        for text: NSAttributedString,
+        pageWidth: CGFloat,
+        pageHeight: CGFloat
+    ) -> [TaskPrintPage] {
+        let fullRange = NSRange(location: 0, length: text.length)
+
+        guard text.length > 0, pageWidth > 0, pageHeight > 0 else {
+            return [TaskPrintPage(number: 1, characterRange: fullRange)]
+        }
+
+        let storage = NSTextStorage(attributedString: text)
+        let layoutManager = NSLayoutManager()
+        storage.addLayoutManager(layoutManager)
+
+        var pages: [TaskPrintPage] = []
+
+        while true {
+            let container = NSTextContainer(size: NSSize(width: pageWidth, height: pageHeight))
+            container.lineFragmentPadding = 0
+            layoutManager.addTextContainer(container)
+
+            let glyphRange = layoutManager.glyphRange(for: container)
+            let characterRange = layoutManager.characterRange(
+                forGlyphRange: glyphRange,
+                actualGlyphRange: nil
+            )
+            guard characterRange.length > 0 else { break }
+
+            pages.append(
+                TaskPrintPage(number: pages.count + 1, characterRange: characterRange)
+            )
+
+            if NSMaxRange(glyphRange) >= layoutManager.numberOfGlyphs { break }
+            // Safety valve against a pathological layout that never advances.
+            if pages.count > 10_000 { break }
+        }
+
+        return pages.isEmpty ? [TaskPrintPage(number: 1, characterRange: fullRange)] : pages
     }
 }
 

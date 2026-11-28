@@ -11,6 +11,7 @@ final class M16LocalizationTests: XCTestCase {
         "detail.menu.uploadAttachment",
         "detail.menu.startFocus",
         "detail.menu.exportAsText",
+        "detail.menu.copyLink",
         "detail.menu.print",
         // Attachment context menu
         "attachment.rename",

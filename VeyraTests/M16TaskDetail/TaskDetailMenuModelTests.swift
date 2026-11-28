@@ -32,8 +32,9 @@ final class TaskDetailMenuModelTests: XCTestCase {
             .giveUp,
             .separator,
             .saveAsTemplate,
-            .duplicate,
             .convertToNote,
+            .duplicate,
+            .copyLink,
             .manageTemplates,
             .moveTo,
             .separator,
@@ -109,6 +110,34 @@ final class TaskDetailMenuModelTests: XCTestCase {
 
         let entry = TaskDetailMenuModel.entries(for: task, model: model)
             .first { $0.kind == .convertToNote }
+
+        XCTAssertEqual(entry?.isEnabled, false)
+    }
+
+    func testConvertToNoteComesBeforeDuplicate() throws {
+        let task = try XCTUnwrap(task)
+        let kinds = TaskDetailMenuModel.entries(for: task, model: model).map(\.kind)
+
+        let convertIndex = try XCTUnwrap(kinds.firstIndex(of: .convertToNote))
+        let duplicateIndex = try XCTUnwrap(kinds.firstIndex(of: .duplicate))
+        XCTAssertLessThan(convertIndex, duplicateIndex, "TickTick lists 转换为笔记 before 创建副本")
+    }
+
+    func testCopyLinkIsEnabledForAPersistedTask() throws {
+        let task = try XCTUnwrap(task)
+
+        let entry = TaskDetailMenuModel.entries(for: task, model: model)
+            .first { $0.kind == .copyLink }
+
+        XCTAssertEqual(entry?.isEnabled, true)
+    }
+
+    func testCopyLinkIsDisabledBeforeTheTaskIsSaved() {
+        let draft = TaskItem(title: "Draft")
+        XCTAssertNil(draft.modelContext)
+
+        let entry = TaskDetailMenuModel.entries(for: draft, model: model)
+            .first { $0.kind == .copyLink }
 
         XCTAssertEqual(entry?.isEnabled, false)
     }

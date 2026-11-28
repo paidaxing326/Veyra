@@ -750,6 +750,20 @@ struct TaskDetailView: View {
                 Text(VeyraL10n.text("note.convert.title", en: "Convert to Note", zh: "转为笔记"))
             )
 
+        case .copyLink:
+            Button {
+                _ = TaskDetailActions.copyLink(for: task)
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"),
+                    systemImage: "link"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"))
+            )
+
         case .manageTemplates:
             Button {
                 showingTemplateManager = true

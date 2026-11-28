@@ -107,6 +107,95 @@ final class TaskDetailActionsTests: XCTestCase {
         XCTAssertEqual(timer.phase, .paused, "a paused session is not restarted")
     }
 
+    // MARK: - Copy link
+
+    func testLinkURLUsesTheVeyraTaskScheme() throws {
+        let task = try XCTUnwrap(task)
+        let url = try XCTUnwrap(TaskDetailActions.linkURL(for: task))
+
+        XCTAssertEqual(url.scheme, "veyra")
+        XCTAssertEqual(url.host, "task")
+        XCTAssertEqual(url.path, "/\(task.id.uuidString)")
+        XCTAssertEqual(url.absoluteString, "veyra://task/\(task.id.uuidString)")
+    }
+
+    func testLinkURLIsNilForAnUnsavedTask() {
+        let draft = TaskItem(title: "Draft")
+        XCTAssertNil(TaskDetailActions.linkURL(for: draft))
+    }
+
+    func testCopyLinkPutsTheURLOnThePasteboard() throws {
+        let task = try XCTUnwrap(task)
+        let expected = "veyra://task/\(task.id.uuidString)"
+
+        XCTAssertTrue(TaskDetailActions.copyLink(for: task))
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), expected)
+    }
+
+    func testCopyLinkRefusesAnUnsavedTask() {
+        let draft = TaskItem(title: "Draft")
+        XCTAssertFalse(TaskDetailActions.copyLink(for: draft))
+    }
+
+    // MARK: - Print pagination
+
+    func testPrintPaginationSplitsLongContentIntoContiguousPages() throws {
+        let text = NSAttributedString(
+            string: Array(repeating: "line of text that wraps\n", count: 120).joined(),
+            attributes: [.font: NSFont.systemFont(ofSize: 12)]
+        )
+
+        let pages = TaskPrintPaginator.pages(for: text, pageWidth: 200, pageHeight: 100)
+
+        XCTAssertGreaterThan(pages.count, 1)
+        XCTAssertEqual(pages.first?.number, 1)
+
+        var cursor = 0
+        for page in pages {
+            XCTAssertEqual(page.characterRange.location, cursor, "pages must not skip text")
+            XCTAssertGreaterThan(page.characterRange.length, 0, "a page must not be empty")
+            cursor = NSMaxRange(page.characterRange)
+        }
+        XCTAssertEqual(cursor, text.length, "pages must cover the whole document")
+
+        // Every page but the last ends on a line boundary, so no line is split.
+        for page in pages.dropLast() {
+            let slice = text.attributedSubstring(from: page.characterRange).string
+            XCTAssertTrue(slice.hasSuffix("\n"), "page break landed mid-line")
+        }
+    }
+
+    func testPrintPaginationKeepsShortContentOnOnePage() {
+        let text = NSAttributedString(
+            string: "short",
+            attributes: [.font: NSFont.systemFont(ofSize: 12)]
+        )
+
+        let pages = TaskPrintPaginator.pages(for: text, pageWidth: 200, pageHeight: 100)
+
+        XCTAssertEqual(pages.count, 1)
+        XCTAssertEqual(pages.first?.characterRange, NSRange(location: 0, length: 5))
+    }
+
+    func testPrintPaginationHandlesDegeneratePageSizes() {
+        let text = NSAttributedString(
+            string: "x",
+            attributes: [.font: NSFont.systemFont(ofSize: 12)]
+        )
+
+        let zeroHeight = TaskPrintPaginator.pages(for: text, pageWidth: 200, pageHeight: 0)
+        XCTAssertEqual(zeroHeight.count, 1)
+        XCTAssertEqual(zeroHeight.first?.characterRange.length, 1)
+
+        let empty = TaskPrintPaginator.pages(
+            for: NSAttributedString(string: ""),
+            pageWidth: 200,
+            pageHeight: 100
+        )
+        XCTAssertEqual(empty.count, 1)
+        XCTAssertEqual(empty.first?.characterRange.length, 0)
+    }
+
     // MARK: - Export
 
     func testMarkdownExportContainsTitleMetadataNotesAndChecklist() throws {

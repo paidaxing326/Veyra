@@ -38,8 +38,14 @@ final class LocalizationAcceptanceTests: XCTestCase {
         let en = try table("en")
         let zh = try table("zh-Hans")
 
-        // Legitimately identical in both languages.
-        let allowed: Set<String> = ["app.name", "settings.language.chinese"]
+        // Legitimately identical in both languages: the product name, the language
+        // picker's native name, and "Markdown" — a proper noun with no Chinese
+        // rendering that would read better than the English spelling.
+        let allowed: Set<String> = [
+            "app.name",
+            "settings.language.chinese",
+            "export.format.markdown"
+        ]
 
         let leaked = zh.compactMap { key, value -> String? in
             guard en[key] == value, !allowed.contains(key) else { return nil }

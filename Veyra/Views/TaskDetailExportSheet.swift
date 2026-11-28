@@ -169,8 +169,9 @@ struct TaskExportSheet: View {
 
 /// Prints one task with `NSPrintOperation`.
 ///
-/// The content is a plain `NSAttributedString` (title, metadata, notes, checklist)
-/// drawn by a single view; the print operation paginates a tall view automatically.
+/// The view is exactly one page tall and `TaskPrintPaginator` decides which character
+/// range belongs to each page, so every page draws only its own slice instead of
+/// re-drawing the whole document (which repeated or truncated text on page 2+).
 @MainActor
 enum TaskPrintJob {
     static func print(task: TaskItem, checklist: [ChecklistItem]) {
@@ -182,20 +183,19 @@ enum TaskPrintJob {
         info.horizontalPagination = .automatic
         info.verticalPagination = .automatic
 
-        let text = TaskPrintDocument.attributedString(for: task, checklist: checklist)
         let pageWidth = info.paperSize.width - info.leftMargin - info.rightMargin
         let pageHeight = info.paperSize.height - info.topMargin - info.bottomMargin
-        let bounds = text.boundingRect(
-            with: NSSize(width: pageWidth, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        let text = TaskPrintDocument.attributedString(for: task, checklist: checklist)
+        let pages = TaskPrintPaginator.pages(
+            for: text,
+            pageWidth: pageWidth,
+            pageHeight: pageHeight
         )
 
-        let view = TaskPrintView(text: text)
-        view.frame = NSRect(
-            x: 0,
-            y: 0,
-            width: pageWidth,
-            height: max(pageHeight, ceil(bounds.height))
+        let view = TaskPrintView(
+            text: text,
+            pages: pages,
+            pageSize: NSSize(width: pageWidth, height: pageHeight)
         )
 
         let operation = NSPrintOperation(view: view, printInfo: info)
@@ -211,13 +211,25 @@ enum TaskPrintJob {
     }
 }
 
-/// The printable page. Draws the attributed string inside the view's bounds.
+/// A one-page-tall print view.
+///
+/// `knowsPageRange` reports the paginator's page count and `rectForPage` always
+/// returns the same page-sized rect, so AppKit asks for exactly `pages.count` draws.
+/// Each draw renders the current page's character range from scratch; nothing depends
+/// on AppKit translating the coordinate system per page.
 private final class TaskPrintView: NSView {
     private let text: NSAttributedString
+    private let pages: [TaskPrintPage]
+    private let pageSize: NSSize
 
-    init(text: NSAttributedString) {
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+
+    init(text: NSAttributedString, pages: [TaskPrintPage], pageSize: NSSize) {
         self.text = text
-        super.init(frame: .zero)
+        self.pages = pages
+        self.pageSize = pageSize
+        super.init(frame: NSRect(origin: .zero, size: pageSize))
     }
 
     @available(*, unavailable)
@@ -225,7 +237,27 @@ private final class TaskPrintView: NSView {
         fatalError("init(coder:) is not supported")
     }
 
+    override func knowsPageRange(_ range: NSRangePointer) -> Bool {
+        range.pointee = NSRange(location: 1, length: max(1, pages.count))
+        return true
+    }
+
+    override func rectForPage(_ page: Int) -> NSRect {
+        NSRect(origin: .zero, size: pageSize)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        text.draw(in: bounds)
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: pageSize).fill()
+
+        let page = NSPrintOperation.current?.currentPage ?? 1
+        guard pages.indices.contains(page - 1) else { return }
+        let range = pages[page - 1].characterRange
+        guard range.length > 0 else { return }
+
+        text.attributedSubstring(from: range).draw(
+            with: NSRect(origin: .zero, size: pageSize),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        )
     }
 }

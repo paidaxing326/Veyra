@@ -1,54 +1,174 @@
-# Veyra — next steps
+# Veyra — Next Steps
 
-## M1.2 completed (2026-11-28)
+> 更新：2026-11-29
+> 基线：`main` `f1680cb`（M1.5 UI polish 已合并）
+> 测试：**1007 tests / 0 failures**
+> 当前分支：`feature/m1.5-rail-parity`（M1.5 第 4 轮验收进行中）
 
-- Completed list + Show Completed.
-- Local reminders (`UNUserNotificationCenter`, due-date offsets, all-day 09:00, cancel/reschedule).
-- Recurring completion copies incomplete subtasks and advances `seriesID` / `occurrenceIndex`.
-- Recurrence editor: frequency, interval, weekday, month-day, count, until, repeat-from.
-- Bilingual English + Simplified Chinese via String Catalog.
-- Design system, custom sidebar/list/detail/calendar/quick add/settings, app icon, empty states, keyboard shortcuts.
-- **107 tests passing**.
-- `⌘F` search focus fixed by moving the search field out of the toolbar.
+---
 
-## P1 — M1.3 / M2
+## 0. 当前状态（一句话）
 
-1. **JSON backup / restore** — versioned export/import with a dry-run and conflict handling.
-2. **Quick Add tag entry** — add tags from Quick Add; today only detail editing creates tags.
-3. **XCUITest target** — automate keyboard shortcuts and critical flows.
-4. **Dark-mode detail screenshot** — visual QA coverage gap.
-5. **Quick Add first `Return`** — investigate intermittent first-submit miss.
-6. **Calendar chip density** — allow two-line titles or tooltip for long titles.
-7. **Accessibility pass** — VoiceOver labels, focus order, reduce motion.
-8. **Localization QA** — test both languages on a clean install; check pluralization and date formats.
+Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：任务/清单/标签/子任务/重复/提醒/日历/看板/过滤器/四象限/习惯/专注/倒数日/笔记/模板/附件/文件夹/分组全部落地，双语、深色、键盘路径与设计系统成型。下一冲刺补齐**数据可迁移性**（备份/恢复/导出/导入），再补齐**交付打磨**（设置、无障碍、引导、性能）。
 
-## P2 — later
+---
 
-- WidgetKit, AppIntents / Shortcuts, menu bar quick add.
-- CSV / iCal import/export.
-- Habits, focus/pomodoro, countdown, attachments.
-- Kanban / timeline views.
-- GRDB migration if SwiftData query performance becomes a bottleneck.
+## 1. 已完成
 
-## P1 — M1.2 / M2
+### 1.1 M1.3 — 数据地基 + 视图/模块对齐
 
-- WidgetKit widget with App Group read-only snapshot.
-- AppIntents / Shortcuts (add task, list today, complete task).
-- CSV / iCal import and export.
-- Menu bar quick add panel with global shortcut.
-- Accessibility pass: VoiceOver labels, keyboard navigation, focus.
-- Localization: Simplified Chinese first, then English.
-- Settings: appearance, default project, first weekday, notification defaults.
+- **Schema v3**：`TaskItem`、`ProjectItem`、`TagItem`、`TaskTag`、`ChecklistItem`、`ProjectGroup`、`SectionItem`、`FilterItem`、`RepeatException`、`NoteItem`、`TemplateItem`、`AttachmentItem`、`HabitItem`、`HabitCheckinItem`、`FocusSessionItem`、`CountdownItem`、`StickyItem`、`MatrixProfile`、`MatrixQuadrant`、`ActivityItem`。
+- **任务语义**：完成 / 重开 / Won't Do / 软删除 / 垃圾桶 / 恢复 / 永久删除 / 30 天自动清理。
+- **撤销/重做**：任务增删改、完成、移动、分组移动、删除；批量操作合并为单条撤销。
+- **提醒**：多重提醒偏移、全天 09:00、完成/删除/放弃取消、异步竞态防护。
+- **重复**：日/周/月/年、间隔、weekday/monthDay、count/until、repeatFrom、月末/闰年、例外（跳过/覆盖/拆分系列）、系列 ID。
+- **过滤器**：递归 AST（all/any/not）、10 字段 × 13 匹配器、嵌套条件组（最多 3 层）、实时预览、名称唯一。
+- **视图**：列表 / 看板 / 日历（年/月/周/多周/3 日/日/议程）、拖拽改期、当前时间线、清单勾选。
+- **模块**：四象限（多 profile、拖拽、自动归类）、摘要 / 每周回顾、习惯（打卡/跳过/热力图/提醒）、专注（番茄/正计时/倒计时/菜单栏）、倒数日。
+- **UI/UX 对齐**：M1.3-C 通过核心/次级门槛；后续轮次持续打磨。
 
-## P2 — later
+### 1.2 M1.4 — 笔记 / 模板 / 附件 / 文件夹 / 分组
 
-- Habits, focus/pomodoro, countdown.
-- Attachments.
-- Kanban / timeline views.
-- GRDB migration if SwiftData query performance becomes a bottleneck.
+- **笔记**：Markdown 编辑器 + 预览、标题/正文/清单/标签/置顶、搜索、全部/已置顶/垃圾桶、软删除/恢复/永久删除、空草稿不落库、任务→笔记转换。
+- **模板**：CRUD、名称唯一、应用（标题/备注/检查项/标签/优先级/清单/到期偏移）、从任务保存为模板、复制、垃圾桶；应用后撤销一并移除检查项。
+- **附件**：复制进容器、相对路径、重名拒绝/放行、软删除/恢复/撤销、永久删除释放文件、缺失文件提示、链接附件、路径穿越防护、孤儿清理。
+- **文件夹**：创建/重命名/解散、清单移入移出、折叠持久化、解散不删任务、归档保留归属。
+- **分组**：列表视图 Section 分组标题（可折叠/拖拽/右键“移动到分组”）、看板列（排序/重命名/删除/拖拽卡片）、同一实体。
+- **任务详情**：`…` 菜单补齐“存为模板…/转为笔记/管理模板…”。
+- **导航**：笔记从导轨移到侧栏“智能清单”行；模板不再占导轨，从任务详情进入。
+- **测试**：1000 tests / 0 failures。
 
-## Reverse engineering
+### 1.3 M1.5 — UI Polish
 
-- Static REA analysis is complete for schema, symbols, nibs, assets, signature, and binary structure.
-- Decompilation is blocked by the public Ghidra 12.2 zip: no `support/analyzeHeadless`, no `darwin/arm64` native decompiler, and REA wants JDK 25+ for that release.
-- Next: use Hopper/IDA or a complete Ghidra build; decompile only the specific `TTRecurrenceKit` / `TTFilterKit` / `TTTaskComparator` functions that inform behavior.
+- **四栏构图**：导轨 / 侧栏 / 列表 / 详情，列表与详情之间加分隔线；折叠侧栏只收清单树、保留导轨。
+- **导轨 hover**：深色 tooltip + 模块名；tooltip 绘制在 sidebar 容器层之上，不被选中行遮挡。
+- **导轨对齐**：主图标贴顶、垃圾桶/设置贴底（各 10pt）；组间唯一弹性空间。
+- **测试**：1004 → **1007 tests / 0 failures**；M1.5 第 3 轮 PASS，第 4 轮验收进行中。
+- **最新 UI/UX 基线（M1.5 第 3 轮）**：侧边栏/导轨 86.3%、任务列表 88.5%、任务详情 88.0%、日历 85.5%、看板 89.0%、四象限 84.5%、笔记 80.0%、模板 80.0%、附件 83.0%、文件夹 86.0%。
+
+---
+
+## 2. 进行中：M1.6-A — 备份/恢复 + 导出（本轮）
+
+> 规格见 **`docs/SPRINT_M16.md`**（唯一依据，v1.1 已按技术决策修订）。
+> **M1.6-B（下一轮）**：CSV/iCal 导入 + IMP-11 分享 + 打印。
+
+### 2.1 范围
+
+| 交付 | Workstream | 内容 | 覆盖 |
+|---|---|---|---|
+| **M1.6-A** | A | **单文件 `.veyra` JSON 备份/恢复**：`dataSHA256`、dry-run、快照、替换/合并/跳过重复、就地事务/回滚、无需重启 | DAT-16/17、REQ-DAT-004 |
+| **M1.6-A** | B | 导出：CSV / iCal / Markdown / TXT、范围/格式/选项、前 20 行预览、Finder | IMP-01/02/03/04/10、REQ-DAT-005（导出） |
+| **M1.6-A** | D | 设置→数据、双语、VoiceOver、性能基准 | 横切 |
+| **M1.6-B** | C | 导入：CSV 字段映射/冲突/错误行；iCal VEVENT/RRULE | REQ-DAT-005（导入） |
+| **M1.6-B** | — | 分享任务（IMP-11）、打印（IMP-05/06） | IMP-05/06/11 |
+
+### 2.2 退出标准（M1.6-A 摘要）
+
+- 备份/恢复计数 100%；损坏文件 100% 拒绝；失败 0 数据丢失；**无需重启**。
+- 四种导出可被 Numbers / Calendar.app / TextEdit / Markdown 编辑器打开。
+- `1007 + 新增` tests，0 failures；M1.6-A 全部 P0/P1 AC 通过。
+- 设置→数据 双语 100%、深色、VoiceOver 标签完整；与 TickTick「关联与导入」相似度 ≥80%。
+
+### 2.3 当前状态（M1.6-A）
+
+- [x] `docs/SPRINT_M16.md` 已完成（产品/功能/AC/格式契约）。
+- [ ] Coding：规格已就绪，等 PM 拍板 §9 剩余 Q4–Q8 后启动（Q1/Q2/Q9 已拍板）。
+- [ ] Testing：Coding 提交 PR 后启动。
+
+---
+
+## 3. 后续：M1.7 — 设置 / 无障碍 / 引导 / 性能
+
+> 目标：把“能用”变成“好用、可交付”。
+
+### 3.1 设置页（REQ-SET-001…005）
+
+- 九个分页：**通用、外观、通知、快捷键、日历、专注、习惯、数据、关于**。
+- 数据页在 M1.6 已完成；M1.7 补齐其余分页与默认值/重置/关于/功能开关。
+- 功能开关：习惯 / 专注 / 倒数日 / 四象限 / 便签可禁用；任务/日历不可禁用。
+- 设置即时保存（语言除外，需重启提示）；损坏设置可自愈。
+
+### 3.2 无障碍（REQ-UX-004 / NFR-008）
+
+- VoiceOver：所有按钮/行/卡片有 label；焦点顺序合理；进度/错误/完成有通知。
+- 键盘：全流程可完成；焦点环可见；无键盘陷阱。
+- Reduce Motion：动效降级；尊重系统设置。
+
+### 3.3 引导（REQ-UX-005）
+
+- 首次运行：欢迎、3–4 页轮播（捕获/组织/计划/回顾）、创建第一个任务。
+- 空状态：9 个空状态 + 12 个错误态文案矩阵（中英）。
+- 可跳过；可从帮助菜单重新打开。
+
+### 3.4 性能（NFR）
+
+- 10k 任务冷启动 <1.5s；搜索/筛选/排序 <200ms；强制退出 20 次零丢失。
+- M1.6 的备份/恢复/导出/导入预算：备份 ≤5s、恢复 ≤10s、导出 ≤3s（不含附件）。
+- 日历虚拟化/按月预取；大列表增量更新。
+
+### 3.5 双语与深色（REQ-UX-003/006）
+
+- String Catalog 100% 覆盖；无 key 泄漏；无截断；复数/日期格式正确。
+- 深色模式对比度；动效克制；尊重 Reduce Motion。
+
+### 3.6 全量回归
+
+- `1000+` tests，0 failures；UI/UX 相似度门槛（核心 ≥85%、次级 ≥80%）。
+- 发布候选：签名、公证、版本号、Release Notes。
+
+---
+
+## 4. 未排期 / Post-V1.0
+
+> 以下能力**不在**当前 M1.6/M1.7 范围；按价值与依赖排序，等待 PM 重排。
+
+### 4.1 导入导出剩余项
+
+- IMP-05/06：打印任务列表（仅标题 / 标题+内容）。
+- IMP-07：导入节日（需要节日数据源与农历算法）。
+- IMP-08：导出习惯数据。
+- IMP-11：分享任务为文本/图片（系统分享面板）。
+- IMP-12/13：从 Things/Todoist/Apple Reminders 导入。
+
+### 4.2 自动化与外壳（原路线图 M1.6，已后移）
+
+- AppIntents / Shortcuts（添加任务、列出今天、完成任务）。
+- URL Scheme（`veyra://`）。
+- AppleScript 命令。
+- Services 菜单。
+- WidgetKit（今天/本周/清单）。
+- 菜单栏快速添加 + 全局快捷键。
+
+### 4.3 其他 P1/P2
+
+- 时间线视图、多视图配置、看板列颜色、卡片备注预览。
+- 笔记模板（TPL-03）、笔记 Markdown 导出。
+- 附件重命名/下载/Quick Look/音视频预览。
+- 文件夹 `⌘点击` 总览、文件夹拖拽排序。
+- 习惯/专注/倒数日/便签的导入导出。
+- GRDB 迁移（仅当 SwiftData 查询成为瓶颈）。
+
+---
+
+## 5. 如何验证
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+- 测试报告：`docs/TEST_REPORT_M15_UI_POLISH.md`（最新 PASS）。
+- UI/UX 对比：`docs/UIUX_COMPARISON_M15_UI_POLISH.md`。
+- 相似度 Rubric：`docs/UIUX_SIMILARITY_RUBRIC.md`。
+- M1.6 规格：`docs/SPRINT_M16.md`。
+
+---
+
+## 6. 需要 PM 拍板
+
+1. `SPRINT_M16.md` §9 的 Q1–Q8（扩展名、重启策略、BOM、设置/垃圾桶是否进备份、笔记导出、自动备份、加密）。
+2. M1.6 人力：2 名工程师并行（A+B / C+D）还是单人；影响 2.5 周 vs 5 周。
+3. 自动化/外壳（原 M1.6）是否在 M1.7 后插入为 M1.8，或推到 Post-V1.0。

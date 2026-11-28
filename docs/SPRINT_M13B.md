@@ -157,3 +157,47 @@ Testing must:
 4. Write `docs/TEST_REPORT_M13B.md` with PASS/REJECT.
 5. Write `docs/UIUX_COMPARISON_M13B.md` with screen-by-screen differences and severity.
 6. If any P0 requirement or UI/UX acceptance criterion is not met, verdict must be REJECT with exact repro.
+
+## Hard UI/UX acceptance gate (added after user review)
+
+UI/UX parity is a **P0 release gate**, not a nice-to-have.
+
+### Definition of "material difference"
+
+Any of these counts as a **Blocker/Major** difference and must cause REJECT:
+
+1. **Information architecture** — different primary navigation, missing sections, different hierarchy.
+2. **Layout** — materially different pane structure, row density, grouping, or spacing that changes scanning.
+3. **Interaction flow** — different number/order of steps for the same job, missing hover/context actions, different drag/drop behavior.
+4. **Feedback** — missing selection/hover/loading/empty/error states, or materially different visual feedback.
+5. **Keyboard path** — missing shortcuts, different focus behavior, or keyboard traps.
+6. **Calendar behavior** — missing modes, wrong time placement, missing current-time line, broken drag/drop.
+7. **Bilingual typography** — clipping, overlapping, mixed-language leakage, unreadable contrast.
+8. **Dark mode** — unreadable text, invisible selection, broken hierarchy.
+
+### Testing procedure
+
+For each surface, Testing must:
+
+1. Open TickTick (`/Applications/TickTick.app`) read-only.
+2. Open Veyra at the same window size and language.
+3. Capture side-by-side screenshots.
+4. Compare:
+   - structure and hierarchy
+   - density and spacing
+   - grouping and labels
+   - interaction flow
+   - hover/selection/context menu behavior
+   - empty/error states
+   - keyboard path
+5. Record differences in `docs/UIUX_COMPARISON_M13B.md` with severity:
+   - **Blocker** — cannot use the feature / wrong flow
+   - **Major** — materially different experience
+   - **Minor** — cosmetic, can be P2
+6. Verdict:
+   - Any **Blocker or Major** → **REJECT**
+   - Only **Minor** → PASS with P2 backlog
+
+### Clean-room reminder
+
+Compare **behavior and structure**, not assets. Do not copy TickTick icons, illustrations, fonts, colors, UI strings, or code. The goal is "same job, same flow, same clarity", not pixel-identical branding.

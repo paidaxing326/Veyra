@@ -26,6 +26,7 @@ struct TaskDetailView: View {
                 scheduleCard
                 repeatCard
                 subtasksCard
+                attachmentsCard
             }
             .padding(20)
         }
@@ -372,6 +373,15 @@ struct TaskDetailView: View {
             RecurrenceEditor(task: task)
         }
         .veyraCard()
+    }
+
+    // MARK: - Attachments
+
+    /// REQ-ATT-01: the attachment section lives after the checklist, matching
+    /// TickTick's detail order (description → checklist → attachments). It owns its
+    /// own reload signal because attachment rows are not part of `AppModel.tasks`.
+    private var attachmentsCard: some View {
+        AttachmentsView(task: task)
     }
 
     // MARK: - Subtasks

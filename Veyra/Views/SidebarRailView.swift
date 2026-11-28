@@ -65,6 +65,20 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .notes,
+                systemImage: "note.text",
+                label: "rail.notes",
+                action: { showModule(.notes) }
+            )
+
+            railButton(
+                isSelected: !model.showingCalendar && !showingTrash && model.selection == .templates,
+                systemImage: "doc.text",
+                label: "rail.templates",
+                action: { showModule(.templates) }
+            )
+
+            railButton(
                 isSelected: false,
                 systemImage: "magnifyingglass",
                 label: "rail.search",
@@ -100,7 +114,7 @@ struct SidebarRailView: View {
     private var isTaskSurface: Bool {
         if model.showingCalendar || showingTrash { return false }
         switch model.selection {
-        case .matrix, .summary, .habit, .focus, .countdown, .archivedProjects:
+        case .matrix, .summary, .habit, .focus, .countdown, .notes, .templates, .archivedProjects:
             return false
         default:
             return true
@@ -109,7 +123,7 @@ struct SidebarRailView: View {
 
     private func isModule(_ selection: SidebarSelection) -> Bool {
         switch selection {
-        case .matrix, .summary, .habit, .focus, .countdown: true
+        case .matrix, .summary, .habit, .focus, .countdown, .notes, .templates: true
         default: false
         }
     }

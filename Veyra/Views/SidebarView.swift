@@ -22,8 +22,14 @@ struct SidebarView: View {
     @Binding var showingTrash: Bool
 
     @State private var showingNewProject = false
+    @State private var showingNewFolder = false
+    /// Set when "New List" was opened from a folder's context menu, so the created
+    /// list lands inside that folder instead of at the top level.
+    @State private var newListGroup: ProjectGroup?
     @State private var showingNewTag = false
     @State private var pendingProjectDeletion: ProjectItem?
+    @State private var pendingGroupDissolve: ProjectGroup?
+    @State private var renamingGroup: ProjectGroup?
     @State private var pendingTagDeletion: TagItem?
     @State private var pendingFilterDeletion: FilterItem?
     @State private var renamingProject: ProjectItem?
@@ -79,17 +85,19 @@ struct SidebarView: View {
                     tint: VeyraTheme.accent
                 )
 
-                sectionHeader(
-                    String(localized: "sidebar.projects"),
-                    addAction: { showingNewProject = true },
-                    addHelp: "sidebar.addProject"
-                )
+                listsSectionHeader
 
-                ForEach(model.activeProjects, id: \.id) { project in
+                // Folders come first, then the lists that sit at the top level:
+                // TickTick never mixes the two in one flat run of rows.
+                ForEach(model.groups, id: \.id) { group in
+                    folderRow(group)
+                }
+
+                ForEach(ungroupedLists, id: \.id) { project in
                     projectRow(project)
                 }
 
-                if model.activeProjects.isEmpty {
+                if model.groups.isEmpty && ungroupedLists.isEmpty {
                     emptyHint("sidebar.noProjects")
                 }
 
@@ -153,6 +161,15 @@ struct SidebarView: View {
         .onChange(of: model.selection) { _, _ in
             model.pruneSelection()
         }
+        .onChange(of: model.selection) { _, selection in
+            // Selecting a list that lives inside a collapsed folder (via keyboard
+            // navigation or drag-and-drop) must reveal it, not hide the selection.
+            guard case .project(let id) = selection else { return }
+            guard let group = model.groups.first(where: { group in
+                group.isCollapsed && model.projects(in: group).contains { $0.id == id }
+            }) else { return }
+            model.setGroupCollapsed(false, for: group)
+        }
         .sheet(isPresented: $showingNewProject) {
             ItemSheet(
                 title: "project.new.title",
@@ -160,7 +177,14 @@ struct SidebarView: View {
                 createTitle: "project.create",
                 isPresented: $showingNewProject
             ) { name, color in
+                let known = Set(model.projects.map(\.id))
                 model.addProject(name: name, colorHex: color)
+                // A list created from inside a folder is born inside that folder.
+                if let group = newListGroup,
+                   let created = model.projects.first(where: { !known.contains($0.id) }) {
+                    model.moveProject(created, toGroup: group)
+                }
+                newListGroup = nil
             }
         }
         .sheet(isPresented: $showingNewTag) {
@@ -181,6 +205,43 @@ struct SidebarView: View {
             ) { name in
                 rename(project, to: name)
             }
+        }
+        .sheet(isPresented: $showingNewFolder) {
+            FolderNameSheet(
+                title: String(localized: "sidebar.newFolder.title"),
+                confirmTitle: String(localized: "sidebar.createFolder")
+            ) { name in
+                model.addProjectGroup(name: name)
+            }
+        }
+        .sheet(item: $renamingGroup) { group in
+            FolderNameSheet(
+                title: String(localized: "sidebar.renameFolder.title"),
+                confirmTitle: String(localized: "action.ok"),
+                initial: group.name
+            ) { name in
+                model.renameProjectGroup(group, to: name)
+            }
+        }
+        .confirmationDialog(
+            "sidebar.dissolveFolder.confirm.title",
+            isPresented: Binding(
+                get: { pendingGroupDissolve != nil },
+                set: { if !$0 { pendingGroupDissolve = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("sidebar.dissolveFolder", role: .destructive) {
+                if let group = pendingGroupDissolve {
+                    model.dissolveProjectGroup(group)
+                }
+                pendingGroupDissolve = nil
+            }
+            Button("action.cancel", role: .cancel) {
+                pendingGroupDissolve = nil
+            }
+        } message: {
+            Text("sidebar.dissolveFolder.confirm.message")
         }
         .sheet(item: $renamingTag) { tag in
             RenameSheet(
@@ -358,7 +419,12 @@ struct SidebarView: View {
 
     // MARK: - Lists
 
-    private func projectRow(_ project: ProjectItem) -> some View {
+    /// Lists at the top level of the sidebar (not inside a folder, not archived).
+    private var ungroupedLists: [ProjectItem] {
+        model.ungroupedProjects.filter { !$0.isArchived }
+    }
+
+    private func projectRow(_ project: ProjectItem, indented: Bool = false) -> some View {
         Button {
             showingTrash = false
             model.showingCalendar = false
@@ -373,6 +439,8 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .padding(.leading, indented ? 14 : 0)
+        .draggable(project.id.uuidString)
         .contextMenu {
             Button {
                 model.showingNewTask = true
@@ -400,6 +468,19 @@ struct SidebarView: View {
                 )
             }
 
+            Menu {
+                Button("sidebar.folder.none") {
+                    model.moveProject(project, toGroup: nil)
+                }
+                ForEach(model.groups, id: \.id) { group in
+                    Button(group.name) {
+                        model.moveProject(project, toGroup: group)
+                    }
+                }
+            } label: {
+                Label("sidebar.moveToFolder", systemImage: "folder")
+            }
+
             Button {
                 model.setArchived(true, for: project)
             } label: {
@@ -412,6 +493,134 @@ struct SidebarView: View {
                 pendingProjectDeletion = project
             }
         }
+    }
+
+    // MARK: - Folders
+
+    /// TickTick's list section header: the `+` offers both "New List" and
+    /// "New Folder" instead of forcing a second button into the sidebar.
+    private var listsSectionHeader: some View {
+        HStack {
+            SectionHeader(title: String(localized: "sidebar.projects"))
+            Spacer()
+            Menu {
+                Button {
+                    newListGroup = nil
+                    showingNewProject = true
+                } label: {
+                    Label("sidebar.newList", systemImage: "list.bullet")
+                }
+
+                Button {
+                    showingNewFolder = true
+                } label: {
+                    Label("sidebar.newFolder", systemImage: "folder")
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(Text("sidebar.addListOrFolder"))
+            .help(Text("sidebar.addListOrFolder"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+        .contextMenu {
+            Button("sidebar.collapseAllFolders") { setAllFoldersCollapsed(true) }
+            Button("sidebar.expandAllFolders") { setAllFoldersCollapsed(false) }
+        }
+        // Dropping a list on the section header moves it back to the top level.
+        .dropDestination(for: String.self) { items, _ in
+            moveDroppedList(items, to: nil)
+        } isTargeted: { _ in }
+    }
+
+    private func setAllFoldersCollapsed(_ collapsed: Bool) {
+        for group in model.groups {
+            model.setGroupCollapsed(collapsed, for: group)
+        }
+    }
+
+    private func folderRow(_ group: ProjectGroup) -> some View {
+        let children = model.projects(in: group).filter { !$0.isArchived }
+        let collapsed = group.isCollapsed
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                model.setGroupCollapsed(!collapsed, for: group)
+            } label: {
+                FolderRow(
+                    title: group.name,
+                    count: children.count,
+                    isCollapsed: collapsed
+                )
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityLabel(group.name)
+            .accessibilityAddTraits(.isButton)
+            .contextMenu {
+                Button {
+                    newListGroup = group
+                    showingNewProject = true
+                } label: {
+                    Label("sidebar.newListInFolder", systemImage: "list.bullet")
+                }
+
+                Divider()
+
+                Button {
+                    renamingGroup = group
+                } label: {
+                    Label(
+                        VeyraL10n.text("sidebar.renameFolder", en: "Rename…", zh: "重命名…"),
+                        systemImage: "pencil"
+                    )
+                }
+
+                Divider()
+
+                Button("sidebar.dissolveFolder", role: .destructive) {
+                    pendingGroupDissolve = group
+                }
+            }
+
+            if !collapsed {
+                if children.isEmpty {
+                    Text("sidebar.folder.empty")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 30)
+                        .padding(.vertical, 5)
+                } else {
+                    ForEach(children, id: \.id) { project in
+                        projectRow(project, indented: true)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 0)
+        .dropDestination(for: String.self) { items, _ in
+            moveDroppedList(items, to: group)
+        } isTargeted: { _ in }
+    }
+
+    /// Drag-and-drop landing zone shared by folders and the section header.
+    /// Returns `false` for anything that is not a list so SwiftUI keeps looking for
+    /// another destination instead of reporting a successful drop.
+    private func moveDroppedList(_ items: [String], to group: ProjectGroup?) -> Bool {
+        guard let raw = items.first,
+              let id = UUID(uuidString: raw),
+              let project = model.projects.first(where: { $0.id == id }) else { return false }
+        model.moveProject(project, toGroup: group)
+        return true
     }
 
     // MARK: - Tags
@@ -619,7 +828,15 @@ struct SidebarView: View {
     /// Follows the visual order top-to-bottom, including the terminal group.
     private var selectionOrder: [SidebarSelection] {
         var items: [SidebarSelection] = [.all, .today, .tomorrow, .upcoming, .inbox, .summary]
-        items.append(contentsOf: model.activeProjects.map { .project($0.id) })
+        // Follow the visual order: folder contents first, then top-level lists.
+        for group in model.groups {
+            items.append(
+                contentsOf: model.projects(in: group)
+                    .filter { !$0.isArchived }
+                    .map { .project($0.id) }
+            )
+        }
+        items.append(contentsOf: ungroupedLists.map { .project($0.id) })
         items.append(.archivedProjects)
         items.append(contentsOf: model.filters.map { .filter($0.id) })
         items.append(contentsOf: model.tags.map { .tag($0.id) })
@@ -832,5 +1049,117 @@ private struct ColorPickerSheet: View {
         }
         .padding(24)
         .frame(width: 360)
+    }
+}
+
+// MARK: - Folder row
+
+/// A sidebar folder: disclosure triangle + folder icon + list count. Row metrics
+/// match `SidebarRow` so folders and lists read as one tree.
+private struct FolderRow: View {
+    let title: String
+    let count: Int
+    let isCollapsed: Bool
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 10)
+
+            Image(systemName: "folder.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(VeyraTheme.accent.opacity(0.9))
+                .frame(width: 19)
+
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(0.9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+
+            Spacer(minLength: 4)
+
+            Text(count, format: .number)
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
+                .fill(isHovering ? Color.primary.opacity(0.05) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+    }
+}
+
+// MARK: - Folder name sheet
+
+/// Name-only sheet used by "New Folder" and "Rename Folder".
+private struct FolderNameSheet: View {
+    let title: String
+    let confirmTitle: String
+    var initial = ""
+    let onCommit: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @FocusState private var focused: Bool
+
+    init(
+        title: String,
+        confirmTitle: String,
+        initial: String = "",
+        onCommit: @escaping (String) -> Void
+    ) {
+        self.title = title
+        self.confirmTitle = confirmTitle
+        self.initial = initial
+        self.onCommit = onCommit
+        _name = State(initialValue: initial)
+    }
+
+    private var trimmed: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.system(size: 20, weight: .semibold))
+
+            TextField("sidebar.folderNamePlaceholder", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 14))
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityLabel(Text("sidebar.folderNamePlaceholder"))
+
+            HStack {
+                Spacer()
+                Button("action.cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmTitle, action: commit)
+                    .buttonStyle(.borderedProminent)
+                    .tint(VeyraTheme.accent)
+                    .disabled(trimmed.isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .onAppear { focused = true }
+    }
+
+    private func commit() {
+        guard !trimmed.isEmpty else { return }
+        onCommit(trimmed)
+        dismiss()
     }
 }

@@ -34,39 +34,76 @@ public struct TaskSort: Equatable, Sendable {
         self.direction = direction
     }
 
+    /// Strict weak ordering: returns `true` only when `lhs` must come before `rhs`.
+    ///
+    /// Pinned and incomplete buckets are absolute (they never flip with direction).
+    /// Equal primary keys fall back to `createdAt`; if that is equal too, the tasks
+    /// are equivalent and both `compare(a, b)` and `compare(b, a)` return `false`.
     public func compare(_ lhs: TaskSnapshot, _ rhs: TaskSnapshot) -> Bool {
         if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
         if lhs.isCompleted != rhs.isCompleted { return !lhs.isCompleted }
 
-        let result: Bool
         switch option {
         case .dueDate:
             switch (lhs.dueDate, rhs.dueDate) {
-            case let (l?, r?): result = l < r
-            case (nil, _?): result = false
-            case (_?, nil): result = true
-            case (nil, nil): result = lhs.createdAt < rhs.createdAt
+            case (nil, nil):
+                return tieBreak(lhs, rhs)
+            case (nil, _?):
+                // "No due date" is a bucket, not a sortable value: it stays last
+                // regardless of the sort direction.
+                return false
+            case (_?, nil):
+                return true
+            case let (l?, r?):
+                if l != r { return direction == .ascending ? l < r : l > r }
+                return tieBreak(lhs, rhs)
             }
+
         case .priority:
             if lhs.priority != rhs.priority {
-                result = lhs.priority > rhs.priority
-            } else {
-                result = lhs.createdAt < rhs.createdAt
+                let highFirst = lhs.priority > rhs.priority
+                return direction == .ascending ? highFirst : !highFirst
             }
+            return tieBreak(lhs, rhs)
+
         case .title:
-            result = lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            let comparison = lhs.title.localizedStandardCompare(rhs.title)
+            if comparison != .orderedSame {
+                let ascending = comparison == .orderedAscending
+                return direction == .ascending ? ascending : !ascending
+            }
+            // Equal titles are equivalent; a title sort must not reorder by date.
+            return false
+
         case .created:
-            result = lhs.createdAt < rhs.createdAt
+            if lhs.createdAt != rhs.createdAt {
+                let older = lhs.createdAt < rhs.createdAt
+                return direction == .ascending ? older : !older
+            }
+            return false
+
         case .modified:
-            result = lhs.modifiedAt < rhs.modifiedAt
+            if lhs.modifiedAt != rhs.modifiedAt {
+                let earlier = lhs.modifiedAt < rhs.modifiedAt
+                return direction == .ascending ? earlier : !earlier
+            }
+            return tieBreak(lhs, rhs)
+
         case .sortOrder:
             if lhs.sortOrder != rhs.sortOrder {
-                result = lhs.sortOrder < rhs.sortOrder
-            } else {
-                result = lhs.createdAt < rhs.createdAt
+                let smaller = lhs.sortOrder < rhs.sortOrder
+                return direction == .ascending ? smaller : !smaller
             }
+            return tieBreak(lhs, rhs)
         }
+    }
 
-        return direction == .ascending ? result : !result
+    /// Deterministic tie-break that follows the requested direction.
+    private func tieBreak(_ lhs: TaskSnapshot, _ rhs: TaskSnapshot) -> Bool {
+        if lhs.createdAt != rhs.createdAt {
+            let older = lhs.createdAt < rhs.createdAt
+            return direction == .ascending ? older : !older
+        }
+        return false
     }
 }

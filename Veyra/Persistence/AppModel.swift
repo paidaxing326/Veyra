@@ -171,15 +171,67 @@ final class AppModel: ObservableObject {
     }
 
     func toggleCompletion(_ task: TaskItem) {
-        if task.completedAt == nil {
-            task.completedAt = .now
-            task.modifiedAt = .now
-        } else {
+        let now = Date.now
+
+        if task.completedAt != nil {
+            // Reopening must not schedule anything.
             task.completedAt = nil
-            task.modifiedAt = .now
+            task.modifiedAt = now
+        } else {
+            task.completedAt = now
+            task.modifiedAt = now
+            if let rule = task.recurrenceRule {
+                scheduleNextOccurrence(for: task, rule: rule, completedAt: now)
+            }
         }
+
         save()
         refresh()
+    }
+
+    /// Creates the next instance of a repeating task when its current instance is
+    /// completed. The completed instance is kept as-is.
+    private func scheduleNextOccurrence(
+        for task: TaskItem,
+        rule: RecurrenceRule,
+        completedAt: Date
+    ) {
+        let engine = RecurrenceEngine(calendar: .current, timeZone: .current)
+        let anchor = task.dueDate ?? completedAt
+
+        // `originalDate` advances from the original due date. `completionDate` and
+        // `calendarDefault` are measured from completion so expired occurrences are
+        // skipped instead of being recreated in the past.
+        let reference = rule.repeatFrom == .originalDate ? anchor : completedAt
+
+        guard let nextDue = engine.nextOccurrence(
+            after: reference,
+            rule: rule,
+            anchor: anchor,
+            completion: completedAt
+        ) else {
+            // The series has ended (count reached or until passed).
+            return
+        }
+
+        let nextTask = TaskItem(
+            title: task.title,
+            notes: task.notes,
+            createdAt: completedAt,
+            modifiedAt: completedAt,
+            completedAt: nil,
+            dueDate: nextDue,
+            startDate: nil,
+            isAllDay: task.isAllDay,
+            priority: task.priority,
+            sortOrder: task.sortOrder,
+            isPinned: false,
+            projectID: task.projectID,
+            tags: task.tags,
+            recurrence: rule,
+            parentID: task.parentID
+        )
+        context.insert(nextTask)
     }
 
     func addProject(name: String, colorHex: String = "#0A84FF") {

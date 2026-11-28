@@ -5,9 +5,18 @@ import UserNotifications
 enum SidebarSelection: Hashable {
     case inbox
     case today
+    /// Due or starting tomorrow.
+    case tomorrow
     case upcoming
     case all
     case completed
+    /// The Won't Do archive, kept separate from Completed (REQ-TASK-007).
+    case wontDo
+    /// Archived lists. `currentFilter` falls back to `.all`; the shell swaps in a
+    /// dedicated view for this selection.
+    case archivedProjects
+    /// The daily summary. Same fallback as `archivedProjects`.
+    case summary
     case project(UUID)
     case tag(UUID)
     /// A saved smart list (`FilterItem`).
@@ -58,6 +67,13 @@ final class AppModel: ObservableObject {
     /// "complete 5 tasks from the batch bar" is one ⌘Z while two separate clicks stay
     /// two commands. Armed by a completion, disarmed on the next turn.
     private var completionCoalescingArmed = false
+    /// Bumped every time a task's reminders must disappear. A scheduling `Task` that
+    /// is still in flight captures the value, re-checks it after `UNUserNotificationCenter`
+    /// returns, and cleans up if the task was abandoned/trashed/completed meanwhile.
+    ///
+    /// This closes the "create a task, immediately mark it Won't Do" race: the
+    /// cancellation can run before the asynchronous `add(request)` lands.
+    private var reminderEpochs: [UUID: Int] = [:]
 
     /// How long a task stays in the Trash before it is purged automatically.
     /// TickTick's default is 30 days; the requirement keeps the same figure.
@@ -139,9 +155,13 @@ final class AppModel: ObservableObject {
         switch selection {
         case .inbox: return .inbox
         case .today: return .today
+        case .tomorrow: return .tomorrow
         case .upcoming: return .upcoming(7)
         case .all: return .all
         case .completed: return .completed
+        case .wontDo: return .wontDo
+        case .archivedProjects: return .all
+        case .summary: return .all
         case .project(let id): return .project(id)
         case .tag(let id):
             if let tag = tags.first(where: { $0.id == id }) {
@@ -159,7 +179,9 @@ final class AppModel: ObservableObject {
     /// on "Show Completed" in a list where it is supported (All / search / project / tag).
     private var includesCompletedTasks: Bool {
         let filter = currentFilter
-        if filter == .completed { return true }
+        // Both archives are all about terminal states, so they must opt in even when
+        // "Show Completed" is off.
+        if filter == .completed || filter == .wontDo { return true }
         return showCompleted && filter.supportsShowCompleted
     }
 
@@ -197,6 +219,16 @@ final class AppModel: ObservableObject {
             return matching.sorted { lhs, rhs in
                 let left = lhs.completedAt ?? lhs.wontDoAt ?? .distantPast
                 let right = rhs.completedAt ?? rhs.wontDoAt ?? .distantPast
+                if left != right { return left > right }
+                return lhs.createdAt > rhs.createdAt
+            }
+        }
+
+        if filter == .wontDo {
+            // Newest abandonment first, mirroring the Completed archive.
+            return matching.sorted { lhs, rhs in
+                let left = lhs.wontDoAt ?? .distantPast
+                let right = rhs.wontDoAt ?? .distantPast
                 if left != right { return left > right }
                 return lhs.createdAt > rhs.createdAt
             }
@@ -242,6 +274,19 @@ final class AppModel: ObservableObject {
 
     var completedCount: Int {
         activeTasks.filter { $0.isCompleted || $0.status == .wontDo }.count
+    }
+
+    /// Abandoned tasks only. Separate from `completedCount` so the sidebar can show
+    /// "Completed" and "Won't Do" as two rows without double counting.
+    var wontDoCount: Int {
+        activeTasks.filter { $0.status == .wontDo }.count
+    }
+
+    var tomorrowCount: Int {
+        activeTasks.filter { task in
+            guard !task.isCompleted, task.status != .wontDo else { return false }
+            return TaskFilterEngine.matches(task.snapshot, filter: .tomorrow)
+        }.count
     }
 
     var trashCount: Int {
@@ -524,7 +569,7 @@ final class AppModel: ObservableObject {
     /// User-facing deletion goes through `softDeleteTask` so it can be undone and
     /// restored from the Trash.
     func deleteTask(_ task: TaskItem) {
-        ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        cancelReminders(for: task)
         if selectedTaskID == task.id { selectedTaskID = nil }
         deleteTaskTagRows(taskID: task.id)
         context.delete(task)
@@ -537,7 +582,7 @@ final class AppModel: ObservableObject {
         guard !task.isTrashed else { return }
         task.deletedAt = .now
         task.modifiedAt = .now
-        ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        cancelReminders(for: task)
         if selectedTaskID == task.id { selectedTaskID = nil }
         save()
         refresh()
@@ -559,32 +604,27 @@ final class AppModel: ObservableObject {
         guard task.isTrashed else { return }
         if selectedTaskID == task.id { selectedTaskID = nil }
         let taskID = task.id
+        cancelReminders(for: task)
         withAutoUndoSuppressed {
             deleteTaskTagRows(taskID: taskID)
             context.delete(task)
             save()
             refresh()
         }
-        Task { @MainActor in await ReminderService.shared.cancelAll(taskID: taskID) }
     }
 
     /// Irreversible: removes every trashed task.
     func emptyTrash() {
         let trashed = trashedTasks
         guard !trashed.isEmpty else { return }
-        let identifiers = trashed.map(\.id)
         withAutoUndoSuppressed {
             for task in trashed {
+                cancelReminders(for: task)
                 deleteTaskTagRows(taskID: task.id)
                 context.delete(task)
             }
             save()
             refresh()
-        }
-        Task { @MainActor in
-            for id in identifiers {
-                await ReminderService.shared.cancelAll(taskID: id)
-            }
         }
     }
 
@@ -603,19 +643,14 @@ final class AppModel: ObservableObject {
         let expired = trashedTasks.filter { ($0.deletedAt ?? now) < cutoff }
         guard !expired.isEmpty else { return 0 }
 
-        let identifiers = expired.map(\.id)
         withAutoUndoSuppressed {
             for task in expired {
+                cancelReminders(for: task)
                 deleteTaskTagRows(taskID: task.id)
                 context.delete(task)
             }
             save()
             refresh()
-        }
-        Task { @MainActor in
-            for id in identifiers {
-                await ReminderService.shared.cancelAll(taskID: id)
-            }
         }
         return expired.count
     }
@@ -635,7 +670,7 @@ final class AppModel: ObservableObject {
 
         task.completedAt = now
         task.modifiedAt = now
-        ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        cancelReminders(for: task)
 
         var nextTask: TaskItem?
         if let rule = task.recurrenceRule {
@@ -795,8 +830,12 @@ final class AppModel: ObservableObject {
         pruneSelection()
 
         if wontDo {
-            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            // Cancels the current occurrence and sweeps every other occurrence index
+            // this task may have been scheduled under; also bumps the epoch so an
+            // in-flight scheduling Task cannot bring the reminder back (REQ-TASK-007).
+            cancelReminders(for: task)
         } else {
+            // Reopening restores the reminders the task had before it was abandoned.
             scheduleReminderIfNeeded(for: task)
         }
     }
@@ -823,7 +862,7 @@ final class AppModel: ObservableObject {
         refresh()
 
         guard minutes != nil else {
-            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            cancelReminders(for: task)
             return
         }
 
@@ -848,7 +887,7 @@ final class AppModel: ObservableObject {
         refresh()
 
         guard !normalized.isEmpty else {
-            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            cancelReminders(for: task)
             return
         }
 
@@ -1135,6 +1174,10 @@ final class AppModel: ObservableObject {
             kind: .exdate
         )
 
+        // The old occurrence's notifications are keyed by the old occurrence index;
+        // cancel them before the index moves or they would outlive the occurrence.
+        cancelReminders(for: task)
+
         task.dueDate = next
         shiftStartDate(of: task, from: original, to: next)
         task.occurrenceIndex += 1
@@ -1227,7 +1270,7 @@ final class AppModel: ObservableObject {
             if completed {
                 task.completedAt = .now
                 task.wontDoAt = nil
-                ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+                cancelReminders(for: task)
                 if let rule = task.recurrenceRule {
                     _ = scheduleNextOccurrence(for: task, rule: rule, completedAt: .now)
                 }
@@ -1267,7 +1310,7 @@ final class AppModel: ObservableObject {
         for task in targets {
             task.deletedAt = .now
             task.modifiedAt = .now
-            ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+            cancelReminders(for: task)
             if selectedTaskID == task.id { selectedTaskID = nil }
         }
 
@@ -1388,7 +1431,7 @@ final class AppModel: ObservableObject {
             for task in affected {
                 task.deletedAt = .now
                 task.modifiedAt = .now
-                ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+                cancelReminders(for: task)
                 if selectedTaskID == task.id { selectedTaskID = nil }
             }
             for section in sections(for: project.id) {
@@ -1678,36 +1721,62 @@ final class AppModel: ObservableObject {
         notificationStatus = await ReminderService.shared.authorizationStatus()
     }
 
+    /// REQ-TASK-007: the single gate that decides whether a task may hold reminders.
+    ///
+    /// Completed, Won't Do and trashed tasks must never fire. Every scheduling path
+    /// (`scheduleReminderIfNeeded`, `scheduleReminder`, `syncReminders`) goes through
+    /// this predicate so the rule cannot drift between them.
+    func canScheduleReminders(for task: TaskItem) -> Bool {
+        !task.isCompleted && !task.isTrashed && task.status != .wontDo
+    }
+
     func scheduleReminderIfNeeded(for task: TaskItem) {
-        let offsets = task.effectiveReminderOffsets
-        guard !offsets.isEmpty,
-              let dueDate = task.dueDate,
-              !task.isCompleted,
-              !task.isTrashed,
-              task.status != .wontDo else { return }
-        let title = task.title
-        let isAllDay = task.isAllDay
-        let occurrenceIndex = task.occurrenceIndex
+        guard canScheduleReminders(for: task),
+              !task.effectiveReminderOffsets.isEmpty,
+              task.dueDate != nil else { return }
+
         let taskID = task.id
+        let epoch = reminderEpochs[taskID, default: 0]
+
+        // The work happens on a later main-actor turn, so the task may have been
+        // abandoned, completed, trashed or rescheduled in between. Everything is
+        // re-read here rather than captured above, and the epoch is checked again
+        // after scheduling in case a cancellation ran while the request was in flight.
         Task { @MainActor in
+            guard epoch == self.reminderEpochs[taskID, default: 0],
+                  self.canScheduleReminders(for: task) else { return }
+            let offsets = task.effectiveReminderOffsets
+            guard !offsets.isEmpty, let dueDate = task.dueDate else { return }
+
             await ReminderService.shared.schedule(
                 taskID: taskID,
-                title: title,
+                title: task.title,
                 dueDate: dueDate,
                 offsets: offsets,
-                isAllDay: isAllDay,
-                occurrenceIndex: occurrenceIndex
+                isAllDay: task.isAllDay,
+                occurrenceIndex: task.occurrenceIndex
             )
+
+            if epoch != self.reminderEpochs[taskID, default: 0] {
+                await ReminderService.shared.cancelAll(taskID: taskID)
+            }
         }
+    }
+
+    /// Marks a task's reminders as cancelled so an in-flight scheduling `Task` cannot
+    /// resurrect them, then removes every pending request for the task.
+    private func cancelReminders(for task: TaskItem) {
+        reminderEpochs[task.id, default: 0] += 1
+        ReminderService.shared.cancel(taskID: task.id, occurrenceIndex: task.occurrenceIndex)
+        let taskID = task.id
+        Task { @MainActor in await ReminderService.shared.cancelAll(taskID: taskID) }
     }
 
     private func scheduleReminder(for task: TaskItem) async {
         let offsets = task.effectiveReminderOffsets
-        guard !offsets.isEmpty,
-              let dueDate = task.dueDate,
-              !task.isCompleted,
-              !task.isTrashed,
-              task.status != .wontDo else { return }
+        guard canScheduleReminders(for: task),
+              !offsets.isEmpty,
+              let dueDate = task.dueDate else { return }
         await ReminderService.shared.schedule(
             taskID: task.id,
             title: task.title,
@@ -1727,7 +1796,9 @@ final class AppModel: ObservableObject {
         else {
             return
         }
-        for task in activeTasks where task.status != .wontDo {
+        // `activeTasks` already drops the Trash; the gate also drops Won't Do and
+        // completed tasks, so a launch can never resurrect an abandoned reminder.
+        for task in activeTasks where canScheduleReminders(for: task) {
             await scheduleReminder(for: task)
         }
     }

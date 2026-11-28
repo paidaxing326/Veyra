@@ -6,6 +6,15 @@ struct TaskListView: View {
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 
+    /// "Won't Do" has its own archive (UI/UX gate M1.3-B §2.7), so the Completed list
+    /// must not repeat abandoned rows.
+    private var displayedTasks: [TaskItem] {
+        if model.currentFilter == .completed {
+            return model.filteredTasks.filter { $0.status != .wontDo }
+        }
+        return model.filteredTasks
+    }
+
     /// Multi-selection lives in the view layer for M1.3-A: `AppModel` only owns the
     /// single `selectedTaskID` that drives the inspector (REQ-VIEW-002 AC3).
     @State private var selectedIDs: Set<UUID> = []
@@ -72,7 +81,7 @@ struct TaskListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(Array(model.filteredTasks.enumerated()), id: \.element.id) { index, task in
+                    ForEach(Array(displayedTasks.enumerated()), id: \.element.id) { index, task in
                         TaskListRow(
                             task: task,
                             isMultiSelected: selectedIDs.contains(task.id),
@@ -126,11 +135,11 @@ struct TaskListView: View {
             .onChange(of: model.selection) { _, _ in
                 clearSelection()
             }
-            .onChange(of: model.filteredTasks.count) { _, _ in
+            .onChange(of: displayedTasks.count) { _, _ in
                 pruneMultiSelection()
             }
             .overlay {
-                if model.filteredTasks.isEmpty {
+                if displayedTasks.isEmpty {
                     emptyState
                 }
             }
@@ -147,7 +156,7 @@ struct TaskListView: View {
         if flags.contains(.shift), let anchor = anchorIndex {
             let lower = min(anchor, index)
             let upper = max(anchor, index)
-            let ids = model.filteredTasks[lower...upper].map(\.id)
+            let ids = displayedTasks[lower...upper].map(\.id)
             selectedIDs = Set(ids)
             return
         }
@@ -170,7 +179,7 @@ struct TaskListView: View {
     }
 
     private func selectAll() {
-        let tasks = model.filteredTasks
+        let tasks = displayedTasks
         guard !tasks.isEmpty else { return }
         selectedIDs = Set(tasks.map(\.id))
         if let first = tasks.first {
@@ -186,14 +195,14 @@ struct TaskListView: View {
 
     /// Tasks can disappear (batch complete, delete); drop ids that are no longer listed.
     private func pruneMultiSelection() {
-        let visible = Set(model.filteredTasks.map(\.id))
+        let visible = Set(displayedTasks.map(\.id))
         let stale = selectedIDs.subtracting(visible)
         guard !stale.isEmpty else { return }
         selectedIDs = selectedIDs.intersection(visible)
     }
 
     private var selectedTasks: [TaskItem] {
-        model.filteredTasks.filter { selectedIDs.contains($0.id) }
+        displayedTasks.filter { selectedIDs.contains($0.id) }
     }
 
     private func toggleSelectionCompletion() {
@@ -309,7 +318,7 @@ struct TaskListView: View {
     }
 
     private var taskCountSubtitle: String {
-        let count = model.filteredTasks.count
+        let count = displayedTasks.count
         if count == 1 {
             return String(localized: "task.list.subtitle.one")
         }
@@ -317,7 +326,7 @@ struct TaskListView: View {
     }
 
     private func moveSelection(_ delta: Int) {
-        let tasks = model.filteredTasks
+        let tasks = displayedTasks
         guard !tasks.isEmpty else { return }
         if let id = model.selectedTaskID,
            let index = tasks.firstIndex(where: { $0.id == id }) {
@@ -365,6 +374,18 @@ struct TaskListView: View {
                 title: String(localized: "task.empty.completed.title"),
                 subtitle: String(localized: "task.empty.completed.subtitle"),
                 systemImage: "checkmark.circle"
+            )
+        } else if model.currentFilter == .wontDo {
+            EmptyStateView(
+                title: String(localized: "task.empty.wontDo.title"),
+                subtitle: String(localized: "task.empty.wontDo.subtitle"),
+                systemImage: "nosign"
+            )
+        } else if model.currentFilter == .tomorrow {
+            EmptyStateView(
+                title: String(localized: "task.empty.tomorrow.title"),
+                subtitle: String(localized: "task.empty.tomorrow.subtitle"),
+                systemImage: "arrow.right.circle"
             )
         } else if isSearching {
             EmptyStateView(
@@ -895,6 +916,10 @@ extension TaskFilter {
         case .savedFilter:
             // The list title resolves the actual `FilterItem` name (see `listTitle`).
             String(localized: "sidebar.filters")
+        case .tomorrow:
+            VeyraL10n.text("sidebar.tomorrow", en: "Tomorrow", zh: "明天")
+        case .wontDo:
+            VeyraL10n.text("sidebar.wontDo", en: "Won't Do", zh: "已放弃")
         }
     }
 }

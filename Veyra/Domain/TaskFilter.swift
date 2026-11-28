@@ -3,9 +3,14 @@ import Foundation
 public enum TaskFilter: Equatable, Sendable {
     case inbox
     case today
+    /// Due or start date falls on tomorrow (local calendar).
+    case tomorrow
     case upcoming(Int)
     case all
     case completed
+    /// The archive of abandoned tasks. A terminal state, like `.completed`, but kept
+    /// separate so the sidebar can give it its own entry.
+    case wontDo
     case project(UUID)
     case tag(String)
     case priority(Int)
@@ -18,9 +23,11 @@ public enum TaskFilter: Equatable, Sendable {
         switch self {
         case .inbox: "Inbox"
         case .today: "Today"
+        case .tomorrow: "Tomorrow"
         case .upcoming(let days): "Next \(days) Days"
         case .all: "All Tasks"
         case .completed: "Completed"
+        case .wontDo: "Won't Do"
         case .project: "Project"
         case .tag(let tag): "#\(tag)"
         case .priority(let priority): priorityTitle(priority)
@@ -59,6 +66,10 @@ public enum TaskFilterEngine {
             // The Completed view is the archive of every terminal state.
             return task.isCompleted || task.status == .wontDo
         }
+        if filter == .wontDo {
+            // Its own archive: only abandoned tasks, never completed ones.
+            return task.status == .wontDo
+        }
         if task.isCompleted && !includeCompleted { return false }
         // "Won't Do" is a terminal state: it only shows up in the Completed view.
         if task.status == .wontDo && !includeCompleted { return false }
@@ -71,6 +82,17 @@ public enum TaskFilterEngine {
             if let due = task.dueDate, due < endOfToday { return true }
             if let start = task.startDate, start < endOfToday { return true }
             return false
+        case .tomorrow:
+            // The whole local calendar day after today, nothing before or after it.
+            guard let startOfTomorrow = calendar.date(
+                byAdding: .day, value: 1, to: calendar.startOfDay(for: now)
+            ),
+                  let endOfTomorrow = calendar.date(
+                    byAdding: .day, value: 1, to: startOfTomorrow
+                  ) else { return false }
+            if let due = task.dueDate, due >= startOfTomorrow, due < endOfTomorrow { return true }
+            if let start = task.startDate, start >= startOfTomorrow, start < endOfTomorrow { return true }
+            return false
         case .upcoming(let days):
             guard let start = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
                   let end = calendar.date(byAdding: .day, value: days, to: start) else { return false }
@@ -81,6 +103,9 @@ public enum TaskFilterEngine {
             return true
         case .completed:
             return task.isCompleted
+        case .wontDo:
+            // Resolved by the archive short-circuit above; kept for exhaustiveness.
+            return false
         case .project(let id):
             return task.projectID == id
         case .tag(let tag):

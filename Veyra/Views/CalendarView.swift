@@ -198,6 +198,74 @@ enum CalendarLayout {
         }
     }
 
+    // MARK: Visibility / layout
+
+    /// Whether a task belongs in any calendar view (month, week, 3-day, day, agenda,
+    /// year and multi-week all read the same index).
+    ///
+    /// - Soft-deleted tasks never appear (REQ-TASK-008).
+    /// - Won't Do tasks never appear; that terminal state belongs to its own archive.
+    /// - Completed tasks only appear while Show Completed is on.
+    /// - A task whose list is unchecked in the calendar sidebar is hidden.
+    static func isVisible(
+        _ task: TaskItem,
+        showCompleted: Bool,
+        hiddenProjectIDs: Set<UUID>,
+        hideInbox: Bool
+    ) -> Bool {
+        guard !task.isTrashed else { return false }
+        guard task.status != .wontDo else { return false }
+        if task.isCompleted && !showCompleted { return false }
+        if let projectID = task.projectID {
+            return !hiddenProjectIDs.contains(projectID)
+        }
+        return !hideInbox
+    }
+
+    /// The calendar sidebar collapses when the detail area is too narrow to show
+    /// both a usable mini month and a usable schedule.
+    static func showsSidebar(width: CGFloat) -> Bool {
+        width >= 720
+    }
+
+    /// One pass over the active tasks, fanning a task with a start date across every
+    /// day it spans. Shared by every calendar mode so they all agree on visibility.
+    static func taskIndex(
+        _ tasks: [TaskItem],
+        showCompleted: Bool,
+        hiddenProjectIDs: Set<UUID>,
+        hideInbox: Bool,
+        calendar: Calendar
+    ) -> [Date: [TaskItem]] {
+        var index: [Date: [TaskItem]] = [:]
+        for task in tasks {
+            guard isVisible(
+                task,
+                showCompleted: showCompleted,
+                hiddenProjectIDs: hiddenProjectIDs,
+                hideInbox: hideInbox
+            ) else { continue }
+            guard let end = task.dueDate ?? task.startDate else { continue }
+
+            let endDay = calendar.startOfDay(for: end)
+            guard let start = task.startDate.map({ calendar.startOfDay(for: $0) }) else {
+                index[endDay, default: []].append(task)
+                continue
+            }
+
+            let span = calendar.dateComponents([.day], from: start, to: endDay).day ?? 0
+            guard span >= 0, span <= 62 else {
+                index[endDay, default: []].append(task)
+                continue
+            }
+            for offset in 0...span {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+                index[day, default: []].append(task)
+            }
+        }
+        return index
+    }
+
     /// Whole days between two dates, ignoring the time of day.
     static func dayDelta(from: Date, to: Date, calendar: Calendar) -> Int {
         calendar.dateComponents(
@@ -322,6 +390,12 @@ struct CalendarView: View {
     @State private var multiWeekCount = 2
     @State private var newTaskDraft: CalendarNewTaskDraft?
     @State private var overflowDay: Date?
+    /// The month shown in the left mini calendar. It follows `anchor` but can be
+    /// paged independently so the user can browse without moving the schedule.
+    @State private var miniMonthAnchor: Date = .now
+    /// List visibility filters for the calendar sidebar (TickTick's list checkboxes).
+    @State private var hiddenProjectIDs: Set<UUID> = []
+    @State private var hideInbox = false
 
     private let calendar = Calendar.current
     private let hourHeight: CGFloat = 48
@@ -343,31 +417,17 @@ struct CalendarView: View {
         CalendarLayout.yearMonths(containing: anchor, calendar: calendar)
     }
 
-    /// One pass over `model.tasks`, built once per render (DESIGN §4.5 performance rule).
-    /// Tasks with a start date are fanned out across every day they span.
+    /// One pass over the active tasks, built once per render (DESIGN §4.5 performance
+    /// rule). Trash, Won't Do and hidden-list tasks are filtered inside the helper, so
+    /// every mode (month, week, 3-day, day, agenda, year, multi-week) agrees.
     private var taskIndex: [Date: [TaskItem]] {
-        var index: [Date: [TaskItem]] = [:]
-        for task in model.tasks {
-            if task.isCompleted && !model.showCompleted { continue }
-            guard let end = task.dueDate ?? task.startDate else { continue }
-
-            let endDay = calendar.startOfDay(for: end)
-            guard let start = task.startDate.map({ calendar.startOfDay(for: $0) }) else {
-                index[endDay, default: []].append(task)
-                continue
-            }
-
-            let span = calendar.dateComponents([.day], from: start, to: endDay).day ?? 0
-            guard span >= 0, span <= 62 else {
-                index[endDay, default: []].append(task)
-                continue
-            }
-            for offset in 0...span {
-                guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
-                index[day, default: []].append(task)
-            }
-        }
-        return index
+        CalendarLayout.taskIndex(
+            model.activeTasks,
+            showCompleted: model.showCompleted,
+            hiddenProjectIDs: hiddenProjectIDs,
+            hideInbox: hideInbox,
+            calendar: calendar
+        )
     }
 
     private func tasks(on day: Date, index: [Date: [TaskItem]]) -> [TaskItem] {
@@ -390,7 +450,39 @@ struct CalendarView: View {
     // MARK: Body
 
     var body: some View {
-        let index = taskIndex
+        GeometryReader { geometry in
+            let index = taskIndex
+            HStack(spacing: 0) {
+                // TickTick's calendar is a three-pane layout: mini month + list
+                // checkboxes on the left, schedule in the middle, task detail on the
+                // right (the detail pane is owned by `ContentView`).
+                if CalendarLayout.showsSidebar(width: geometry.size.width) {
+                    CalendarSidebar(
+                        anchor: $anchor,
+                        miniMonthAnchor: $miniMonthAnchor,
+                        mode: $mode,
+                        hiddenProjectIDs: $hiddenProjectIDs,
+                        hideInbox: $hideInbox,
+                        index: index
+                    )
+                    Divider()
+                }
+                mainArea(index)
+            }
+        }
+        .background(VeyraTheme.windowBackground)
+        .navigationTitle("calendar.title")
+        .sheet(item: $newTaskDraft) { draft in
+            CalendarNewTaskSheet(draft: draft)
+                .environmentObject(model)
+        }
+        .onChange(of: anchor) { _, newAnchor in
+            miniMonthAnchor = newAnchor
+        }
+    }
+
+    /// The schedule pane: mode header plus the active mode's grid.
+    private func mainArea(_ index: [Date: [TaskItem]]) -> some View {
         VStack(spacing: 0) {
             header
             Divider().opacity(0.5)
@@ -412,12 +504,6 @@ struct CalendarView: View {
                     onCreate: { newTaskDraft = CalendarNewTaskDraft(date: $0, isAllDay: true) }
                 )
             }
-        }
-        .background(VeyraTheme.windowBackground)
-        .navigationTitle("calendar.title")
-        .sheet(item: $newTaskDraft) { draft in
-            CalendarNewTaskSheet(draft: draft)
-                .environmentObject(model)
         }
     }
 
@@ -859,6 +945,322 @@ struct CalendarView: View {
             .padding(.vertical, 8)
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+// MARK: - Calendar sidebar (mini month + list filters)
+
+/// TickTick's calendar left pane: a mini month for navigation and the list
+/// checkboxes that decide which lists appear in the schedule.
+private struct CalendarSidebar: View {
+    @EnvironmentObject private var model: AppModel
+
+    @Binding var anchor: Date
+    @Binding var miniMonthAnchor: Date
+    @Binding var mode: CalendarMode
+    @Binding var hiddenProjectIDs: Set<UUID>
+    @Binding var hideInbox: Bool
+    let index: [Date: [TaskItem]]
+
+    private var calendar: Calendar { Calendar.current }
+
+    private var miniDays: [Date] {
+        CalendarLayout.monthGrid(containing: miniMonthAnchor, calendar: calendar)
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+    }
+
+    private var allListsVisible: Bool {
+        hiddenProjectIDs.isEmpty && !hideInbox
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            miniMonthHeader
+            miniMonthGrid
+            Divider().opacity(0.5)
+            listsSection
+        }
+        .frame(width: 220)
+        .background(
+            VeyraTheme.windowBackground
+                .overlay(Color.primary.opacity(0.015))
+        )
+    }
+
+    // MARK: Mini month
+
+    private var miniMonthHeader: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Button {
+                    shiftMiniMonth(-1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("calendar.previousMonth"))
+
+                Spacer(minLength: 0)
+
+                Text(miniMonthAnchor.formatted(.dateTime.month(.abbreviated).year()))
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    shiftMiniMonth(1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("calendar.nextMonth"))
+            }
+
+            HStack {
+                Spacer(minLength: 0)
+                Button("calendar.today") {
+                    selectDay(.now)
+                }
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+                .font(.system(size: 10))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+    }
+
+    private var miniMonthGrid: some View {
+        let days = miniDays
+
+        return VStack(spacing: 2) {
+            HStack(spacing: 2) {
+                ForEach(weekdaySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 8)
+
+            VStack(spacing: 1) {
+                ForEach(0..<6, id: \.self) { row in
+                    HStack(spacing: 1) {
+                        ForEach(0..<7, id: \.self) { column in
+                            let day = days[row * 7 + column]
+                            MiniMonthDayCell(
+                                date: day,
+                                isCurrentMonth: calendar.isDate(day, equalTo: miniMonthAnchor, toGranularity: .month),
+                                taskCount: (index[calendar.startOfDay(for: day)] ?? []).count,
+                                isSelected: calendar.isDate(day, inSameDayAs: anchor),
+                                isToday: calendar.isDateInToday(day),
+                                action: { selectDay(day) }
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func shiftMiniMonth(_ direction: Int) {
+        miniMonthAnchor = calendar.date(
+            byAdding: .month,
+            value: direction,
+            to: miniMonthAnchor
+        ) ?? miniMonthAnchor
+    }
+
+    private func selectDay(_ day: Date) {
+        anchor = day
+        miniMonthAnchor = day
+        if mode == .year { mode = .month }
+    }
+
+    // MARK: List filters
+
+    private var listsSection: some View {
+        let counts = taskCounts
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("sidebar.projects")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+
+                Toggle(isOn: allListsBinding) {
+                    Text("filter.match.all")
+                        .font(.system(size: 11))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.horizontal, 10)
+
+                Divider().opacity(0.5).padding(.vertical, 4)
+
+                Toggle(isOn: inboxBinding) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(VeyraTheme.accent)
+                            .frame(width: 7, height: 7)
+                        Text("sidebar.inbox")
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("\(counts[nil] ?? 0)")
+                            .font(.system(size: 9).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.horizontal, 10)
+
+                ForEach(model.projects, id: \.id) { project in
+                    Toggle(isOn: projectBinding(project.id)) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(VeyraTheme.projectColor(project.colorHex))
+                                .frame(width: 7, height: 7)
+                            Text(project.name)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\(counts[project.id] ?? 0)")
+                                .font(.system(size: 9).monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .toggleStyle(.checkbox)
+                    .padding(.horizontal, 10)
+                }
+            }
+            .padding(.bottom, 10)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Counts are independent of the checkbox state: a hidden list still shows how
+    /// many tasks it contains, so the user knows what re-enabling it will reveal.
+    private var taskCounts: [UUID?: Int] {
+        var counts: [UUID?: Int] = [:]
+        for task in model.activeTasks {
+            guard !task.isTrashed, task.status != .wontDo else { continue }
+            if task.isCompleted && !model.showCompleted { continue }
+            counts[task.projectID, default: 0] += 1
+        }
+        return counts
+    }
+
+    private var allListsBinding: Binding<Bool> {
+        Binding(
+            get: { allListsVisible },
+            set: { visible in
+                if visible {
+                    hiddenProjectIDs.removeAll()
+                    hideInbox = false
+                } else {
+                    hiddenProjectIDs = Set(model.projects.map(\.id))
+                    hideInbox = true
+                }
+            }
+        )
+    }
+
+    private var inboxBinding: Binding<Bool> {
+        Binding(
+            get: { !hideInbox },
+            set: { hideInbox = !$0 }
+        )
+    }
+
+    private func projectBinding(_ id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { !hiddenProjectIDs.contains(id) },
+            set: { visible in
+                if visible {
+                    hiddenProjectIDs.remove(id)
+                } else {
+                    hiddenProjectIDs.insert(id)
+                }
+            }
+        )
+    }
+}
+
+private struct MiniMonthDayCell: View {
+    let date: Date
+    let isCurrentMonth: Bool
+    let taskCount: Int
+    let isSelected: Bool
+    let isToday: Bool
+    let action: () -> Void
+
+    private var hasTasks: Bool { taskCount > 0 }
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(String(Calendar.current.component(.day, from: date)))
+                .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .regular).monospacedDigit())
+                .foregroundStyle(
+                    isToday
+                        ? Color.white
+                        : (isCurrentMonth ? Color.primary : Color.secondary.opacity(0.5))
+                )
+                .frame(width: 20, height: 20)
+                .background(
+                    Circle().fill(
+                        isToday ? VeyraTheme.accent
+                            : (isSelected ? VeyraTheme.accentSoft : Color.clear)
+                    )
+                )
+                .overlay(
+                    Circle().stroke(
+                        isSelected && !isToday ? VeyraTheme.accent : Color.clear,
+                        lineWidth: 1
+                    )
+                )
+
+            Circle()
+                .fill(hasTasks ? VeyraTheme.accent : Color.clear)
+                .frame(width: 3, height: 3)
+        }
+        .frame(maxWidth: .infinity, minHeight: 26)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            String(
+                format: String(localized: "calendar.day.accessibility.format"),
+                date.formatted(date: .complete, time: .omitted),
+                taskCount
+            )
+        )
+        .accessibilityAddTraits(.isButton)
     }
 }
 

@@ -383,4 +383,177 @@ final class CalendarLayoutTests: XCTestCase {
         XCTAssertNotEqual(CalendarMode.year.title, CalendarMode.month.title)
         XCTAssertNotEqual(CalendarMode.multiWeek.title, CalendarMode.week.title)
     }
+
+    // MARK: - Calendar visibility (P0: trash / Won't Do / list filters)
+
+    /// REQ-TASK-008: a soft-deleted task must not appear in any calendar mode.
+    func testTrashedTasksAreHiddenFromTheCalendar() {
+        let task = TaskItem(
+            title: "Deleted",
+            dueDate: date(2026, 6, 15),
+            deletedAt: date(2026, 6, 15)
+        )
+        XCTAssertFalse(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    /// Won't Do is a terminal state; it belongs to its own archive, never the calendar.
+    func testWontDoTasksAreHiddenFromTheCalendar() {
+        let task = TaskItem(
+            title: "Abandoned",
+            dueDate: date(2026, 6, 15),
+            wontDoAt: date(2026, 6, 15)
+        )
+        XCTAssertFalse(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    func testCompletedTasksFollowShowCompleted() {
+        let task = TaskItem(
+            title: "Done",
+            completedAt: date(2026, 6, 15),
+            dueDate: date(2026, 6, 15)
+        )
+        XCTAssertFalse(
+            CalendarLayout.isVisible(
+                task, showCompleted: false, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+        XCTAssertTrue(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    func testHiddenListTasksAreHidden() {
+        let projectID = UUID()
+        let task = TaskItem(
+            title: "Hidden",
+            dueDate: date(2026, 6, 15),
+            projectID: projectID
+        )
+        XCTAssertFalse(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [projectID], hideInbox: false
+            )
+        )
+        XCTAssertTrue(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    func testInboxTasksFollowTheInboxToggle() {
+        let task = TaskItem(title: "Inbox", dueDate: date(2026, 6, 15))
+        XCTAssertFalse(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: true
+            )
+        )
+        XCTAssertTrue(
+            CalendarLayout.isVisible(
+                task, showCompleted: true, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    func testANormalActiveTaskIsVisible() {
+        let task = TaskItem(title: "Visible", dueDate: date(2026, 6, 15))
+        XCTAssertTrue(
+            CalendarLayout.isVisible(
+                task, showCompleted: false, hiddenProjectIDs: [], hideInbox: false
+            )
+        )
+    }
+
+    // MARK: - Responsive layout
+
+    func testCalendarSidebarCollapsesBelowTheBreakpoint() {
+        XCTAssertFalse(CalendarLayout.showsSidebar(width: 319))
+        XCTAssertFalse(CalendarLayout.showsSidebar(width: 719))
+        XCTAssertTrue(CalendarLayout.showsSidebar(width: 720))
+        XCTAssertTrue(CalendarLayout.showsSidebar(width: 1200))
+    }
+
+    // MARK: - Task index (the index every calendar mode reads)
+
+    func testTaskIndexExcludesTrashedAndWontDoTasks() {
+        let day = date(2026, 6, 15)
+        let active = TaskItem(title: "Active", dueDate: day)
+        let trashed = TaskItem(title: "Trashed", dueDate: day, deletedAt: day)
+        let abandoned = TaskItem(title: "Abandoned", dueDate: day, wontDoAt: day)
+
+        let index = CalendarLayout.taskIndex(
+            [active, trashed, abandoned],
+            showCompleted: false,
+            hiddenProjectIDs: [],
+            hideInbox: false,
+            calendar: calendar
+        )
+
+        XCTAssertEqual(index[calendar.startOfDay(for: day)]?.map(\.title), ["Active"])
+    }
+
+    func testTaskIndexExcludesHiddenListsAndInbox() {
+        let day = date(2026, 6, 15)
+        let projectID = UUID()
+        let projectTask = TaskItem(title: "Project", dueDate: day, projectID: projectID)
+        let inboxTask = TaskItem(title: "Inbox", dueDate: day)
+
+        let index = CalendarLayout.taskIndex(
+            [projectTask, inboxTask],
+            showCompleted: false,
+            hiddenProjectIDs: [projectID],
+            hideInbox: true,
+            calendar: calendar
+        )
+
+        XCTAssertTrue(index.isEmpty)
+    }
+
+    func testTaskIndexFansARangeTaskAcrossEveryDayItSpans() {
+        let task = TaskItem(
+            title: "Range",
+            dueDate: date(2026, 6, 17),
+            startDate: date(2026, 6, 15)
+        )
+
+        let index = CalendarLayout.taskIndex(
+            [task],
+            showCompleted: false,
+            hiddenProjectIDs: [],
+            hideInbox: false,
+            calendar: calendar
+        )
+
+        XCTAssertEqual(index.count, 3)
+        for day in [15, 16, 17] {
+            XCTAssertEqual(index[calendar.startOfDay(for: date(2026, 6, day))]?.count, 1)
+        }
+    }
+
+    func testTaskIndexRespectsShowCompleted() {
+        let day = date(2026, 6, 15)
+        let done = TaskItem(title: "Done", completedAt: day, dueDate: day)
+
+        let hidden = CalendarLayout.taskIndex(
+            [done], showCompleted: false,
+            hiddenProjectIDs: [], hideInbox: false, calendar: calendar
+        )
+        XCTAssertTrue(hidden.isEmpty)
+
+        let shown = CalendarLayout.taskIndex(
+            [done], showCompleted: true,
+            hiddenProjectIDs: [], hideInbox: false, calendar: calendar
+        )
+        XCTAssertEqual(shown[calendar.startOfDay(for: day)]?.count, 1)
+    }
 }

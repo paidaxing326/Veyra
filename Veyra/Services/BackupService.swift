@@ -98,6 +98,71 @@ public struct BackupCounts: Codable, Equatable, Sendable {
             + activityItems
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case tasks, projects, projectGroups, groups, sections, tags, taskTags
+        case checklistItems, filters, repeatExceptions, notes, templates, attachments
+        case habits, habitCheckins, focusSessions, countdowns, stickies
+        case matrixProfiles, matrixQuadrants, activityItems, activities
+    }
+
+    /// Accepts both the current key names and the round-1 aliases
+    /// (`groups` → `projectGroups`, `activities` → `activityItems`).
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tasks = try container.decodeIfPresent(Int.self, forKey: .tasks) ?? 0
+        projects = try container.decodeIfPresent(Int.self, forKey: .projects) ?? 0
+        if let value = try container.decodeIfPresent(Int.self, forKey: .projectGroups) {
+            projectGroups = value
+        } else {
+            projectGroups = try container.decodeIfPresent(Int.self, forKey: .groups) ?? 0
+        }
+        sections = try container.decodeIfPresent(Int.self, forKey: .sections) ?? 0
+        tags = try container.decodeIfPresent(Int.self, forKey: .tags) ?? 0
+        taskTags = try container.decodeIfPresent(Int.self, forKey: .taskTags) ?? 0
+        checklistItems = try container.decodeIfPresent(Int.self, forKey: .checklistItems) ?? 0
+        filters = try container.decodeIfPresent(Int.self, forKey: .filters) ?? 0
+        repeatExceptions = try container.decodeIfPresent(Int.self, forKey: .repeatExceptions) ?? 0
+        notes = try container.decodeIfPresent(Int.self, forKey: .notes) ?? 0
+        templates = try container.decodeIfPresent(Int.self, forKey: .templates) ?? 0
+        attachments = try container.decodeIfPresent(Int.self, forKey: .attachments) ?? 0
+        habits = try container.decodeIfPresent(Int.self, forKey: .habits) ?? 0
+        habitCheckins = try container.decodeIfPresent(Int.self, forKey: .habitCheckins) ?? 0
+        focusSessions = try container.decodeIfPresent(Int.self, forKey: .focusSessions) ?? 0
+        countdowns = try container.decodeIfPresent(Int.self, forKey: .countdowns) ?? 0
+        stickies = try container.decodeIfPresent(Int.self, forKey: .stickies) ?? 0
+        matrixProfiles = try container.decodeIfPresent(Int.self, forKey: .matrixProfiles) ?? 0
+        matrixQuadrants = try container.decodeIfPresent(Int.self, forKey: .matrixQuadrants) ?? 0
+        if let value = try container.decodeIfPresent(Int.self, forKey: .activityItems) {
+            activityItems = value
+        } else {
+            activityItems = try container.decodeIfPresent(Int.self, forKey: .activities) ?? 0
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tasks, forKey: .tasks)
+        try container.encode(projects, forKey: .projects)
+        try container.encode(projectGroups, forKey: .projectGroups)
+        try container.encode(sections, forKey: .sections)
+        try container.encode(tags, forKey: .tags)
+        try container.encode(taskTags, forKey: .taskTags)
+        try container.encode(checklistItems, forKey: .checklistItems)
+        try container.encode(filters, forKey: .filters)
+        try container.encode(repeatExceptions, forKey: .repeatExceptions)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(templates, forKey: .templates)
+        try container.encode(attachments, forKey: .attachments)
+        try container.encode(habits, forKey: .habits)
+        try container.encode(habitCheckins, forKey: .habitCheckins)
+        try container.encode(focusSessions, forKey: .focusSessions)
+        try container.encode(countdowns, forKey: .countdowns)
+        try container.encode(stickies, forKey: .stickies)
+        try container.encode(matrixProfiles, forKey: .matrixProfiles)
+        try container.encode(matrixQuadrants, forKey: .matrixQuadrants)
+        try container.encode(activityItems, forKey: .activityItems)
+    }
+
     /// A compact, user-facing breakdown for the restore preview.
     public var summaryItems: [(label: String, count: Int)] {
         [
@@ -185,13 +250,95 @@ public struct BackupData: Codable, Equatable, Sendable {
         self.activityItems = activityItems
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case tasks, projects, tags, taskTags, checklistItems, projectGroups, groups
+        case sections, filters, repeatExceptions, notes, templates, attachments
+        case habits, habitCheckins, focusSessions, countdowns, stickies
+        case matrixProfiles, matrixQuadrants, activityItems, activities
+    }
+
+    /// Accepts both current and round-1 key names so a backup written by the
+    /// first M1.6-A build still opens after the 20-entity contract rename.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tasks = try container.decodeIfPresent([BackupTask].self, forKey: .tasks) ?? []
+        projects = try container.decodeIfPresent([BackupProject].self, forKey: .projects) ?? []
+        tags = try container.decodeIfPresent([BackupTag].self, forKey: .tags) ?? []
+        taskTags = try container.decodeIfPresent([BackupTaskTag].self, forKey: .taskTags) ?? []
+        checklistItems = try container.decodeIfPresent([BackupChecklistItem].self, forKey: .checklistItems) ?? []
+        if let value = try container.decodeIfPresent([BackupGroup].self, forKey: .projectGroups) {
+            projectGroups = value
+        } else {
+            projectGroups = try container.decodeIfPresent([BackupGroup].self, forKey: .groups) ?? []
+        }
+        sections = try container.decodeIfPresent([BackupSection].self, forKey: .sections) ?? []
+        filters = try container.decodeIfPresent([BackupFilter].self, forKey: .filters) ?? []
+        repeatExceptions = try container.decodeIfPresent([BackupRepeatException].self, forKey: .repeatExceptions) ?? []
+        notes = try container.decodeIfPresent([BackupNote].self, forKey: .notes) ?? []
+        templates = try container.decodeIfPresent([BackupTemplate].self, forKey: .templates) ?? []
+        attachments = try container.decodeIfPresent([BackupAttachment].self, forKey: .attachments) ?? []
+        habits = try container.decodeIfPresent([BackupHabit].self, forKey: .habits) ?? []
+        habitCheckins = try container.decodeIfPresent([BackupHabitCheckin].self, forKey: .habitCheckins) ?? []
+        focusSessions = try container.decodeIfPresent([BackupFocusSession].self, forKey: .focusSessions) ?? []
+        countdowns = try container.decodeIfPresent([BackupCountdown].self, forKey: .countdowns) ?? []
+        stickies = try container.decodeIfPresent([BackupSticky].self, forKey: .stickies) ?? []
+        matrixProfiles = try container.decodeIfPresent([BackupMatrixProfile].self, forKey: .matrixProfiles) ?? []
+        matrixQuadrants = try container.decodeIfPresent([BackupMatrixQuadrant].self, forKey: .matrixQuadrants) ?? []
+        if let value = try container.decodeIfPresent([BackupActivity].self, forKey: .activityItems) {
+            activityItems = value
+        } else {
+            activityItems = try container.decodeIfPresent([BackupActivity].self, forKey: .activities) ?? []
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tasks, forKey: .tasks)
+        try container.encode(projects, forKey: .projects)
+        try container.encode(tags, forKey: .tags)
+        try container.encode(taskTags, forKey: .taskTags)
+        try container.encode(checklistItems, forKey: .checklistItems)
+        try container.encode(projectGroups, forKey: .projectGroups)
+        try container.encode(sections, forKey: .sections)
+        try container.encode(filters, forKey: .filters)
+        try container.encode(repeatExceptions, forKey: .repeatExceptions)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(templates, forKey: .templates)
+        try container.encode(attachments, forKey: .attachments)
+        try container.encode(habits, forKey: .habits)
+        try container.encode(habitCheckins, forKey: .habitCheckins)
+        try container.encode(focusSessions, forKey: .focusSessions)
+        try container.encode(countdowns, forKey: .countdowns)
+        try container.encode(stickies, forKey: .stickies)
+        try container.encode(matrixProfiles, forKey: .matrixProfiles)
+        try container.encode(matrixQuadrants, forKey: .matrixQuadrants)
+        try container.encode(activityItems, forKey: .activityItems)
+    }
+
     /// Keys that must be present (as arrays) in `data`. Used for precise
     /// "missing field" errors before `JSONDecoder` reports a generic key error.
-    static let requiredKeys = [
-        "tasks", "projects", "tags", "taskTags", "checklistItems",
-        "projectGroups", "sections", "filters", "repeatExceptions", "notes",
-        "templates", "attachments", "habits", "habitCheckins", "focusSessions",
-        "countdowns", "stickies", "matrixProfiles", "matrixQuadrants", "activityItems"
+    static let requiredKeys: [(key: String, legacy: String?, optional: Bool)] = [
+        ("tasks", nil, false),
+        ("projects", nil, false),
+        ("tags", nil, false),
+        // Round-1 backups predate the join table; absent means empty.
+        ("taskTags", nil, true),
+        ("checklistItems", nil, false),
+        ("projectGroups", "groups", false),
+        ("sections", nil, false),
+        ("filters", nil, false),
+        ("repeatExceptions", nil, false),
+        ("notes", nil, false),
+        ("templates", nil, false),
+        ("attachments", nil, false),
+        ("habits", nil, false),
+        ("habitCheckins", nil, false),
+        ("focusSessions", nil, false),
+        ("countdowns", nil, false),
+        ("stickies", nil, false),
+        ("matrixProfiles", nil, false),
+        ("matrixQuadrants", nil, false),
+        ("activityItems", "activities", false)
     ]
 
     /// Total number of records, used by the restore preview.
@@ -1500,6 +1647,27 @@ public struct BackupAttachment: Codable, Equatable, Identifiable, Sendable {
         self.deletedAt = deletedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, taskID, filename, localPath, fileSize, fileType, mimeType
+        case createdAt, modifiedAt, deletedAt
+    }
+
+    /// Round-1 backups predate `mimeType`; default it so those files still open.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        taskID = try container.decode(UUID.self, forKey: .taskID)
+        filename = try container.decode(String.self, forKey: .filename)
+        localPath = try container.decode(String.self, forKey: .localPath)
+        fileSize = try container.decode(Int64.self, forKey: .fileSize)
+        fileType = try container.decode(String.self, forKey: .fileType)
+        mimeType = try container.decodeIfPresent(String.self, forKey: .mimeType)
+            ?? "application/octet-stream"
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
+        deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+    }
+
     init(_ item: AttachmentItem) {
         self.init(
             id: item.id,
@@ -2357,7 +2525,7 @@ public enum BackupService {
         return try checksum(ofJSONObject: try JSONSerialization.jsonObject(with: raw))
     }
 
-    private static func checksum(ofJSONObject object: Any) throws -> String {
+    static func checksum(ofJSONObject object: Any) throws -> String {
         let canonical = try JSONSerialization.data(
             withJSONObject: object,
             options: [.sortedKeys, .withoutEscapingSlashes]
@@ -2420,12 +2588,15 @@ public enum BackupService {
         guard let dataDictionary = dictionary["data"] as? [String: Any] else {
             throw BackupError.missingField("data")
         }
-        for key in BackupData.requiredKeys {
-            guard dataDictionary[key] != nil else {
-                throw BackupError.missingField("data.\(key)")
+        for requirement in BackupData.requiredKeys {
+            let value = dataDictionary[requirement.key]
+                ?? requirement.legacy.flatMap { dataDictionary[$0] }
+            guard let value else {
+                if requirement.optional { continue }
+                throw BackupError.missingField("data.\(requirement.key)")
             }
-            guard dataDictionary[key] is [Any] else {
-                throw BackupError.corruptField("data.\(key)")
+            guard value is [Any] else {
+                throw BackupError.corruptField("data.\(requirement.key)")
             }
         }
 

@@ -744,8 +744,14 @@ public enum ExportService {
         if rule.frequency == .weekly, !rule.weekdays.isEmpty {
             parts.append("BYDAY=\(rule.weekdays.sorted().map(weekdayCode).joined(separator: ","))")
         }
-        if rule.frequency == .monthly, !rule.monthDays.isEmpty {
-            parts.append("BYMONTHDAY=\(rule.monthDays.sorted().map(String.init).joined(separator: ","))")
+        if rule.frequency == .monthly {
+            // Day-of-month wins if both modes are stored (SPRINT §4.2.4 precedence).
+            if !rule.monthDays.isEmpty {
+                parts.append("BYMONTHDAY=\(rule.monthDays.sorted().map(String.init).joined(separator: ","))")
+            } else if let weekday = rule.monthlyWeekday,
+                      let ordinal = rule.monthlyWeekdayOrdinal {
+                parts.append("BYDAY=\(ordinal)\(weekdayCode(weekday))")
+            }
         }
         if rule.frequency == .yearly {
             if let anchor {

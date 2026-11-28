@@ -57,6 +57,7 @@
 - **Markdown**：按清单 → Section 分组，保留标题、标签、到期/完成日期、优先级、完成态、子任务层级、检查项与备注。
 - **CSV**：UTF-8 BOM + LF + RFC 4180 转义；固定 16 列：`id,title,notes,status,priority,due_date,start_date,all_day,project,section,tags,checklist,recurrence,completed_at,created_at,modified_at`。
 - **iCal**：`VCALENDAR`；有日期的任务输出 `VEVENT`（含 `UID`/`DTSTAMP`/`DTSTART`/`SUMMARY`，`TZID` 使用系统时区；有 `startDate` 时输出 `DTEND=dueDate`，仅 dueDate 时省略 `DTEND`；重复任务带 `RRULE`，重复例外带 `EXDATE`，提醒偏移带 `VALARM`），无日期任务输出 `VTODO`。内容行按 75 octet 折行，UID 稳定为 `<uuid>@veyra.local`。
+- **RRULE 月度模式**：`RecurrenceRule` 新增 `monthlyWeekday`（1=周日…7=周六）与 `monthlyWeekdayOrdinal`（1…5；-1=最后一个）。`monthDays` 非空时优先输出 `BYMONTHDAY`；否则输出 `BYDAY=2TU` / `BYDAY=-1TU`。重复编辑器的「每月」分支提供「按月日 / 第 N 个星期」互斥选择。
 - **TXT**：按清单分组的纯标题列表，`[ ]` / `[x]` 表示完成态，缩进表示子任务。
 
 导出前预览固定取前 20 行；导出成功后提供「在 Finder 中显示」。
@@ -99,5 +100,15 @@ Xcode 27 下重新生成工程时，`xcodegen` 不再输出旧工程中的若干
 - 备份不含附件二进制；跨设备恢复时附件文件需单独迁移。
 - 备份 JSON 中 `RecurrenceRule.weekdays/monthDays` 以数组形式编码，不同运行可能顺序不同；校验和针对“写出的那份 data”计算，不承诺跨次导出字节级确定性。
 - 恢复合并按 `modifiedAt` 新者胜；无 `modifiedAt` 的实体（清单/标签/检查项/打卡/活动/`taskTags`）在 merge 时保留本地。
-- iCal「每月第 N 个星期 X」(`BYDAY=2TU`) 尚未实现，需要扩展 `RecurrenceRule` 数据模型；已单独提交方案待确认。
 - 快照保留策略为最近 3 份或 30 天（先到者为准），每次恢复前清理。
+
+## 旧备份兼容（round 1 → round 2）
+
+- `formatVersion` 保持 **1**，`schemaVersion` 保持 **3**；新增的 `taskTags`、`mimeType`、`monthlyWeekday`/`monthlyWeekdayOrdinal` 都是 optional/可缺省字段，不提升版本号。
+- round-1 备份的键名是 `groups` / `activities`，且没有 `taskTags`、附件没有 `mimeType`。`BackupData`、`BackupCounts`、`BackupAttachment` 使用自定义解码：
+  - `groups` → `projectGroups`
+  - `activities` → `activityItems`
+  - 缺失 `taskTags` → `[]`
+  - 缺失 `mimeType` → `application/octet-stream`
+- `dataSHA256` 仍然校验文件中原始 `data` 对象的规范化 JSON，因此旧备份无需重新编码即可通过校验。
+- 新写出的备份始终包含 20 个实体；旧备份读入后会以 20 实体的内存表示继续处理。

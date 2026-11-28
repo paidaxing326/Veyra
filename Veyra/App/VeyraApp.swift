@@ -112,6 +112,20 @@ struct VeyraApp: App {
                 .disabled(model.selectedTask == nil)
             }
 
+            // The stock "Toggle Sidebar" command hides the whole navigation column,
+            // rail included. Replace it so the module rail always stays on screen and
+            // only the list tree folds away (TickTick parity).
+            CommandGroup(replacing: .sidebar) {
+                Button("sidebar.toggleList") {
+                    let key = "sidebar.listCollapsed"
+                    UserDefaults.standard.set(
+                        !UserDefaults.standard.bool(forKey: key),
+                        forKey: key
+                    )
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+
             CommandGroup(after: .sidebar) {
                 Button("sidebar.inbox") { model.selection = .inbox }
                     .keyboardShortcut("1", modifiers: .command)
@@ -166,6 +180,22 @@ enum NotificationRouter {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // SwiftUI installs its own "Toggle Sidebar" command (action `toggleSidebar:`).
+        // On this app it lands in the Help menu and hides the *whole* navigation
+        // column — rail included — which breaks TickTick's "rail always visible"
+        // behaviour. Our own command (⌘⇧S) only folds the list tree, so drop the
+        // system one once the menu is built.
+        DispatchQueue.main.async { Self.removeSystemSidebarToggle() }
+    }
+
+    private static func removeSystemSidebarToggle() {
+        let selector = NSSelectorFromString("toggleSidebar:")
+        guard let mainMenu = NSApp.mainMenu else { return }
+        for menu in mainMenu.items.compactMap(\.submenu) {
+            for item in menu.items where item.action == selector {
+                menu.removeItem(item)
+            }
+        }
     }
 
     nonisolated func userNotificationCenter(

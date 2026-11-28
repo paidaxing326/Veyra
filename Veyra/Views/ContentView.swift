@@ -74,7 +74,6 @@ struct ContentView: View {
                         Label("sidebar.toggleList", systemImage: "sidebar.leading")
                     }
                     .help("sidebar.toggleList.help")
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
                     .accessibilityLabel(Text("sidebar.toggleList"))
                 }
             }

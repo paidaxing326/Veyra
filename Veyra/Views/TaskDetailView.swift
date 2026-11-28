@@ -11,8 +11,16 @@ struct TaskDetailView: View {
     @State private var showingSaveAsTemplate = false
     @State private var showingTemplateManager = false
     @State private var showingConversionError = false
+    @State private var showingTagPicker = false
+    @State private var showingExportSheet = false
+    @State private var pendingDuplicateImports: [URL] = []
+    @State private var attachmentErrorText: String?
+    /// Bumped by the "Add Subtask" menu item; the field takes focus on the next
+    /// render so the closing menu cannot steal it back.
+    @State private var subtaskFocusRequest = 0
     @FocusState private var titleFocused: Bool
     @FocusState private var notesFocused: Bool
+    @FocusState private var subtaskFocused: Bool
 
     private var subtasks: [ChecklistItem] {
         model.checklistItems.filter { $0.taskID == task.id }
@@ -23,28 +31,36 @@ struct TaskDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                headerCard
-                scheduleCard
-                repeatCard
-                subtasksCard
-                attachmentsCard
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerCard
+                    scheduleCard
+                    repeatCard
+                    subtasksCard.id("detail.subtasks")
+                    attachmentsCard
+                }
+                .padding(20)
             }
-            .padding(20)
-        }
-        .background(VeyraTheme.windowBackground)
-        .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
-        .onAppear {
-            draftTitle = task.title
-            draftNotes = task.notes
-        }
-        .onChange(of: task.id) { _, _ in
-            draftTitle = task.title
-            draftNotes = task.notes
-        }
-        .onDisappear {
-            commitNotes()
+            .background(VeyraTheme.windowBackground)
+            .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
+            .onAppear {
+                draftTitle = task.title
+                draftNotes = task.notes
+            }
+            .onChange(of: task.id) { _, _ in
+                draftTitle = task.title
+                draftNotes = task.notes
+            }
+            .onChange(of: subtaskFocusRequest) { _, _ in
+                subtaskFocused = true
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo("detail.subtasks", anchor: .center)
+                }
+            }
+            .onDisappear {
+                commitNotes()
+            }
         }
     }
 
@@ -440,6 +456,7 @@ struct TaskDetailView: View {
                 TextField("detail.subtasks.add", text: $newSubtask)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
+                    .focused($subtaskFocused)
                     .onSubmit(addSubtask)
 
                 Button(action: addSubtask) {
@@ -463,110 +480,16 @@ struct TaskDetailView: View {
 
     /// Header `…` menu. DESIGN §4.3: destructive actions live here, not in a bare
     /// bottom button that is easy to mis-tap.
+    ///
+    /// Rows come from `TaskDetailMenuModel`, so order, separators and disabled states
+    /// are shared with the tests instead of being implicit in this view.
     private var headerMenu: some View {
         Menu {
-            if task.status == .wontDo {
-                Button {
-                    model.setWontDo(false, for: task)
-                } label: {
-                    Label("task.wontDo.reopen", systemImage: "arrow.uturn.backward.circle")
-                }
-            } else {
-                Button {
-                    model.toggleCompletion(task)
-                } label: {
-                    Label(
-                        task.isCompleted
-                            ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
-                            : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
-                        systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
-                    )
-                }
-
-                if !task.isCompleted {
-                    Button {
-                        model.setWontDo(true, for: task)
-                    } label: {
-                        Label("task.wontDo", systemImage: "nosign")
-                    }
-                }
-            }
-
-            Button {
-                TaskActions.togglePin(task, model: model)
-            } label: {
-                Label(
-                    task.isPinned
-                        ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
-                        : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶"),
-                    systemImage: task.isPinned ? "pin.slash" : "pin"
-                )
-            }
-
-            Divider()
-
-            // Task-level content actions (TickTick's task `…` menu). These used to be
-            // reachable only from the standalone Notes / Templates modules.
-            Button {
-                showingSaveAsTemplate = true
-            } label: {
-                Label(ContentL10n.saveAsTemplate, systemImage: "doc.badge.plus")
-            }
-
-            Button {
-                convertToNote()
-            } label: {
-                Label(
-                    VeyraL10n.text("note.convert.title", en: "Convert to Note", zh: "转为笔记"),
-                    systemImage: "note.text"
-                )
-            }
-            .disabled(!model.canConvertTaskToNote(task))
-
-            Button {
-                TaskActions.duplicate(task, model: model)
-            } label: {
-                Label(
-                    VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"),
-                    systemImage: "plus.square.on.square"
-                )
-            }
-
-            Button {
-                showingTemplateManager = true
-            } label: {
-                Label(
-                    VeyraL10n.text(
-                        "template.manage",
-                        en: "Manage Templates…",
-                        zh: "管理模板…"
-                    ),
-                    systemImage: "square.grid.2x2"
-                )
-            }
-
-            Menu {
-                Button("detail.project.inbox") {
-                    TaskActions.move(task, toProject: nil, model: model)
-                }
-                ForEach(model.projects, id: \.id) { project in
-                    Button(project.name) {
-                        TaskActions.move(task, toProject: project.id, model: model)
-                    }
-                }
-            } label: {
-                Label(
-                    VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"),
-                    systemImage: "folder"
-                )
-            }
-
-            Divider()
-
-            Button(role: .destructive) {
-                model.requestDelete(task)
-            } label: {
-                Label(String(localized: "detail.delete"), systemImage: "trash")
+            ForEach(
+                Array(TaskDetailMenuModel.entries(for: task, model: model).enumerated()),
+                id: \.offset
+            ) { _, entry in
+                menuRow(entry)
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -599,6 +522,14 @@ struct TaskDetailView: View {
             .environmentObject(model)
             .frame(minWidth: 760, minHeight: 540)
         }
+        .sheet(isPresented: $showingTagPicker) {
+            TagPickerSheet(task: task)
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $showingExportSheet) {
+            TaskExportSheet(task: task, checklist: subtasks)
+                .environmentObject(model)
+        }
         .alert(
             String(localized: "error.general"),
             isPresented: $showingConversionError,
@@ -611,6 +542,296 @@ struct TaskDetailView: View {
                 Text(model.contentStore.errorMessage ?? "")
             }
         )
+        .alert(
+            VeyraL10n.text("attachment.error.title", en: "Attachment", zh: "附件"),
+            isPresented: Binding(
+                get: { attachmentErrorText != nil },
+                set: { if !$0 { attachmentErrorText = nil } }
+            )
+        ) {
+            Button(VeyraL10n.text("action.ok", en: "OK", zh: "好"), role: .cancel) {}
+        } message: {
+            Text(attachmentErrorText ?? "")
+        }
+        .alert(
+            VeyraL10n.text(
+                "attachment.duplicate.title",
+                en: "Attachment already exists",
+                zh: "附件已存在"
+            ),
+            isPresented: Binding(
+                get: { !pendingDuplicateImports.isEmpty },
+                set: { if !$0 { pendingDuplicateImports = [] } }
+            )
+        ) {
+            Button(VeyraL10n.text("attachment.duplicate.addAnyway", en: "Add Anyway", zh: "仍然添加")) {
+                addPendingDuplicateImports()
+            }
+            Button(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"), role: .cancel) {
+                pendingDuplicateImports = []
+            }
+        } message: {
+            Text(
+                VeyraL10n.text(
+                    "attachment.duplicate.message",
+                    en: "An attachment with this name is already on the task.",
+                    zh: "任务中已存在同名附件。"
+                )
+            )
+        }
+    }
+
+    /// One row of the `…` menu. Every row sets an explicit `accessibilityLabel` so
+    /// VoiceOver reads the action, not the SF Symbol name.
+    @ViewBuilder
+    private func menuRow(_ entry: TaskDetailMenuEntry) -> some View {
+        switch entry.kind {
+        case .separator:
+            Divider()
+
+        case .addSubtask:
+            Button {
+                requestAddSubtask()
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.addSubtask", en: "Add Subtask", zh: "添加子任务"),
+                    systemImage: "checklist"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.addSubtask", en: "Add Subtask", zh: "添加子任务"))
+            )
+
+        case .addTags:
+            Button {
+                showingTagPicker = true
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.addTags", en: "Add Tags…", zh: "添加标签…"),
+                    systemImage: "tag"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.addTags", en: "Add Tags…", zh: "添加标签…"))
+            )
+
+        case .uploadAttachment:
+            Button {
+                showAttachmentPicker()
+            } label: {
+                Label(
+                    VeyraL10n.text(
+                        "detail.menu.uploadAttachment",
+                        en: "Upload Attachment…",
+                        zh: "上传附件…"
+                    ),
+                    systemImage: "square.and.arrow.up"
+                )
+            }
+            .accessibilityLabel(
+                Text(
+                    VeyraL10n.text(
+                        "detail.menu.uploadAttachment",
+                        en: "Upload Attachment…",
+                        zh: "上传附件…"
+                    )
+                )
+            )
+
+        case .startFocus:
+            Button {
+                TaskDetailActions.startFocus(on: task)
+                model.selection = .focus
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.startFocus", en: "Start Focus", zh: "开始专注"),
+                    systemImage: "timer"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.startFocus", en: "Start Focus", zh: "开始专注"))
+            )
+
+        case .complete:
+            Button {
+                model.toggleCompletion(task)
+            } label: {
+                Label(
+                    task.isCompleted
+                        ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                        : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成"),
+                    systemImage: task.isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle"
+                )
+            }
+            .accessibilityLabel(
+                Text(
+                    task.isCompleted
+                        ? VeyraL10n.text("task.row.incomplete", en: "Reopen", zh: "重新打开")
+                        : VeyraL10n.text("task.row.complete", en: "Complete", zh: "完成")
+                )
+            )
+
+        case .pin:
+            Button {
+                TaskActions.togglePin(task, model: model)
+            } label: {
+                Label(
+                    task.isPinned
+                        ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
+                        : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶"),
+                    systemImage: task.isPinned ? "pin.slash" : "pin"
+                )
+            }
+            .accessibilityLabel(
+                Text(
+                    task.isPinned
+                        ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
+                        : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶")
+                )
+            )
+
+        case .giveUp:
+            if task.status == .wontDo {
+                Button {
+                    model.setWontDo(false, for: task)
+                } label: {
+                    Label(
+                        VeyraL10n.text("task.wontDo.reopen", en: "Reopen", zh: "重新打开"),
+                        systemImage: "arrow.uturn.backward.circle"
+                    )
+                }
+                .accessibilityLabel(
+                    Text(VeyraL10n.text("task.wontDo.reopen", en: "Reopen", zh: "重新打开"))
+                )
+            } else {
+                Button {
+                    model.setWontDo(true, for: task)
+                } label: {
+                    Label(VeyraL10n.text("task.wontDo", en: "Won't Do", zh: "不做"), systemImage: "nosign")
+                }
+                .accessibilityLabel(
+                    Text(VeyraL10n.text("task.wontDo", en: "Won't Do", zh: "不做"))
+                )
+            }
+
+        case .saveAsTemplate:
+            Button {
+                showingSaveAsTemplate = true
+            } label: {
+                Label(ContentL10n.saveAsTemplate, systemImage: "doc.badge.plus")
+            }
+            .accessibilityLabel(Text(ContentL10n.saveAsTemplate))
+
+        case .duplicate:
+            Button {
+                TaskActions.duplicate(task, model: model)
+            } label: {
+                Label(
+                    VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"),
+                    systemImage: "plus.square.on.square"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("task.duplicate", en: "Duplicate", zh: "复制任务"))
+            )
+
+        case .convertToNote:
+            Button {
+                convertToNote()
+            } label: {
+                Label(
+                    VeyraL10n.text("note.convert.title", en: "Convert to Note", zh: "转为笔记"),
+                    systemImage: "note.text"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("note.convert.title", en: "Convert to Note", zh: "转为笔记"))
+            )
+
+        case .copyLink:
+            Button {
+                _ = TaskDetailActions.copyLink(for: task)
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"),
+                    systemImage: "link"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"))
+            )
+
+        case .manageTemplates:
+            Button {
+                showingTemplateManager = true
+            } label: {
+                Label(
+                    VeyraL10n.text("template.manage", en: "Manage Templates…", zh: "管理模板…"),
+                    systemImage: "square.grid.2x2"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("template.manage", en: "Manage Templates…", zh: "管理模板…"))
+            )
+
+        case .moveTo:
+            Menu {
+                Button("detail.project.inbox") {
+                    TaskActions.move(task, toProject: nil, model: model)
+                }
+                ForEach(model.projects, id: \.id) { project in
+                    Button(project.name) {
+                        TaskActions.move(task, toProject: project.id, model: model)
+                    }
+                }
+            } label: {
+                Label(
+                    VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"),
+                    systemImage: "folder"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("task.moveTo", en: "Move to", zh: "移动到"))
+            )
+
+        case .exportAsText:
+            Button {
+                showingExportSheet = true
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.exportAsText", en: "Export as Text…", zh: "导出为文本…"),
+                    systemImage: "arrow.up.doc"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.exportAsText", en: "Export as Text…", zh: "导出为文本…"))
+            )
+
+        case .print:
+            Button {
+                TaskPrintJob.print(task: task, checklist: subtasks)
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.print", en: "Print…", zh: "打印…"),
+                    systemImage: "printer"
+                )
+            }
+            .keyboardShortcut("p", modifiers: .command)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.print", en: "Print…", zh: "打印…"))
+            )
+
+        case .delete:
+            Button(role: .destructive) {
+                model.requestDelete(task)
+            } label: {
+                Label(String(localized: "detail.delete"), systemImage: "trash")
+            }
+            .accessibilityLabel(Text(String(localized: "detail.delete")))
+        }
     }
 
     /// TickTick's "转换为笔记": the task becomes a note in the same list. A task with
@@ -647,6 +868,46 @@ struct TaskDetailView: View {
         guard !trimmed.isEmpty else { return }
         model.addChecklistItem(to: task, title: trimmed)
         newSubtask = ""
+    }
+
+    /// "Add Subtask" from the `…` menu: focus the existing checklist input instead of
+    /// building a second entry point for the same action.
+    private func requestAddSubtask() {
+        newSubtask = ""
+        subtaskFocusRequest += 1
+    }
+
+    /// "Upload Attachment…" from the `…` menu. Uses the same panel and import path as
+    /// the attachment card so both entry points behave identically.
+    private func showAttachmentPicker() {
+        let urls = AttachmentFilePicker.pickFiles(
+            title: VeyraL10n.text(
+                "detail.menu.uploadAttachment",
+                en: "Upload Attachment…",
+                zh: "上传附件…"
+            )
+        )
+        guard !urls.isEmpty else { return }
+
+        do {
+            let result = try model.importAttachments(to: task, fileURLs: urls)
+            if !result.duplicates.isEmpty {
+                pendingDuplicateImports = result.duplicates
+            }
+        } catch {
+            attachmentErrorText = error.localizedDescription
+        }
+    }
+
+    private func addPendingDuplicateImports() {
+        let urls = pendingDuplicateImports
+        pendingDuplicateImports = []
+
+        do {
+            _ = try model.importAttachments(to: task, fileURLs: urls, allowDuplicate: true)
+        } catch {
+            attachmentErrorText = error.localizedDescription
+        }
     }
 }
 

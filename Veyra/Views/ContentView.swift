@@ -47,7 +47,7 @@ struct ContentView: View {
                         .accessibilityLabel(Text("toolbar.viewMode"))
                     }
 
-                    if model.currentFilter.supportsShowCompleted {
+                    if !isModuleSurface && model.currentFilter.supportsShowCompleted {
                         Button {
                             model.showCompleted.toggle()
                         } label: {
@@ -60,16 +60,18 @@ struct ContentView: View {
                         .help("toolbar.showCompleted.help")
                     }
 
-                    Button {
-                        model.showingCalendar.toggle()
-                    } label: {
-                        if model.showingCalendar {
-                            Label("toolbar.list", systemImage: "list.bullet")
-                        } else {
-                            Label("toolbar.calendar", systemImage: "calendar")
+                    if !isModuleSurface {
+                        Button {
+                            model.showingCalendar.toggle()
+                        } label: {
+                            if model.showingCalendar {
+                                Label("toolbar.list", systemImage: "list.bullet")
+                            } else {
+                                Label("toolbar.calendar", systemImage: "calendar")
+                            }
                         }
+                        .help("toolbar.calendar.help")
                     }
-                    .help("toolbar.calendar.help")
 
                     Button {
                         model.showingNewTask = true
@@ -86,6 +88,7 @@ struct ContentView: View {
         }
         .onChange(of: model.selection) { _, selection in
             showingTrash = false
+            if isModule(selection) { model.selectedTaskID = nil }
             // A board belongs to one list; navigating elsewhere returns to the list.
             if case .project(let id) = selection {
                 if id != boardProjectID { listMode = .list }
@@ -144,25 +147,64 @@ struct ContentView: View {
             TrashView()
         } else if model.showingCalendar {
             CalendarView()
-        } else if case .summary = model.selection {
-            SummaryView()
-        } else if case .archivedProjects = model.selection {
-            ArchivedProjectsView()
-        } else if listMode == .board, case .project(let id) = model.selection {
-            BoardView(projectID: id)
         } else {
-            TaskListView()
+            switch model.selection {
+            case .summary:
+                SummaryView()
+            case .matrix:
+                MatrixView()
+            case .habit:
+                HabitView()
+            case .focus:
+                FocusView()
+            case .countdown:
+                CountdownView()
+            case .archivedProjects:
+                ArchivedProjectsView()
+            case .project(let id) where listMode == .board:
+                BoardView(projectID: id)
+            default:
+                TaskListView()
+            }
+        }
+    }
+
+    /// Standalone module surfaces (matrix, summary, habit, focus, countdown) never
+    /// show the task inspector: they are full-width views, not list+detail layouts.
+    private var isModuleSurface: Bool {
+        if showingTrash || model.showingCalendar { return false }
+        switch model.selection {
+        case .matrix, .summary, .habit, .focus, .countdown:
+            return true
+        default:
+            return false
         }
     }
 
     private var showInspector: Bool {
-        !showingTrash && !model.showingCalendar
+        if showingTrash || model.showingCalendar { return false }
+        // The matrix keeps the list+detail split: selecting a card opens its detail
+        // pane, exactly like a task list. Summary / habit / focus / countdown are
+        // full-width surfaces and never show the inspector.
+        if model.selection == .matrix { return true }
+        return !isModuleSurface
     }
 
     /// A board is a per-list view; it makes no sense for Today, a filter or a tag.
     private var showsViewModeToggle: Bool {
-        guard !showingTrash, !model.showingCalendar else { return false }
+        guard !showingTrash, !model.showingCalendar, !isModuleSurface else { return false }
         if case .project = model.selection { return true }
+        return false
+    }
+}
+
+// MARK: - Module helpers
+
+private func isModule(_ selection: SidebarSelection) -> Bool {
+    switch selection {
+    case .matrix, .summary, .habit, .focus, .countdown:
+        return true
+    default:
         return false
     }
 }

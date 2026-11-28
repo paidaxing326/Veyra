@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ADB18053A2ED6DED9FC68694 /* M16LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6070098F0CCC0BE74E3E6A /* M16LocalizationTests.swift */; };
+		1904ACDDBF5E824E85E083E6 /* AttachmentActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C2A140E15ECE8CC404038A /* AttachmentActionTests.swift */; };
+		7D520139CD76CAAFDAA0E700 /* TaskDetailActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879EC00AA6612A0A8D5E2EF7 /* TaskDetailActionsTests.swift */; };
+		E079A4B32903EA5FD71229F1 /* TaskDetailMenuModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A17210386ED142539A79DAC /* TaskDetailMenuModelTests.swift */; };
+		CB245B116100C00DBC343574 /* TaskDetailExportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A01BDCF289A8B36E589EEE /* TaskDetailExportSheet.swift */; };
+		929A9F7DE11DAF8033A8D419 /* TagPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA371F7891BB70C45C33BDD /* TagPickerSheet.swift */; };
+		B42347EA930C63307EB2E9C9 /* AppModel+TaskActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02B1AE98D2D4E3A424DEB7A7 /* AppModel+TaskActions.swift */; };
 		01F30D62630DA31218E17233 /* FilterSelectionM13BTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC24C30F3E640DA0A01813AC /* FilterSelectionM13BTests.swift */; };
 		0318D73144688752572AD2CD /* M13BCalendarAcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AE8F56E2297A2191FD2861D /* M13BCalendarAcceptanceTests.swift */; };
 		048453BA83D2C1D1D193F793 /* FilterEditorAcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95CE3EB0A42DD93410262CDD /* FilterEditorAcceptanceTests.swift */; };
@@ -165,6 +172,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9D6070098F0CCC0BE74E3E6A /* M16LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "M16LocalizationTests.swift"; sourceTree = "<group>"; };
+		90C2A140E15ECE8CC404038A /* AttachmentActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttachmentActionTests.swift"; sourceTree = "<group>"; };
+		879EC00AA6612A0A8D5E2EF7 /* TaskDetailActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskDetailActionsTests.swift"; sourceTree = "<group>"; };
+		2A17210386ED142539A79DAC /* TaskDetailMenuModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskDetailMenuModelTests.swift"; sourceTree = "<group>"; };
+		C9A01BDCF289A8B36E589EEE /* TaskDetailExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskDetailExportSheet.swift"; sourceTree = "<group>"; };
+		2CA371F7891BB70C45C33BDD /* TagPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TagPickerSheet.swift"; sourceTree = "<group>"; };
+		02B1AE98D2D4E3A424DEB7A7 /* AppModel+TaskActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+TaskActions.swift"; sourceTree = "<group>"; };
 		00936704AEB51A227AC8A31D /* MatrixAcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatrixAcceptanceTests.swift; sourceTree = "<group>"; };
 		042DA264626F2C01E3632FBE /* TemplatesAcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemplatesAcceptanceTests.swift; sourceTree = "<group>"; };
 		04EFA503304533132DE7B469 /* TaskFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskFilterTests.swift; sourceTree = "<group>"; };
@@ -316,6 +330,17 @@
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		B42852BCCF2713C185B4005E /* M16TaskDetail */ = {
+			isa = PBXGroup;
+			children = (
+				9D6070098F0CCC0BE74E3E6A /* M16LocalizationTests.swift */,
+				90C2A140E15ECE8CC404038A /* AttachmentActionTests.swift */,
+				879EC00AA6612A0A8D5E2EF7 /* TaskDetailActionsTests.swift */,
+				2A17210386ED142539A79DAC /* TaskDetailMenuModelTests.swift */,
+			);
+			path = M16TaskDetail;
+			sourceTree = "<group>";
+		};
 		006586484BB4037C1D4F76DE /* M13BData */ = {
 			isa = PBXGroup;
 			children = (
@@ -410,6 +435,8 @@
 		4297135AEA32E195E760A3BD /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				C9A01BDCF289A8B36E589EEE /* TaskDetailExportSheet.swift */,
+				2CA371F7891BB70C45C33BDD /* TagPickerSheet.swift */,
 				36DF7B9221D7A26176B04FCB /* ArchivedProjectsView.swift */,
 				A6D324E0EB8903C682B11738 /* AttachmentPreviewView.swift */,
 				C76735E5F4A1B994D9530E41 /* AttachmentsView.swift */,
@@ -524,6 +551,7 @@
 		885698131CE32A42FC30CCDE /* Persistence */ = {
 			isa = PBXGroup;
 			children = (
+				02B1AE98D2D4E3A424DEB7A7 /* AppModel+TaskActions.swift */,
 				85C22E7804E66D4629300612 /* AppModel.swift */,
 				37ACF2061D09B5899C2E6122 /* AppModel+Attachments.swift */,
 				521A8D4190E2E7BE17A5E0C3 /* AppModel+Content.swift */,
@@ -658,6 +686,7 @@
 		E556F9F3765E8E9FA06C1888 /* VeyraTests */ = {
 			isa = PBXGroup;
 			children = (
+				B42852BCCF2713C185B4005E /* M16TaskDetail */,
 				FB6430E6CE063A5F8530233B /* PersistenceTests.swift */,
 				5AE14D19F8ABDC7906763185 /* RecurrenceTests.swift */,
 				04EFA503304533132DE7B469 /* TaskFilterTests.swift */,
@@ -798,6 +827,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E079A4B32903EA5FD71229F1 /* TaskDetailMenuModelTests.swift in Sources */,
+				7D520139CD76CAAFDAA0E700 /* TaskDetailActionsTests.swift in Sources */,
+				1904ACDDBF5E824E85E083E6 /* AttachmentActionTests.swift in Sources */,
+				ADB18053A2ED6DED9FC68694 /* M16LocalizationTests.swift in Sources */,
 				7AA4D2FAB10D255588BAC8D0 /* AcceptanceSupport.swift in Sources */,
 				5B203A7BC102AA076D759D93 /* AppModelSmokeAcceptanceTests.swift in Sources */,
 				1B7CF3583CE95FD7D642C902 /* AttachmentLifecycleTests.swift in Sources */,
@@ -887,6 +920,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B42347EA930C63307EB2E9C9 /* AppModel+TaskActions.swift in Sources */,
+				929A9F7DE11DAF8033A8D419 /* TagPickerSheet.swift in Sources */,
+				CB245B116100C00DBC343574 /* TaskDetailExportSheet.swift in Sources */,
 				9013E98956F000709CA688EB /* ActivityItem.swift in Sources */,
 				E914D405831CA83D2E56AD9A /* AppModel+Attachments.swift in Sources */,
 				75C95929899A687D0B4D0102 /* AppModel+Content.swift in Sources */,

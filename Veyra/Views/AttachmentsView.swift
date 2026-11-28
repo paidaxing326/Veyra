@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import QuickLookUI
 import UniformTypeIdentifiers
 
 /// Attachment section of the task detail panel.
@@ -18,6 +19,7 @@ struct AttachmentsView: View {
     @State private var pendingDelete: AttachmentItem?
     @State private var pendingDuplicates: [URL] = []
     @State private var previewItem: AttachmentItem?
+    @State private var renamingItem: AttachmentItem?
     @State private var showingLinkSheet = false
     @State private var errorText: String?
 
@@ -43,6 +45,11 @@ struct AttachmentsView: View {
         .onAppear(perform: reload)
         .onChange(of: task.id) { _, _ in reload() }
         .onChange(of: model.undoRevision) { _, _ in reload() }
+        // Imports started from the detail `…` menu live outside this view and do not
+        // bump `undoRevision`; the model posts this instead.
+        .onReceive(NotificationCenter.default.publisher(for: .veyraAttachmentsDidChange)) { _ in
+            reload()
+        }
         // Attachment rows are never part of AppModel's published arrays, so the section
         // owns its reload signal.
         .task {
@@ -66,6 +73,12 @@ struct AttachmentsView: View {
                 } catch {
                     errorText = error.localizedDescription
                 }
+            }
+            .environmentObject(model)
+        }
+        .sheet(item: $renamingItem) { item in
+            AttachmentRenameSheet(item: item) {
+                reload()
             }
             .environmentObject(model)
         }
@@ -356,6 +369,26 @@ struct AttachmentsView: View {
                 systemImage: "eye"
             )
         }
+        .accessibilityLabel(
+            Text(VeyraL10n.text("attachment.preview", en: "Preview", zh: "预览"))
+        )
+
+        if !item.isLink {
+            Button {
+                quickLook(item)
+            } label: {
+                Label(
+                    VeyraL10n.text("attachment.quickLook", en: "Quick Look", zh: "快速查看"),
+                    systemImage: "eye.circle"
+                )
+            }
+            .disabled(model.quickLookURL(for: item) == nil)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("attachment.quickLook", en: "Quick Look", zh: "快速查看"))
+            )
+        }
+
+        Divider()
 
         if item.isLink {
             Button {
@@ -366,6 +399,9 @@ struct AttachmentsView: View {
                     systemImage: "arrow.up.right.square"
                 )
             }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("attachment.openLink", en: "Open Link", zh: "打开链接"))
+            )
 
             Button {
                 NSPasteboard.general.clearContents()
@@ -376,6 +412,9 @@ struct AttachmentsView: View {
                     systemImage: "doc.on.doc"
                 )
             }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("attachment.copyLink", en: "Copy Link", zh: "拷贝链接"))
+            )
         } else {
             Button {
                 if !model.openAttachment(item) {
@@ -383,10 +422,23 @@ struct AttachmentsView: View {
                 }
             } label: {
                 Label(
-                    VeyraL10n.text("attachment.openWithDefault", en: "Open with Default App", zh: "用默认应用打开"),
+                    VeyraL10n.text(
+                        "attachment.openWithDefault",
+                        en: "Open with Default App",
+                        zh: "用默认应用打开"
+                    ),
                     systemImage: "arrow.up.forward.app"
                 )
             }
+            .accessibilityLabel(
+                Text(
+                    VeyraL10n.text(
+                        "attachment.openWithDefault",
+                        en: "Open with Default App",
+                        zh: "用默认应用打开"
+                    )
+                )
+            )
 
             Button {
                 if !model.revealAttachmentInFinder(item) {
@@ -394,11 +446,50 @@ struct AttachmentsView: View {
                 }
             } label: {
                 Label(
-                    VeyraL10n.text("attachment.revealInFinder", en: "Reveal in Finder", zh: "在 Finder 中显示"),
+                    VeyraL10n.text(
+                        "attachment.revealInFinder",
+                        en: "Reveal in Finder",
+                        zh: "在 Finder 中显示"
+                    ),
                     systemImage: "folder"
                 )
             }
+            .accessibilityLabel(
+                Text(
+                    VeyraL10n.text(
+                        "attachment.revealInFinder",
+                        en: "Reveal in Finder",
+                        zh: "在 Finder 中显示"
+                    )
+                )
+            )
+
+            Button {
+                saveCopy(item)
+            } label: {
+                Label(
+                    VeyraL10n.text("attachment.saveCopy", en: "Save a Copy…", zh: "存储副本…"),
+                    systemImage: "doc.on.doc"
+                )
+            }
+            .accessibilityLabel(
+                Text(VeyraL10n.text("attachment.saveCopy", en: "Save a Copy…", zh: "存储副本…"))
+            )
         }
+
+        Divider()
+
+        Button {
+            renamingItem = item
+        } label: {
+            Label(
+                VeyraL10n.text("attachment.rename", en: "Rename…", zh: "重命名…"),
+                systemImage: "pencil"
+            )
+        }
+        .accessibilityLabel(
+            Text(VeyraL10n.text("attachment.rename", en: "Rename…", zh: "重命名…"))
+        )
 
         Divider()
 
@@ -410,6 +501,9 @@ struct AttachmentsView: View {
                 systemImage: "trash"
             )
         }
+        .accessibilityLabel(
+            Text(VeyraL10n.text("attachment.delete.confirm", en: "Remove", zh: "移除"))
+        )
     }
 
     private func subtitle(for item: AttachmentItem) -> String {
@@ -443,25 +537,44 @@ struct AttachmentsView: View {
     }
 
     private func showOpenPanel() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = true
-        panel.resolvesAliases = true
-        panel.title = VeyraL10n.text(
-            "attachment.addFile",
-            en: "Add File…",
-            zh: "添加文件…"
+        let urls = AttachmentFilePicker.pickFiles(
+            title: VeyraL10n.text("attachment.addFile", en: "Add File…", zh: "添加文件…")
         )
-        panel.message = VeyraL10n.text(
-            "attachment.picker.message",
-            en: "Choose the files to attach. They are copied into the app container.",
-            zh: "选择要添加的文件，它们会被复制到应用容器中。"
-        )
-        panel.prompt = VeyraL10n.text("attachment.add", en: "Add", zh: "添加")
+        guard !urls.isEmpty else { return }
+        addFiles(urls, allowDuplicate: false)
+    }
 
-        guard panel.runModal() == .OK else { return }
-        addFiles(panel.urls, allowDuplicate: false)
+    /// System Quick Look panel. Disabled (and a no-op) when the file is gone so the
+    /// panel never opens on an empty document.
+    private func quickLook(_ item: AttachmentItem) {
+        guard let url = model.quickLookURL(for: item) else {
+            errorText = AttachmentError.fileMissing.localizedDescription
+            return
+        }
+        AttachmentQuickLookPresenter.shared.present(url: url, title: item.displayName)
+    }
+
+    private func saveCopy(_ item: AttachmentItem) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = item.displayName
+        panel.canCreateDirectories = true
+        panel.prompt = VeyraL10n.text("attachment.saveCopy", en: "Save a Copy…", zh: "存储副本…")
+        panel.message = String(
+            format: VeyraL10n.text(
+                "attachment.saveCopy.message",
+                en: "Choose where to save a copy of “%@”.",
+                zh: "选择“%@”副本的存储位置。"
+            ),
+            item.displayName
+        )
+
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        do {
+            try model.copyAttachment(item, to: destination)
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 
     private func addFiles(_ urls: [URL], allowDuplicate: Bool) {
@@ -632,5 +745,175 @@ private enum AttachmentThumbnailLoader {
             return Box(image: NSImage(data: data))
         }.value
         return box.image
+    }
+}
+
+// MARK: - Open panel
+
+/// Shared file picker for both attachment entry points (the card's `+` menu and the
+/// task-detail `…` → "Upload Attachment…"), so their prompts and settings cannot
+/// drift apart.
+@MainActor
+enum AttachmentFilePicker {
+    static func pickFiles(title: String) -> [URL] {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = true
+        panel.title = title
+        panel.message = VeyraL10n.text(
+            "attachment.picker.message",
+            en: "Choose the files to attach. They are copied into the app container.",
+            zh: "选择要添加的文件，它们会被复制到应用容器中。"
+        )
+        panel.prompt = VeyraL10n.text("attachment.add", en: "Add", zh: "添加")
+
+        guard panel.runModal() == .OK else { return [] }
+        return panel.urls
+    }
+}
+
+// MARK: - Rename
+
+/// Renames an attachment's display name.
+///
+/// The file on disk keeps its original `<uuid>-<name>` name; only the metadata the
+/// lists show changes. `AppModel.renameAttachment` documents why.
+private struct AttachmentRenameSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    let item: AttachmentItem
+    var onRenamed: () -> Void = {}
+
+    @State private var name = ""
+    @State private var errorText: String?
+
+    private var trimmed: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canRename: Bool {
+        !trimmed.isEmpty && trimmed != item.displayName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(
+                VeyraL10n.text(
+                    "attachment.rename.title",
+                    en: "Rename Attachment",
+                    zh: "重命名附件"
+                )
+            )
+            .font(.system(size: 15, weight: .semibold))
+
+            Text(
+                VeyraL10n.text(
+                    "attachment.rename.message",
+                    en: "The name shown in the task changes. The file on disk keeps its original name.",
+                    zh: "只更改任务中显示的名称，磁盘上的文件名保持不变。"
+                )
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            TextField(
+                VeyraL10n.text("attachment.rename.placeholder", en: "Attachment name", zh: "附件名称"),
+                text: $name
+            )
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 13))
+                .onSubmit(rename)
+                .accessibilityLabel(
+                    Text(
+                        VeyraL10n.text(
+                            "attachment.rename.placeholder",
+                            en: "Attachment name",
+                            zh: "附件名称"
+                        )
+                    )
+                )
+
+            if let errorText {
+                Text(errorText)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消")) {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button(VeyraL10n.text("attachment.rename", en: "Rename…", zh: "重命名…"), action: rename)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canRename)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+        .background(VeyraTheme.windowBackground)
+        .onAppear { name = item.displayName }
+    }
+
+    private func rename() {
+        guard canRename else { return }
+        do {
+            try model.renameAttachment(item, to: trimmed)
+            onRenamed()
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Quick Look
+
+/// Presents one attachment in the system Quick Look panel.
+///
+/// `QLPreviewPanel` asks its data source from the main thread, but the protocol
+/// requirements are not actor-isolated; `MainActor.assumeIsolated` bridges that gap
+/// without silencing the checker.
+@MainActor
+final class AttachmentQuickLookPresenter: NSObject, QLPreviewPanelDataSource {
+    static let shared = AttachmentQuickLookPresenter()
+
+    private var items: [AttachmentQuickLookItem] = []
+
+    func present(url: URL, title: String) {
+        items = [AttachmentQuickLookItem(url: url, title: title)]
+
+        guard let panel = QLPreviewPanel.shared() else { return }
+        panel.dataSource = self
+        panel.reloadData()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated { items.count }
+    }
+
+    nonisolated func previewPanel(
+        _ panel: QLPreviewPanel!,
+        previewItemAt index: Int
+    ) -> QLPreviewItem? {
+        MainActor.assumeIsolated { items[index] }
+    }
+}
+
+private final class AttachmentQuickLookItem: NSObject, QLPreviewItem, @unchecked Sendable {
+    let previewItemURL: URL?
+    let previewItemTitle: String?
+
+    init(url: URL, title: String) {
+        previewItemURL = url
+        previewItemTitle = title
     }
 }

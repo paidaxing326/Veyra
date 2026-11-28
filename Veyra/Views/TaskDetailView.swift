@@ -3,142 +3,438 @@ import SwiftUI
 struct TaskDetailView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var task: TaskItem
-    @State private var newSubtask = ""
-    @State private var tagsText: String
 
-    init(task: TaskItem) {
-        self._task = Bindable(task)
-        _tagsText = State(initialValue: task.tags.joined(separator: ", "))
+    @State private var newSubtask = ""
+    @State private var tagInput = ""
+    @FocusState private var titleFocused: Bool
+
+    private var subtasks: [ChecklistItem] {
+        model.checklistItems.filter { $0.taskID == task.id }
+    }
+
+    private var completedSubtasks: Int {
+        subtasks.filter(\.isCompleted).count
     }
 
     var body: some View {
-        Form {
-            Section {
-                TextField("Title", text: $task.title)
-                    .font(.title2.bold())
-                    .onSubmit { model.touch(task) }
-
-                TextEditor(text: $task.notes)
-                    .frame(minHeight: 80)
-                    .onChange(of: task.notes) { _, _ in
-                        model.saveOnly()
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                headerCard
+                scheduleCard
+                repeatCard
+                subtasksCard
+                deleteButton
             }
-
-            Section("Schedule") {
-                Toggle("All-day", isOn: $task.isAllDay)
-                    .onChange(of: task.isAllDay) { _, _ in
-                        model.touch(task)
-                    }
-
-                Toggle("Due date", isOn: Binding(
-                    get: { task.dueDate != nil },
-                    set: { task.dueDate = $0 ? .now : nil; model.touch(task) }
-                ))
-
-                if let dueDate = task.dueDate {
-                    DatePicker(
-                        "Due",
-                        selection: Binding(
-                            get: { dueDate },
-                            set: { task.dueDate = $0; model.touch(task) }
-                        ),
-                        displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
-                    )
-                }
-
-                Toggle("Start date", isOn: Binding(
-                    get: { task.startDate != nil },
-                    set: { task.startDate = $0 ? .now : nil; model.touch(task) }
-                ))
-
-                if let startDate = task.startDate {
-                    DatePicker(
-                        "Start",
-                        selection: Binding(
-                            get: { startDate },
-                            set: { task.startDate = $0; model.touch(task) }
-                        ),
-                        displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
-                    )
-                }
-            }
-
-            Section("Details") {
-                Picker("Priority", selection: $task.priority) {
-                    Text("None").tag(0)
-                    Text("Low").tag(1)
-                    Text("Medium").tag(2)
-                    Text("High").tag(3)
-                }
-                .onChange(of: task.priority) { _, _ in
-                    model.touch(task)
-                }
-
-                Picker("Project", selection: $task.projectID) {
-                    Text("Inbox").tag(UUID?.none)
-                    ForEach(model.projects, id: \.id) { project in
-                        Text(project.name).tag(UUID?.some(project.id))
-                    }
-                }
-                .onChange(of: task.projectID) { _, _ in
-                    model.touch(task)
-                }
-
-                TextField("Tags (comma separated)", text: $tagsText)
-                    .onSubmit {
-                        task.tags = tagsText
-                            .split(separator: ",")
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        model.touch(task)
-                    }
-
-                Toggle("Pinned", isOn: $task.isPinned)
-                    .onChange(of: task.isPinned) { _, _ in
-                        model.touch(task)
-                    }
-            }
-
-            Section("Repeat") {
-                RecurrenceEditor(task: task)
-            }
-
-            Section("Subtasks") {
-                ForEach(model.checklistItems.filter { $0.taskID == task.id }, id: \.id) { item in
-                    HStack(spacing: 8) {
-                        Button {
-                            model.toggleChecklistItem(item)
-                        } label: {
-                            Image(systemName: item.isCompleted ? "checkmark.square.fill" : "square")
-                        }
-                        .buttonStyle(.plain)
-
-                        Text(item.title)
-                            .strikethrough(item.isCompleted)
-                            .foregroundStyle(item.isCompleted ? .secondary : .primary)
-                    }
-                }
-
-                HStack {
-                    TextField("Add subtask", text: $newSubtask)
-                        .onSubmit(addSubtask)
-                    Button("Add", action: addSubtask)
-                        .disabled(newSubtask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-
-            Section {
-                Button("Delete Task", role: .destructive) {
-                    model.deleteTask(task)
-                }
-            }
+            .padding(20)
         }
-        .formStyle(.grouped)
-        .navigationTitle(task.title)
+        .background(VeyraTheme.windowBackground)
+        .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
         .onDisappear {
+            // A deleted @Model no longer has a context; touching it would crash.
+            guard task.modelContext != nil else { return }
             model.touch(task)
         }
+    }
+
+    // MARK: - Header
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("detail.title.placeholder", text: $task.title, axis: .vertical)
+                .font(.system(size: 26, weight: .semibold))
+                .lineLimit(1...3)
+                .textFieldStyle(.plain)
+                .focused($titleFocused)
+                .onSubmit { model.touch(task) }
+                .onChange(of: titleFocused) { _, focused in
+                    if !focused { model.touch(task) }
+                }
+                .accessibilityLabel(Text("detail.title"))
+
+            if task.isCompleted {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(
+                        String(
+                            format: String(localized: "detail.completedOn.format"),
+                            task.completedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
+                        )
+                    )
+                    .foregroundStyle(.secondary)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.green.opacity(0.12)))
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $task.notes)
+                    .font(.system(size: 13))
+                    .frame(minHeight: 60)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .background(
+                        RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                            .fill(Color.primary.opacity(0.045))
+                    )
+                    .onChange(of: task.notes) { _, _ in
+                        task.modifiedAt = .now
+                        model.saveOnly()
+                    }
+                    .accessibilityLabel(Text("detail.notes"))
+
+                if task.notes.isEmpty {
+                    Text("detail.notes.placeholder")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 16)
+                        .padding(.leading, 13)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: String(localized: "detail.tags"))
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 96), spacing: 6)],
+                    alignment: .leading,
+                    spacing: 6
+                ) {
+                    ForEach(task.tags, id: \.self) { tag in
+                        TagPill(title: "#\(tag)", color: VeyraTheme.tagColor(tag)) {
+                            model.removeTag(tag, from: task)
+                        }
+                    }
+
+                    TextField("detail.tags.placeholder", text: $tagInput)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.primary.opacity(0.05)))
+                        .frame(minWidth: 76)
+                        .onSubmit {
+                            model.addTag(tagInput, to: task)
+                            tagInput = ""
+                        }
+                        .accessibilityLabel(Text("detail.tags.placeholder"))
+                }
+            }
+
+            HStack(spacing: 6) {
+                projectChip
+                priorityChip
+                pinChip
+            }
+        }
+        .veyraCard()
+    }
+
+    private var projectChip: some View {
+        let project = model.projects.first(where: { $0.id == task.projectID })
+        let color = project.map { VeyraTheme.projectColor($0.colorHex) } ?? .secondary
+        let name = project?.name ?? String(localized: "detail.project.inbox")
+
+        return Menu {
+            Button("detail.project.inbox") {
+                task.projectID = nil
+                model.touch(task)
+            }
+            ForEach(model.projects, id: \.id) { candidate in
+                Button(candidate.name) {
+                    task.projectID = candidate.id
+                    model.touch(task)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(name)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.primary.opacity(0.05)))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel(Text("detail.project"))
+    }
+
+    private var priorityChip: some View {
+        let color = VeyraTheme.priorityColor(task.priority)
+        return Menu {
+            ForEach([0, 1, 2, 3], id: \.self) { value in
+                Button(VeyraTheme.priorityTitle(value)) {
+                    task.priority = value
+                    model.touch(task)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(VeyraTheme.priorityTitle(task.priority))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(color.opacity(0.11)))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel(Text("detail.priority"))
+    }
+
+    private var pinChip: some View {
+        Button {
+            task.isPinned.toggle()
+            model.touch(task)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: task.isPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 9, weight: .semibold))
+                if task.isPinned {
+                    Text("detail.pinned")
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                } else {
+                    Text("detail.pin")
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(
+                    task.isPinned ? VeyraTheme.accentSoft : Color.primary.opacity(0.05)
+                )
+            )
+            .foregroundStyle(task.isPinned ? VeyraTheme.accent : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(task.isPinned ? [.isSelected] : [])
+        .accessibilityLabel(Text("detail.pinned"))
+    }
+
+    // MARK: - Schedule
+
+    private var scheduleCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: String(localized: "detail.schedule"))
+
+            Toggle(isOn: Binding(
+                get: { task.isAllDay },
+                set: { value in
+                    task.isAllDay = value
+                    model.touch(task)
+                    model.scheduleReminderIfNeeded(for: task)
+                }
+            )) {
+                Text("detail.allDay")
+                    .font(.system(size: 13))
+            }
+            .toggleStyle(.switch)
+
+            Divider().opacity(0.5)
+
+            LabeledContent {
+                Toggle("", isOn: Binding(
+                    get: { task.dueDate != nil },
+                    set: { value in
+                        task.dueDate = value ? Date.now : nil
+                        model.touch(task)
+                        model.scheduleReminderIfNeeded(for: task)
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+            } label: {
+                Text("detail.dueDate")
+                    .font(.system(size: 13))
+            }
+
+            if task.dueDate != nil {
+                DatePicker(
+                    "",
+                    selection: Binding(
+                        get: { task.dueDate ?? .now },
+                        set: { value in
+                            task.dueDate = value
+                            model.touch(task)
+                            model.scheduleReminderIfNeeded(for: task)
+                        }
+                    ),
+                    displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+                .datePickerStyle(.compact)
+            }
+
+            Divider().opacity(0.5)
+
+            Picker("detail.reminder", selection: Binding(
+                get: { task.reminderMinutesBefore },
+                set: { model.setReminder($0, for: task) }
+            )) {
+                Text("detail.reminder.none").tag(Int?.none)
+                if task.isAllDay {
+                    Text("detail.reminder.atNine").tag(Int?.some(0))
+                } else {
+                    Text("detail.reminder.atDueTime").tag(Int?.some(0))
+                }
+                Text("detail.reminder.10min").tag(Int?.some(10))
+                Text("detail.reminder.1hour").tag(Int?.some(60))
+                Text("detail.reminder.1day").tag(Int?.some(1_440))
+            }
+
+            Divider().opacity(0.5)
+
+            LabeledContent {
+                Toggle("", isOn: Binding(
+                    get: { task.startDate != nil },
+                    set: { value in
+                        task.startDate = value ? Date.now : nil
+                        model.touch(task)
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+            } label: {
+                Text("detail.startDate")
+                    .font(.system(size: 13))
+            }
+
+            if task.startDate != nil {
+                DatePicker(
+                    "",
+                    selection: Binding(
+                        get: { task.startDate ?? .now },
+                        set: { value in
+                            task.startDate = value
+                            model.touch(task)
+                        }
+                    ),
+                    displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+                .datePickerStyle(.compact)
+            }
+
+            if let start = task.startDate, let due = task.dueDate, start > due {
+                Label("detail.warning.startAfterDue", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(VeyraTheme.priorityMedium)
+            }
+        }
+        .veyraCard()
+    }
+
+    // MARK: - Repeat
+
+    private var repeatCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: String(localized: "detail.repeat"))
+            RecurrenceEditor(task: task)
+        }
+        .veyraCard()
+    }
+
+    // MARK: - Subtasks
+
+    private var subtasksCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionHeader(title: String(localized: "detail.subtasks"))
+                Spacer()
+                Text(String(
+                    format: String(localized: "detail.subtasks.progress.format"),
+                    completedSubtasks,
+                    subtasks.count
+                ))
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+
+            if !subtasks.isEmpty {
+                ProgressView(value: Double(completedSubtasks), total: Double(subtasks.count))
+                    .tint(VeyraTheme.accent)
+                    .animation(.easeOut(duration: 0.2), value: completedSubtasks)
+            }
+
+            ForEach(subtasks, id: \.id) { item in
+                HStack(spacing: 8) {
+                    CheckboxButton(isCompleted: item.isCompleted, size: 16) {
+                        model.toggleChecklistItem(item)
+                    }
+
+                    Text(item.title)
+                        .font(.system(size: 13))
+                        .strikethrough(item.isCompleted)
+                        .foregroundStyle(item.isCompleted ? Color.secondary : Color.primary)
+                        .lineLimit(2)
+
+                    Spacer()
+
+                    Button {
+                        model.deleteChecklistItem(item)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("detail.subtasks.delete"))
+                }
+                .padding(.vertical, 2)
+            }
+
+            HStack(spacing: 8) {
+                TextField("detail.subtasks.add", text: $newSubtask)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .onSubmit(addSubtask)
+
+                Button(action: addSubtask) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(VeyraTheme.accent)
+                }
+                .buttonStyle(.plain)
+                .disabled(newSubtask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(Text("detail.subtasks.add"))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+        }
+        .veyraCard()
+    }
+
+    private var deleteButton: some View {
+        Button(role: .destructive) {
+            model.requestDelete(task)
+        } label: {
+            Label("detail.delete", systemImage: "trash")
+                .font(.system(size: 13, weight: .medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        }
+        .controlSize(.large)
+        .buttonStyle(.bordered)
     }
 
     private func addSubtask() {
@@ -149,87 +445,268 @@ struct TaskDetailView: View {
     }
 }
 
+// MARK: - Recurrence editor
+
 private struct RecurrenceEditor: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var task: TaskItem
 
+    private var rule: RecurrenceRule? { task.recurrenceRule }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Menu {
-                Button("None") {
-                    task.recurrenceRule = nil
-                    model.touch(task)
+        VStack(alignment: .leading, spacing: 14) {
+            PillPicker(
+                options: [nil, RecurrenceFrequency.daily, .weekly, .monthly, .yearly],
+                labels: [
+                    nil: String(localized: "recurrence.none"),
+                    .daily: String(localized: "recurrence.daily"),
+                    .weekly: String(localized: "recurrence.weekly"),
+                    .monthly: String(localized: "recurrence.monthly"),
+                    .yearly: String(localized: "recurrence.yearly")
+                ],
+                selection: frequencyBinding
+            )
+
+            if let rule {
+                Stepper(value: intervalBinding(rule), in: 1...365) {
+                    Text(intervalLabel(rule))
+                        .font(.system(size: 13))
                 }
 
-                ForEach(RecurrenceFrequency.allCases, id: \.self) { frequency in
-                    Button(frequency.title) {
-                        task.recurrenceRule = RecurrenceRule(frequency: frequency)
-                        model.touch(task)
+                if rule.frequency == .weekly {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("recurrence.weekdays")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        WeekdayPicker(selection: weekdayBinding)
                     }
                 }
-            } label: {
-                LabeledContent("Repeat", value: task.recurrenceRule?.frequency.title ?? "None")
-            }
 
-            if let rule = task.recurrenceRule {
-                Stepper(
-                    "Every \(rule.interval) \(rule.frequency.unitTitle)",
-                    value: Binding(
-                        get: { rule.interval },
-                        set: {
-                            var updated = rule
-                            updated.interval = $0
-                            task.recurrenceRule = updated
-                            model.touch(task)
+                if rule.frequency == .monthly {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("recurrence.monthDays")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        MonthDayPicker(selection: monthDayBinding)
+                    }
+                }
+
+                Divider().opacity(0.5)
+
+                endSection(rule)
+
+                Divider().opacity(0.5)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("recurrence.repeatFrom", selection: repeatFromBinding) {
+                        ForEach(RepeatFrom.allCases, id: \.rawValue) { value in
+                            Text(value.localizedTitle).tag(value)
                         }
-                    ),
-                    in: 1...365
-                )
+                    }
 
-                Picker("Repeat from", selection: Binding(
-                    get: { rule.repeatFrom },
-                    set: {
-                        var updated = rule
-                        updated.repeatFrom = $0
-                        task.recurrenceRule = updated
-                        model.touch(task)
-                    }
-                )) {
-                    ForEach(RepeatFrom.allCases, id: \.rawValue) { repeatFrom in
-                        Text(repeatFrom.title).tag(repeatFrom)
-                    }
+                    Text(rule.repeatFrom.localizedExplanation)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
             }
         }
+    }
+
+    private func intervalLabel(_ rule: RecurrenceRule) -> String {
+        if rule.interval == 1 {
+            switch rule.frequency {
+            case .daily: String(localized: "recurrence.every.day")
+            case .weekly: String(localized: "recurrence.every.week")
+            case .monthly: String(localized: "recurrence.every.month")
+            case .yearly: String(localized: "recurrence.every.year")
+            }
+        } else {
+            String(
+                format: String(localized: "recurrence.every.format"),
+                rule.interval,
+                rule.frequency.localizedUnit
+            )
+        }
+    }
+
+    private var frequencyBinding: Binding<RecurrenceFrequency?> {
+        Binding(
+            get: { task.recurrenceRule?.frequency },
+            set: { frequency in
+                if let frequency {
+                    var updated = task.recurrenceRule ?? RecurrenceRule(frequency: frequency)
+                    updated.frequency = frequency
+                    model.setRecurrence(updated, for: task)
+                } else {
+                    model.setRecurrence(nil, for: task)
+                }
+            }
+        )
+    }
+
+    private func intervalBinding(_ rule: RecurrenceRule) -> Binding<Int> {
+        Binding(
+            get: { rule.interval },
+            set: { value in
+                var updated = rule
+                updated.interval = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var weekdayBinding: Binding<Set<Int>> {
+        Binding(
+            get: { task.recurrenceRule?.weekdays ?? [] },
+            set: { value in
+                guard var updated = task.recurrenceRule else { return }
+                updated.weekdays = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var monthDayBinding: Binding<Set<Int>> {
+        Binding(
+            get: { task.recurrenceRule?.monthDays ?? [] },
+            set: { value in
+                guard var updated = task.recurrenceRule else { return }
+                updated.monthDays = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private enum EndMode: Int {
+        case never = 0
+        case after = 1
+        case on = 2
+    }
+
+    private func endSection(_ rule: RecurrenceRule) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("recurrence.ends", selection: endModeBinding(rule)) {
+                Text("recurrence.ends.never").tag(EndMode.never)
+                Text("recurrence.ends.after").tag(EndMode.after)
+                Text("recurrence.ends.on").tag(EndMode.on)
+            }
+
+            if rule.count != nil {
+                Stepper(value: countBinding(rule), in: 1...999) {
+                    Text(String(
+                        format: String(localized: "recurrence.count.format"),
+                        rule.count ?? 1
+                    ))
+                    .font(.system(size: 13))
+                }
+            }
+
+            if rule.until != nil {
+                DatePicker(
+                    "recurrence.until",
+                    selection: untilBinding(rule),
+                    in: Calendar.current.startOfDay(for: task.dueDate ?? .now)...,
+                    displayedComponents: [.date]
+                )
+            }
+        }
+    }
+
+    private func endModeBinding(_ rule: RecurrenceRule) -> Binding<EndMode> {
+        Binding(
+            get: {
+                if rule.count != nil { return .after }
+                if rule.until != nil { return .on }
+                return .never
+            },
+            set: { mode in
+                var updated = rule
+                switch mode {
+                case .never:
+                    updated.count = nil
+                    updated.until = nil
+                case .after:
+                    updated.count = max(updated.count ?? 1, 1)
+                    updated.until = nil
+                case .on:
+                    updated.count = nil
+                    updated.until = updated.until ?? Calendar.current.startOfDay(for: .now)
+                }
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private func countBinding(_ rule: RecurrenceRule) -> Binding<Int> {
+        Binding(
+            get: { rule.count ?? 1 },
+            set: { value in
+                var updated = rule
+                updated.count = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private func untilBinding(_ rule: RecurrenceRule) -> Binding<Date> {
+        Binding(
+            get: { rule.until ?? .now },
+            set: { value in
+                var updated = rule
+                updated.until = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
+    }
+
+    private var repeatFromBinding: Binding<RepeatFrom> {
+        Binding(
+            get: { task.recurrenceRule?.repeatFrom ?? .originalDate },
+            set: { value in
+                guard var updated = task.recurrenceRule else { return }
+                updated.repeatFrom = value
+                model.setRecurrence(updated, for: task)
+            }
+        )
     }
 }
 
+// MARK: - Localized recurrence titles
+
 extension RecurrenceFrequency {
-    var title: String {
+    var localizedTitle: String {
         switch self {
-        case .daily: "Daily"
-        case .weekly: "Weekly"
-        case .monthly: "Monthly"
-        case .yearly: "Yearly"
+        case .daily: String(localized: "recurrence.daily")
+        case .weekly: String(localized: "recurrence.weekly")
+        case .monthly: String(localized: "recurrence.monthly")
+        case .yearly: String(localized: "recurrence.yearly")
         }
     }
 
-    var unitTitle: String {
+    var localizedUnit: String {
         switch self {
-        case .daily: "day(s)"
-        case .weekly: "week(s)"
-        case .monthly: "month(s)"
-        case .yearly: "year(s)"
+        case .daily: String(localized: "recurrence.unit.days")
+        case .weekly: String(localized: "recurrence.unit.weeks")
+        case .monthly: String(localized: "recurrence.unit.months")
+        case .yearly: String(localized: "recurrence.unit.years")
         }
     }
 }
 
 extension RepeatFrom {
-    var title: String {
+    var localizedTitle: String {
         switch self {
-        case .originalDate: "Original date"
-        case .completionDate: "Completion date"
-        case .calendarDefault: "Calendar default"
+        case .originalDate: String(localized: "recurrence.repeatFrom.original")
+        case .completionDate: String(localized: "recurrence.repeatFrom.completion")
+        case .calendarDefault: String(localized: "recurrence.repeatFrom.calendar")
+        }
+    }
+
+    var localizedExplanation: String {
+        switch self {
+        case .originalDate: String(localized: "recurrence.repeatFrom.original.detail")
+        case .completionDate: String(localized: "recurrence.repeatFrom.completion.detail")
+        case .calendarDefault: String(localized: "recurrence.repeatFrom.calendar.detail")
         }
     }
 }

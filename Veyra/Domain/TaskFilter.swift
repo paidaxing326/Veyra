@@ -5,6 +5,7 @@ public enum TaskFilter: Equatable, Sendable {
     case today
     case upcoming(Int)
     case all
+    case completed
     case project(UUID)
     case tag(String)
     case priority(Int)
@@ -16,6 +17,7 @@ public enum TaskFilter: Equatable, Sendable {
         case .today: "Today"
         case .upcoming(let days): "Next \(days) Days"
         case .all: "All Tasks"
+        case .completed: "Completed"
         case .project: "Project"
         case .tag(let tag): "#\(tag)"
         case .priority(let priority): priorityTitle(priority)
@@ -34,13 +36,19 @@ public enum TaskFilter: Equatable, Sendable {
 }
 
 public enum TaskFilterEngine {
+    /// Returns whether `task` belongs to `filter`.
+    ///
+    /// Completed tasks are excluded by default. Pass `includeCompleted: true` to keep
+    /// them (used by the "Show Completed" toggle and by the Completed smart list).
     public static func matches(
         _ task: TaskSnapshot,
         filter: TaskFilter,
         now: Date = .now,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        includeCompleted: Bool = false
     ) -> Bool {
-        if task.isCompleted { return false }
+        if filter == .completed { return task.isCompleted }
+        if task.isCompleted && !includeCompleted { return false }
 
         switch filter {
         case .inbox:
@@ -58,6 +66,8 @@ public enum TaskFilterEngine {
             return false
         case .all:
             return true
+        case .completed:
+            return task.isCompleted
         case .project(let id):
             return task.projectID == id
         case .tag(let tag):

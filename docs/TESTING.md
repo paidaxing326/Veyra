@@ -2,11 +2,12 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 0.1.0 |
+| 文档版本 | 0.2.0 |
 | 日期 | 2026-11-28 |
-| 状态 | M1 执行版 |
-| 代码基线 | commit `e08cc13` |
-| 当前测试 | M0 22 个通过；M1 验收套件 79 个（新增 57），当前 11 个失败，见 `docs/TEST_REPORT.md` |
+| 状态 | M1.2 执行版 |
+| 代码基线 | commit `3c505b3` |
+| 当前测试 | 79 个用例全部通过（第 2 轮复测 PASS），见 `docs/TEST_REPORT.md` 第 12 节 |
+| 新增门禁 | §3.10 视觉与体验验收、§3.11 双语验收（M1.2 起生效） |
 
 > 本文档是 **Coding → Testing 交接** 的唯一判定依据。Testing 不接受“我本地试过了”作为通过理由；只接受可复现的证据。
 
@@ -44,15 +45,17 @@
 | `VeyraTests/TaskSortTests.swift` | 4 | 置顶、due 升序、优先级、标题 |
 | `VeyraTests/PersistenceTests.swift` | 4 | 增/查/完成、项目/标签、子任务、删除 |
 | `VeyraTests/Acceptance/*.swift`（新增） | 57 | 任务生命周期、项目/标签、重复、排序、筛选、AppModel 冒烟 |
-| 合计 | 79 | M0 22 个通过；新增 57 个中 11 个失败（2026-11-28） |
+| 合计 | 79 | **全部通过**（第 2 轮复测，2026-11-28） |
+| `VeyraUITests/`（M1.2 待建） | — | 双语 UI 走查、键盘、空状态、视觉回归 |
+| `VisualRegressionTests`（M1.2 待建） | — | Light/Dark × en/zh-Hans 截图基线 |
 
-### 2.2 当前验收基线（2026-11-28）
+### 2.2 当前验收基线（2026-11-28，第 2 轮）
 
-- `make generate` + `xcodebuild test`：编译成功，79 个用例中 11 个失败，判定 **REJECT**。
-- 5 个 P0 缺陷：BUG-01（完成不推进）、BUG-02（repeatFrom=1 间隔从完成日算）、BUG-03（nextOccurrence 丢时间）、BUG-04（DST 墙钟）、BUG-06（降序空值排前）。
-- 3 个 P1 缺陷：BUG-05（DST 日漂移）、BUG-07（降序相等违反严格弱序）、BUG-09（周间隔按天数）。
-- P0 功能缺口：P0-01 快速捕获、P0-02 详情编辑、P0-08 重复编辑、P0-09 Completed、P0-12 通知、P0-13 备份、P0-15 迁移。
-- 详细复现与证据见 `docs/TEST_REPORT.md`。
+- `make generate` + `xcodebuild test`：编译成功，**79/79 通过**，判定 **PASS（允许合并）**。
+- 第 1 轮的 9 个缺陷（BUG-01~09）全部关闭；`Recurrence` / `TaskSort` / `scheduleNextOccurrence` 已修复。
+- **M1.1 已验收通过**；残留 P0 转入 M1.2：子任务复制（P0-03 AC3）、`seriesID`/`occurrenceIndex`（AC9）、Completed 列表（P0-09 AC5）。
+- **M1.2 新增 P0**：P0-17 视觉设计系统、P0-18 双语与本地化（此前完全没有测试）。
+- 详细证据见 `docs/TEST_REPORT.md` 第 12 节。
 
 ### 2.3 已知缺口
 
@@ -67,7 +70,11 @@
 | 无崩溃测试 | 数据丢失 | 强制退出脚本 |
 | 排序比较器缺陷 | 顺序不稳定 | 先修再测 |
 | 重复 count/until 缺陷 | 多生成/少生成 | 先修再测 |
-| 无 accessibility identifiers | UI 测试无法定位 | M1 全量补 |
+| 无 accessibility identifiers | UI 测试无法定位 | M1.2 全量补 |
+| 无视觉/设计验收 | 界面各写一套，深色模式未验证 | 新增 §3.10；截图基线 |
+| 无双语测试 | 中文界面可能英文泄漏/截断 | 新增 §3.11；两种语言各跑一遍 |
+| 无空状态测试 | 空视图可能白屏 | 纳入 §3.10.4 |
+| 无 `seriesID` 迁移测试 | 系列数据丢失 | M1.2-C 迁移 fixture |
 
 ### 2.4 环境要求
 
@@ -202,6 +209,17 @@ app.launchArguments = ["-uitest", "-resetStore", "-disableNotifications", "-fixe
 | `testProjectAssignment` | 详情选项目 | 侧边栏项目下出现任务 |
 | `testExportImport` | 设置 → 导出 → 删除 → 导入 | 任务恢复 |
 | `testAccessibilityIdentifiers` | 遍历关键控件 | identifier 存在且可点击 |
+| `testCompletedSmartList` | 完成任务 → 点 Completed | 任务出现在 Completed，按完成时间倒序，分组正确 |
+| `testShowCompletedToggle` | `⌘⇧H` | 未完成任务在前，末尾追加 Completed 分组 |
+| `testRecurringSubtaskCopy` | 带子任务重复任务 → 完成 | 新实例含未完成子任务，顺序一致 |
+| `testSeriesOccurrenceIndex` | 完成重复任务 3 次 | `seriesID` 一致，`occurrenceIndex` 递增 |
+| `testRecurrenceEditorWeekday` | 选 weekly → 选周一/周三 | 摘要显示 "on Mon and Wed" / "周一和周三" |
+| `testRecurrenceEditorUntil` | Ends → On date | `until` 写入；摘要显示日期 |
+| `testQuickAddKeyboard` | `⌘N` → 输入 → `⌘Enter` | 保存且面板保持打开 |
+| `testEmptyStates` | 清空各视图 | 9 个空状态均出现且文案正确 |
+| `testChineseNoLeak` | `-AppleLanguages (zh-Hans)` 启动 → 全屏遍历 | 无英文 UI 字符串（用户内容除外） |
+| `testEnglishNoChinese` | `-AppleLanguages (en)` 启动 → 全屏遍历 | 无中文字符串 |
+| `testNoTruncationBothLanguages` | 两种语言 + `xLarge` | 无截断/溢出 |
 
 **规则**：
 
@@ -281,6 +299,180 @@ grep -RniE "private API|spi:|objc_msgSend" Veyra/
 
 **发布门槛**：任何一项不通过，禁止发布。
 
+### 3.10 视觉与体验验收（M1.2 新增，P0-17）
+
+> Testing **只验收、不改代码**。视觉缺陷与功能缺陷同级处理：影响可读性/可操作性的判 P0，风格不一致判 P1，像素级偏差判 P2。
+
+**方法**：
+
+| 方法 | 用途 |
+|---|---|
+| 截图基线 | Light/Dark × en/zh-Hans × 1180×720 / 900×560，共 8 组；与 `docs/design-baseline/` 对比 |
+| Accessibility Inspector | 对比度、label、identifier、焦点环 |
+| `grep` 审查 | 硬编码颜色、魔法数字、裸字符串 |
+| 人工走查 | 层级、留白、对齐、空状态 |
+| 代码审查 | 是否复用 `VeyraTheme` / 组件库 |
+
+#### 3.10.1 视觉层级（D-01 ~ D-08）
+
+| ID | 检查项 | 方法 | 判定 |
+|---|---|---|---|
+| D-01 | 静止状态列表无卡片/色块，只有文字与细线 | 截图 | P0 |
+| D-02 | 每行 ≤ 2 行标题、≤ 3 chip，其余 `+N` | 构造 5 标签任务 | P0 |
+| D-03 | 全应用仅一种强调色；语义色只用于优先级/状态 | 取色 | P1 |
+| D-04 | 圆角全部来自令牌（4/6/7/8/10/16/20/999） | 代码审查 | P1 |
+| D-05 | 无硬编码 hex / `Color.red` / 魔法数字（`VeyraColor` 除外） | `grep` | P0 |
+| D-06 | 字号/字重/行高符合 `DESIGN.md` §2.6 | 截图 + 审查 | P1 |
+| D-07 | 图标 13–14pt、`textSecondary`，选中才 accent | 截图 | P1 |
+| D-08 | 破坏性操作不在主层级，均需二次确认 | 走查 | P0 |
+
+#### 3.10.2 深色模式（D-09 ~ D-14）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-09 | 无纯黑背景（`#000000`）、无纯白文字（`#FFFFFF` 作正文） | P0 |
+| D-10 | 层次靠色阶 + 描边，无浅色阴影残留 | P1 |
+| D-11 | 强调色文字 `#8B8BF0`、填充 `#5F5FDA`，两者不混用 | P1 |
+| D-12 | 语义色使用 dark 变体 | P0 |
+| D-13 | 切换外观无需重启，全部界面正确重绘 | P0 |
+| D-14 | Increase Contrast 下分隔线仍可见 | P1 |
+
+#### 3.10.3 键盘（D-15 ~ D-22，与 A11Y-09~14 互补）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-15 | `⌘N` / `⌘⇧N` / `⌘F` / `⌘1–5` / `Space` / `⌘⌫` / `⌘⇧H` / `⌥⌘S` / `⌘⇧I` / `⇧⌘C` / `⌘,` 全部生效 | P0 |
+| D-16 | 快捷键与 Help 菜单一致 | P1 |
+| D-17 | 焦点环 2pt 可见，未被关闭 | P0 |
+| D-18 | 删除后焦点落到下一行；空列表落到侧边栏 | P0 |
+| D-19 | `Esc` 关闭任何弹层，无键盘陷阱 | P0 |
+| D-20 | `Tab` 顺序与视觉顺序一致 | P1 |
+| D-21 | 列表内 `↑↓` 移动不跳出行 | P1 |
+| D-22 | Quick Add 内 `Enter` / `⌘Enter` / `Esc` / `Tab` 行为正确 | P0 |
+
+#### 3.10.4 空状态（D-23 ~ D-26）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-23 | 9 个空视图全部有符号 + 标题 + 说明 +（至多一个）动作 | P0 |
+| D-24 | 文案与 `DESIGN.md` §4.9 一致（含中文） | P1 |
+| D-25 | 空状态动作可点且有 label | P0 |
+| D-26 | 窄窗口（900×560）下不溢出 | P1 |
+
+#### 3.10.5 悬停与选中（D-27 ~ D-30）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-27 | 行 hover 出现 `hoverFill` 圆角底色 | P1 |
+| D-28 | 选中行 `accentTint` + 标题 `.medium`，且与系统高亮不叠加 | P1 |
+| D-29 | 侧边栏选中态图标/文字变 accent | P1 |
+| D-30 | hover 不引起布局位移（无 1px 抖动） | P1 |
+
+#### 3.10.6 动效（D-31 ~ D-34）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-31 | 无自动播放/循环动画 | P0 |
+| D-32 | Reduce Motion 下降级为 crossfade | P0 |
+| D-33 | Reduce Transparency 下材质替换为不透明 | P0 |
+| D-34 | 交互动画 ≤ 0.4s | P1 |
+
+#### 3.10.7 可访问性（A11Y-01 ~ A11Y-28）
+
+逐条见 `DESIGN.md` 第 10 章。Testing 用 Accessibility Inspector + XCUITest + 人工 VoiceOver 三种方式验证；任一 A11Y 项失败即 REJECT。
+
+#### 3.10.8 组件一致性（D-35 ~ D-38）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| D-35 | `SidebarRow` / `SectionHeader` / `TaskRow` / `CheckboxButton` / `PriorityIndicator` / `TagPill` / `EmptyStateView` / `WeekdayPicker` 全部存在且被使用 | P0 |
+| D-36 | 不存在重复实现（同一控件在两个页面各写一份） | P1 |
+| D-37 | 组件在 Light/Dark 下均正确 | P1 |
+| D-38 | 组件在 `xLarge` 字号下不溢出 | P1 |
+
+### 3.11 双语验收（M1.2 新增，P0-18）
+
+**原则**：英文与简体中文**同为第一语言**。中文界面出现英文 UI 字符串、英文界面出现中文字符串、文本被截断，均判 **P0**。
+
+#### 3.11.1 覆盖率与构建（L-01 ~ L-05）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| L-01 | `Localizable.xcstrings` 中 `en` / `zh-Hans` 覆盖率 100% | P0 |
+| L-02 | 构建无 "missing translation" 警告 | P0 |
+| L-03 | `Info.plist` 声明 `CFBundleLocalizations = [en, zh-Hans]` | P0 |
+| L-04 | 代码中无裸英文 UI 字面量（`grep` 白名单复核） | P1 |
+| L-05 | 无 `String(format:)` 处理复数、无 `task(s)` | P0 |
+
+#### 3.11.2 无泄漏（L-06 ~ L-10）
+
+| ID | 检查项 | 方法 | 判定 |
+|---|---|---|---|
+| L-06 | 中文界面无英文 UI 字符串 | `-AppleLanguages (zh-Hans)` 全屏遍历 | P0 |
+| L-07 | 英文界面无中文字符串 | `-AppleLanguages (en)` 全屏遍历 | P0 |
+| L-08 | 菜单栏 / 右键菜单 / tooltip / 错误提示 / 空状态 / 通知 全部已翻译 | 逐项截图 | P0 |
+| L-09 | 用户内容（任务标题等）不被翻译 | 创建中文标题后在英文界面查看 | P1 |
+| L-10 | 品牌名 Veyra、快捷键符号（⌘N）不翻译 | 走查 | P1 |
+
+#### 3.11.3 截断与溢出（L-11 ~ L-14）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| L-11 | 两种语言 × 两档窗口尺寸下无截断/溢出 | P0 |
+| L-12 | `xLarge` 字号下无截断（标题不缩字号、按钮可缩 0.85） | P0 |
+| L-13 | 长英文任务名（80 字符）与长中文名（40 字）均正确两行截断 | P1 |
+| L-14 | 侧边栏长清单名不挤压计数 | P1 |
+
+#### 3.11.4 日期/数字格式（L-15 ~ L-19）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| L-15 | `周五 14:30` vs `Fri 14:30` | P0 |
+| L-16 | `2027年1月12日` vs `Jan 12, 2027` | P0 |
+| L-17 | 相对日期 `昨天` / `yesterday`、`逾期 2 天` / `Overdue 2d` | P0 |
+| L-18 | 计数 `12 个任务` vs `12 tasks`，单复数正确 | P0 |
+| L-19 | 数字等宽（`monospacedDigit`） | P2 |
+
+#### 3.11.5 中文排版（L-20 ~ L-24）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| L-20 | 中文正文行高 ≥ 1.4 | P1 |
+| L-21 | 无逐字换行（标题在词/短语边界断行） | P1 |
+| L-22 | 全角标点不出现在行首 | P1 |
+| L-23 | 中英混排有半角空格（"按 ⌘N 新建"） | P2 |
+| L-24 | 无中文加字距 / 无 `.uppercased()` 用于 UI | P1 |
+
+#### 3.11.6 语言设置（L-25 ~ L-28）
+
+| ID | 检查项 | 判定 |
+|---|---|---|
+| L-25 | 设置 → General → Language 有 `System` / `English` / `简体中文` | P0 |
+| L-26 | 选 `System` 跟随 macOS，无需重启 | P0 |
+| L-27 | 选 `English` / `简体中文` 提示"需要重启"，重启后生效 | P0 |
+| L-28 | 切换语言后所有界面（含菜单栏）一致 | P0 |
+
+#### 3.11.7 自动化方法
+
+```swift
+// 中文
+app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-resetStore", "-uitest"]
+// 英文
+app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resetStore", "-uitest"]
+```
+
+- 每个 P0 UI 用例在两种语言下各跑一次（参数化，不复制代码）。
+- 截图基线按 `locale` + `appearance` + `windowSize` 命名：`zh-Hans_light_1180x720.png`。
+- 文本截断检测：`XCUITest` 断言关键 label 的 `frame` 不越界，配合人工截图复核。
+
+**设计缺陷分级**：
+
+| 级别 | 判据 | 示例 |
+|---|---|---|
+| P0 | 不可读/不可操作/信息丢失 | 对比度 < 3:1、键盘陷阱、中文界面英文泄漏、文本截断丢失关键词、深色模式看不清 |
+| P1 | 影响体验但可完成 | 层级混乱、间距不一致、空状态缺失、选中态不明显 |
+| P2 | 打磨问题 | 像素偏差、文案风格、图标大小 1pt 差异 |
+
 ---
 
 ## 4. 重复规则测试矩阵
@@ -351,15 +543,18 @@ grep -RniE "private API|spi:|objc_msgSend" Veyra/
 
 | ID | 场景 | 期望 | 现状 |
 |---|---|---|---|
-| REC-050 | 完成每日重复任务 | 原任务 completed；新任务 due=明天 | ❌ 失败（BUG-01） |
-| REC-051 | 完成 count=3 的第 3 次 | 不再生成 | ❌ 未实现 |
-| REC-052 | 完成 until 之前的最后一次 | 不再生成 | ❌ 未实现 |
-| REC-053 | 完成重复任务后撤销 | 原任务未完成；新任务保留 | ❌ 未实现 |
-| REC-054 | 删除重复实例 | 只删当前；未来虚拟实例仍生成 | ❌ 未实现 |
-| REC-055 | 完成虚拟 occurrence | 先 materialize 再完成 | ❌ 未实现 |
-| REC-056 | 复制子任务 | 新任务子任务未完成 | ❌ 未实现 |
-| REC-057 | 复制标签/项目/优先级 | 一致 | ❌ 未实现 |
-| REC-058 | 系列结束 | `endedAt` 设置 | ❌ 未实现 |
+| REC-050 | 完成每日重复任务 | 原任务 completed；新任务 due=明天 | ✅ 已修复 |
+| REC-051 | 完成 count=3 的第 3 次 | 不再生成 | ✅ 已修复 |
+| REC-052 | 完成 until 之前的最后一次 | 不再生成 | ✅ 已修复 |
+| REC-053 | 完成重复任务后撤销 | 原任务未完成；新任务保留 | ✅ 已修复 |
+| REC-054 | 删除重复实例 | 只删当前；未来虚拟实例仍生成 | ⬜ M1.2 |
+| REC-055 | 完成虚拟 occurrence | 先 materialize 再完成 | ⬜ P1 |
+| REC-056 | **复制子任务（M1.2 P0）** | 新任务子任务全部未完成、顺序一致 | ❌ 未实现 |
+| REC-057 | 复制标签/项目/优先级 | 一致 | ✅ 已修复 |
+| REC-058 | 系列结束 | `endedAt` 设置 | ⬜ P1 |
+| REC-059 | **`seriesID` / `occurrenceIndex`（M1.2 P0）** | 新实例共享 `seriesID`，`occurrenceIndex + 1` | ❌ 未实现 |
+| REC-060 | 迁移：旧库无 `seriesID` 字段 | 启动后自动补齐，数据不丢 | ❌ 未实现 |
+| REC-061 | `count` 从系列锚点起算 | 第 N 次完成后不再生成 | ✅ 已修复 |
 
 ### 4.6 性能与健壮性
 
@@ -598,6 +793,13 @@ Testing 判定 REJECT
 13. 测试是 flaky（连续 3 次失败 1 次）。
 14. 破坏了已有测试且未修复。
 15. 违反 clean-room 边界，且未按 PM 指示处理。
+16. **中文界面出现英文 UI 字符串**，或英文界面出现中文字符串（用户内容除外）。
+17. **文本截断/溢出导致信息丢失**（任一语言、任一窗口尺寸）。
+18. **对比度不达标**（正文 < 4.5:1、UI 组件 < 3:1）。
+19. **键盘陷阱**：`Esc` 无法退出、焦点丢失且无法 `Tab` 回到。
+20. **代码中存在硬编码颜色 / 魔法数字**（`VeyraColor` 与 `VeyraMetrics` 之外）。
+21. **空视图白屏**（无空状态）。
+22. **深色模式不可读**（纯黑背景、纯白文字、语义色未用 dark 变体）。
 
 **可以 PASS WITH NOTES 的情况**：
 
@@ -775,6 +977,16 @@ jobs:
 - [ ] 关键控件 label/identifier 100%。
 - [ ] VoiceOver 完成一次任务流。
 - [ ] 全键盘完成一次任务流。
+- [ ] Reduce Motion / Reduce Transparency / Increase Contrast 下主流程可用。
+
+**视觉与双语（M1.2 新增）**
+
+- [ ] D-01 ~ D-38 全部通过（§3.10）。
+- [ ] L-01 ~ L-28 全部通过（§3.11）。
+- [ ] Light/Dark × en/zh-Hans × 1180×720 / 900×560 共 8 组截图基线一致。
+- [ ] 9 个空状态全部实现且文案正确。
+- [ ] 无硬编码 UI 字符串 / 颜色。
+- [ ] 深色模式无纯黑背景、无纯白文字。
 
 **发布**
 
@@ -804,20 +1016,22 @@ jobs:
 |---|---|---|---|
 | P0-01 快速捕获 | `TaskQuickAddUITests` | UI | 待写 |
 | P0-02 详情编辑 | `TaskDetailUITests` | UI | 待写 |
-| P0-03 完成与重复 | `RecurrenceTests` + `TaskLifecycleAcceptanceTests` | Domain/Persistence/UI | 部分（验收已写，待修复） |
+| P0-03 完成与重复 | `RecurrenceTests` + `TaskLifecycleAcceptanceTests` | Domain/Persistence/UI | 部分（M1.1 已通过；M1.2 补子任务复制/`seriesID`） |
 | P0-04 删除确认 | `TaskDeleteUITests` | UI | 待写 |
 | P0-05 项目 | `ProjectTests` + `ProjectUITests` | Persistence/UI | 部分 |
 | P0-06 标签 | `TagTests` + `TagUITests` | Persistence/UI | 部分 |
 | P0-07 子任务 | `ChecklistTests` | Persistence | 部分 |
 | P0-08 重复编辑 | `RecurrenceEditorUITests` | UI | 待写（领域测试已覆盖） |
 | P0-09 智能列表 | `TaskFilterTests` + `SmartListUITests` | Domain/UI | 部分 |
-| P0-10 搜索/排序 | `TaskFilterTests` + `TaskSortTests` + `SortAcceptanceTests` | Domain/UI | 部分（验收已写，待修复） |
+| P0-10 搜索/排序 | `TaskFilterTests` + `TaskSortTests` + `SortAcceptanceTests` | Domain/UI | 部分（比较器已修复；缺排序 UI） |
 | P0-11 月历 | `CalendarUITests` | UI | 待写 |
 | P0-12 通知 | `NotificationSchedulerTests` | Integration | 待写 |
 | P0-13 备份 | `BackupServiceTests` | Integration | 待写 |
 | P0-14 键盘/可访问性 | `KeyboardUITests` + `AccessibilityAudit` | UI | 待写 |
 | P0-15 持久化 | `MigrationTests` + `CrashRecoveryTests` | Integration | 待写（CRUD 已覆盖） |
 | P0-16 clean-room | `CleanRoomAudit` | Audit | 待写 |
+| **P0-17 视觉设计系统** | `VisualRegressionTests` + `AccessibilityAudit` | UI/Visual | **待写（M1.2）** |
+| **P0-18 双语与本地化** | `LocalizationTests` + 参数化 UI 用例 | UI/Static | **待写（M1.2）** |
 
 > “部分”表示已有相关测试但未覆盖全部 AC；M1 必须补齐。
 

@@ -152,3 +152,79 @@
 5. 习惯增加顶部周条（周日–周六 + 日期 + 今日高亮）。
 6. 四象限改为无边界平铺 + 行右侧清单名。
 7. 全量测试目标：**734 tests, 0 failures**（含本轮 132 个验收用例，不得删改）。
+
+---
+
+# 第 2 轮复测（commit `6d14338`）
+
+> 复测时间：2026-11-29 00:00–00:05（Asia/Shanghai）
+> 对照：本机 TickTick 8.2.50（中文，1200×780，只读）× Veyra 6d14338（中文，1200×780）
+> 结论：**所有面的相似度均已达标**；但 **P0 本地化门禁仍失败**（12 个 key 未入 String Catalog），因此整体验收仍是 **REJECT**。
+
+## 1. 第 2 轮相似度
+
+| 面 | 阈值 | 第 1 轮 | **第 2 轮** | Δ | 结果 |
+|---|---:|---:|---:|---:|---|
+| 侧边栏 / 导航（核心） | ≥85% | 88.0% | **88.0%** | 0 | ✅ |
+| 任务列表（核心） | ≥85% | 83.5% | **89.5%** | +6.0 | ✅ |
+| 任务详情（核心） | ≥85% | 86.5% | **86.5%** | 0 | ✅ |
+| 日历（核心） | ≥85% | 85.5% | **85.5%** | 0 | ✅ |
+| 四象限（次级） | ≥80% | 82.5% | **87.0%** | +4.5 | ✅ |
+| 摘要（次级，B 级） | ≥80% | 80.0% | **80.0%** | 0 | ✅ |
+| 习惯（次级，B 级） | ≥80% | 73.5% | **85.5%** | +12.0 | ✅ |
+| 专注（次级） | ≥80% | 67.5% | **80.5%** | +13.0 | ✅ |
+| 倒数日（次级，B 级） | ≥80% | 82.0% | **82.0%** | 0 | ✅ |
+| 过滤器（次级） | ≥80% | 86.0% | **86.0%** | 0 | ✅ |
+
+**最低 3 个维度（第 2 轮）**：
+
+| 排名 | 面 / 维度 | 分数 | 说明 |
+|---:|---|---:|---|
+| 1 | 习惯 / 中英双语与深色模式 | 3.0（60%） | `habit.reminder.body` 与 11 个 calendar key 仍未入 String Catalog（见 §3） |
+| 2 | 专注 / 键盘与无障碍 | 3.5（70%） | 无全局快捷键切换模式；计时器无 VoiceProgress 标签 |
+| 3 | 摘要 / 键盘与无障碍 | 3.5（70%） | 周回顾 sheet 内无 Escape 之外的键盘路径 |
+
+无任何维度 < 60%。
+
+## 2. 第 2 轮已修复项（逐条实机确认）
+
+| 项 | 证据 | 状态 |
+|---|---|---|
+| 任务列表内联「添加任务」行 | `veyra_r2_tasks.png`：搜索框下方常驻 `+ 添加任务`，右端显示上下文「收件箱」；在「明天」视图显示「明天」上下文 | ✅ |
+| 四象限平铺分区 | `veyra_r2_matrix.png`：取消圆角卡片，改为浅色平铺 + 象限色 | ✅ |
+| 习惯顶部周条 | `veyra_r2_habit.png`：`‹ 11/22 – 11/28 ›` + 日–六 + 日期，今天 28 高亮 | ✅ |
+| 习惯网格 / 打卡圆圈 / streak | `veyra_r2_habit_checkin.png`：每个习惯一行 7 个日期圆圈，今日打卡后变蓝勾 + `🔥 1` | ✅ |
+| 习惯详情（统计 + 热力图 + 记录） | `veyra_r2_habit_detail.png`：4 张统计卡 + 最近 12 周热力图 + 打卡记录 | ✅ |
+| 专注双栏 | `veyra_r2_focus.png`：左计时卡、右「今天」4 卡 + 专注记录 + 最近 7 天，记录首屏可见 | ✅ |
+| 倒数日卡片 + 详情 | `veyra_r2_countdown.png`：`Trip / 0 天 / 2026年11月28日 / 就是今天`；详情含编辑/归档/删除 | ✅ |
+| 过滤器根组 API | `FilterEditorAcceptanceTests.testSetMatchAllAndNegatedWorkOnARootLevelGroup` 通过 | ✅ |
+| 2/29 每年重复 | `CountdownAcceptanceTests.testFebruary29YearlyCountdownRollsToTheNextLeapYear` 通过（→ 2028） | ✅ |
+| 时间依赖的 matrix 测试 | `MatrixAssignmentTests` 显式 pin 象限；`testLaterTodayIsUrgentImportant` / `testDueTomorrowIsNotUrgent` 使用固定时钟 | ✅ |
+
+## 3. 第 2 轮剩余差异
+
+### P0（阻塞）
+
+**12 个 M1.3-C 引用键仍未进入 `Localizable.xcstrings`**（全部走 `VeyraL10n` 内联兜底）：
+
+| 模块 | 键 |
+|---|---|
+| calendar | `calendar.mode.month`、`calendar.mode.week`、`calendar.mode.threeDay`、`calendar.mode.day`、`calendar.mode.agenda`、`calendar.allDay`、`calendar.addCell`、`calendar.addCell.hint`、`calendar.newTask`、`calendar.newTask.title`、`calendar.agenda.empty` |
+| habit | `habit.reminder.body` |
+
+违反 `docs/TESTING.md` L-01（P0，en/zh-Hans 覆盖率 100%）与 `docs/DESIGN.md` L1。
+
+### Minor（P2）
+
+1. 四象限行仅在任务有 `projectID` 时显示清单名；收件箱任务不显示「收件箱」（TickTick 显示）。
+2. 四象限空象限仍显示图标空状态，TickTick 为纯空白。
+3. 日历缺农历/节日副日期。
+4. 习惯空状态隐藏周条（有习惯时才显示），TickTick 空状态也保留周条。
+5. 专注计时器圆环仍偏左，未完全居中于左栏。
+
+## 4. 第 2 轮判定
+
+**相似度：全部达标。**
+**门禁：P0 本地化未达标 → REJECT（打回）。**
+
+复测门槛：补齐上表 12 个 key，`M13CLocalizationAcceptanceTests.testCalendarModeAndHabitReminderKeysExistInTheStringCatalog` 转绿，全量 **754 tests, 0 failures**。

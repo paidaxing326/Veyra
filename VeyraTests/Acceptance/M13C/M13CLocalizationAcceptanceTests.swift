@@ -123,6 +123,23 @@ final class M13CLocalizationAcceptanceTests: XCTestCase {
         try assertDistinct(["calendar.task.openDetail", "task.due.today"])
     }
 
+    // MARK: - Round 2: calendar + habit reminder keys
+
+    /// Round 1 left the calendar mode titles and the habit reminder body on the
+    /// `VeyraL10n` inline fallback. L-01 requires 100% String Catalog coverage, and
+    /// these keys are reachable from M1.3-C surfaces (month view, all-day row,
+    /// add-cell button, habit reminder).
+    func testCalendarModeAndHabitReminderKeysExistInTheStringCatalog() throws {
+        try assertKeys([
+            "calendar.mode.month", "calendar.mode.week", "calendar.mode.threeDay",
+            "calendar.mode.day", "calendar.mode.agenda",
+            "calendar.allDay", "calendar.addCell", "calendar.addCell.hint",
+            "calendar.newTask", "calendar.newTask.title", "calendar.agenda.empty",
+            "habit.reminder.body"
+        ])
+        try assertDistinct(["calendar.mode.month", "calendar.allDay", "habit.reminder.body"])
+    }
+
     // MARK: - No English leakage
 
     func testChineseTableHasNoEnglishLeakageForNewKeys() throws {

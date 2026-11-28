@@ -262,3 +262,133 @@ item.effectiveTargetDate(from: date(2025, 3, 1))
 7. 修复 2/29 每年重复。
 8. 修复 `MatrixAssignmentTests` 的时间依赖。
 9. 全量目标：**734 tests, 0 failures**，且不得删改本轮 132 个验收用例。
+
+---
+
+# 第 2 轮复测（Round 2）
+
+> 被测对象：`6d14338`（`fix: M1.3-C UI/UX parity, filter, countdown, matrix fixes`）
+> 复测时间：2026-11-29 00:00–00:05（Asia/Shanghai）
+> 结论：**REJECT（打回，不允许合并）** —— 所有 UI/UX 相似度已达标，但 P0 本地化门禁仍有 12 个 key 未修复。
+
+## 1. 测试结果
+
+| 指标 | 数值 |
+|---|---:|
+| 总用例 | **754** |
+| 失败用例 | **2** |
+| 失败断言 | **52** |
+| 构建 | 成功，无编译错误 |
+| 开发声称 | 753 tests / 0 failures |
+| 独立复现（未加新用例前） | **753 / 0** ✅ |
+| 本轮新增验收用例 | **1**（本地化补测） |
+
+### 失败明细
+
+| 套件 | 用例 | 失败 | 断言 | 性质 |
+|---|---:|---:|---:|---|
+| `M13CLocalizationAcceptanceTests`（Testing） | 10 | 1 | 51 | **P0 真实缺陷** |
+| `FocusModuleTests`（Coding） | 9 | 1 | 1 | **P1 时间依赖** |
+| 其余套件 | 735 | 0 | 0 | ✅ |
+
+## 2. 第 1 轮问题逐条核验
+
+| # | 第 1 轮问题 | 第 2 轮结果 | 证据 |
+|---|---|---|---|
+| F-01 | 186 个 key 未入 String Catalog | **部分修复**：186 → **12**（habit/focus/countdown/filter/task 已全绿，calendar 11 + habit.reminder.body 1 仍缺） | `M13CLocalizationAcceptanceTests` 新增用例 51 个断言失败 |
+| F-02 | 过滤器根组 `setMatchAll/setNegated` 失效 | ✅ 已修复 | `testSetMatchAllAndNegatedWorkOnARootLevelGroup` 通过 |
+| F-03 | 2/29 每年重复不滚到闰年 | ✅ 已修复（12 年窗口） | `testFebruary29YearlyCountdownRollsToTheNextLeapYear` 通过 |
+| F-04 | Matrix 时间依赖测试 | ✅ 已修复（显式 pin 象限 + 固定时钟） | `MatrixAssignmentTests` 21/21 通过 |
+| M1 | 任务列表缺内联添加行 | ✅ 已修复 | `veyra_r2_tasks.png` |
+| M2 | 专注布局非双栏 | ✅ 已修复 | `veyra_r2_focus.png` |
+| M3 | 习惯缺周条 | ✅ 已修复 | `veyra_r2_habit.png` |
+| m1 | 四象限卡片边框 | ✅ 已改为平铺 | `veyra_r2_matrix.png` |
+| m2 | 四象限行缺清单名 | ⚠️ 部分：仅有 projectID 的任务显示，收件箱任务不显示 | 代码 `MatrixView.projectName` |
+| m3 | 日历缺农历 | ❌ 未修（P2） | `veyra_r2_calendar.png` |
+| m4 | 2/29 | ✅ 已修复 | 同上 |
+| m5 | `.not(.condition)` 往返结构不等 | ⚠️ 未变（语义等价，二次保存稳定，P2） | — |
+| m6 | 习惯空状态插画 | ⚠️ 仍为图标（P2） | `veyra_r2_habit.png` |
+
+## 3. UI/UX 相似度（第 2 轮）
+
+| 面 | 阈值 | 第 1 轮 | 第 2 轮 | 结果 |
+|---|---:|---:|---:|---|
+| 侧边栏 / 导航（核心） | ≥85% | 88.0% | **88.0%** | ✅ |
+| 任务列表（核心） | ≥85% | 83.5% | **89.5%** | ✅ |
+| 任务详情（核心） | ≥85% | 86.5% | **86.5%** | ✅ |
+| 日历（核心） | ≥85% | 85.5% | **85.5%** | ✅ |
+| 四象限（次级） | ≥80% | 82.5% | **87.0%** | ✅ |
+| 摘要（次级，B 级） | ≥80% | 80.0% | **80.0%** | ✅ |
+| 习惯（次级，B 级） | ≥80% | 73.5% | **85.5%** | ✅ |
+| 专注（次级） | ≥80% | 67.5% | **80.5%** | ✅ |
+| 倒数日（次级，B 级） | ≥80% | 82.0% | **82.0%** | ✅ |
+| 过滤器（次级） | ≥80% | 86.0% | **86.0%** | ✅ |
+
+**所有面均达标，无任何维度 < 60%。**
+
+## 4. 剩余问题
+
+### P0（阻塞合并）
+
+**12 个 M1.3-C 引用键未进入 `Localizable.xcstrings`：**
+
+```
+calendar.mode.month / week / threeDay / day / agenda
+calendar.allDay
+calendar.addCell
+calendar.addCell.hint
+calendar.newTask
+calendar.newTask.title
+calendar.agenda.empty
+habit.reminder.body
+```
+
+- 影响：`CalendarMode.title`、月视图「全天」行、月格「添加」按钮、习惯提醒正文全部走 `VeyraL10n.text(key, en:, zh:)` 内联兜底；界面当前可读，但违反 L-01「100% String Catalog 覆盖」与 DESIGN.md L1。
+- 复现：
+
+```bash
+xcodebuild -project Veyra.xcodeproj -scheme Veyra -configuration Debug \
+  -derivedDataPath .build/DerivedData test \
+  -only-testing:VeyraTests/M13CLocalizationAcceptanceTests/testCalendarModeAndHabitReminderKeysExistInTheStringCatalog
+```
+
+- 修复：在 `Localizable.xcstrings` 中补齐上述 12 个 key 的 `en` + `zh-Hans` 非空值，并删除对应 `VeyraL10n` 兜底。
+
+### P1（测试质量）
+
+**`FocusModuleTests.testRecordingASessionPutsItInTheHistory` 时间依赖**：
+
+```swift
+startedAt: .now.addingTimeInterval(-1_500)   // 00:00–00:25 之间会跨到昨天
+XCTAssertEqual(store.todayFocusSeconds, 1_500) // 实际 0
+```
+
+- 复现：00:00–00:25 运行全量测试。
+- 修复：把 `startedAt` 固定为「今天 00:00 + 1 小时」，或改用 `focusSeconds(in:)` 传入固定区间。
+- 该用例属于 Coding，Testing 未修改。
+
+### P2（不阻塞）
+
+1. 四象限收件箱任务不显示「收件箱」清单名。
+2. 四象限空象限显示图标空状态，TickTick 为空白。
+3. 日历缺农历/节日副日期。
+4. 习惯空状态隐藏周条；空状态用图标而非插画。
+5. 专注圆环在左栏内未完全居中。
+6. `.not(.condition)` 往返结构不等（语义等价）。
+
+## 5. 判定
+
+# REJECT（打回，不允许合并）
+
+理由：
+
+1. **P0 本地化门禁失败**：12 个 M1.3-C 引用键未入 String Catalog，`testCalendarModeAndHabitReminderKeysExistInTheStringCatalog` 51 个断言失败。
+2. 其余全部通过：753 个开发用例 0 失败、全部 UI/UX 面相似度达标、第 1 轮 4 个代码缺陷与 4 个 UI Major 均已修复。
+
+**距离 PASS 只差 12 个 key。**
+
+## 6. 复测门槛
+
+1. 补齐 12 个 key（见 §4），新增用例转绿。
+2. 修复 `FocusModuleTests` 的时间依赖。
+3. 全量目标：**754 tests, 0 failures**（不得删改本轮用例）。

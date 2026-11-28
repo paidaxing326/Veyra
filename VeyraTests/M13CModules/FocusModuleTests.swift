@@ -12,12 +12,14 @@ final class FocusModuleTests: XCTestCase {
 
     func testRecordingASessionPutsItInTheHistory() {
         let store = makeStore()
+        let start = Calendar.current.startOfDay(for: .now)
+        let end = start.addingTimeInterval(1_500)
 
         store.recordSession(
             type: .focus,
             taskID: nil,
-            startedAt: .now.addingTimeInterval(-1_500),
-            endedAt: .now,
+            startedAt: start,
+            endedAt: end,
             duration: 1_500,
             pausedDuration: 0
         )

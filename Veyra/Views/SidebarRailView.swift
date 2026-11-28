@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// The rail item under the pointer, reported up to `ContentView` so the tooltip can
+/// be drawn in a layer above both the rail and the sidebar.
+struct RailHover: Equatable {
+    let id: String
+    let frame: CGRect
+}
+
+struct RailHoverKey: PreferenceKey {
+    static let defaultValue: RailHover? = nil
+
+    static func reduce(value: inout RailHover?, nextValue: () -> RailHover?) {
+        value = value ?? nextValue()
+    }
+}
+
 /// The icon rail on the far left (UI/UX gate M1.3-B §2.1, M1.3-C §1).
 ///
 /// TickTick puts the *modules* in a narrow icon column and keeps the list tree in the
@@ -24,8 +39,6 @@ struct SidebarRailView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Spacer(minLength: 10)
-
             railButton(
                 id: "tasks",
                 isSelected: isTaskSurface,
@@ -102,6 +115,7 @@ struct SidebarRailView: View {
 
             SettingsLink {
                 railLabel(
+                    id: "settings",
                     systemImage: "gearshape",
                     label: "rail.settings",
                     isSelected: false,
@@ -115,8 +129,8 @@ struct SidebarRailView: View {
                 else if hoveredItemID == "settings" { hoveredItemID = nil }
             }
 
-            Spacer(minLength: 10)
         }
+        .padding(.vertical, 10)
         .frame(width: 58)
         .frame(maxHeight: .infinity)
         .background(.ultraThinMaterial)
@@ -188,6 +202,7 @@ struct SidebarRailView: View {
     ) -> some View {
         Button(action: action) {
             railLabel(
+                id: id,
                 systemImage: systemImage,
                 label: label,
                 isSelected: isSelected,
@@ -207,6 +222,7 @@ struct SidebarRailView: View {
     }
 
     private func railLabel(
+        id: String,
         systemImage: String,
         label: LocalizedStringKey,
         isSelected: Bool,
@@ -228,26 +244,18 @@ struct SidebarRailView: View {
                             : (isHovered ? VeyraTheme.accentSoft.opacity(0.55) : Color.clear)
                     )
             )
-            .contentShape(Rectangle())
-            .overlay(alignment: .leading) {
-                if isHovered {
-                    Text(label)
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.regularMaterial, in: Capsule())
-                        .overlay(
-                            Capsule().strokeBorder(Color.primary.opacity(0.08))
-                        )
-                        .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
-                        .offset(x: 42)
-                        .fixedSize()
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: RailHoverKey.self,
+                        value: isHovered
+                            ? RailHover(id: id, frame: proxy.frame(in: .named("content")))
+                            : nil
+                    )
                 }
-            }
+            )
+            .contentShape(Rectangle())
             .animation(.easeOut(duration: 0.12), value: isHovered)
             .accessibilityHint(Text(label))
-            .zIndex(1)
     }
 }

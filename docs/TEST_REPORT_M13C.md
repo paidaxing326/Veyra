@@ -392,3 +392,129 @@ XCTAssertEqual(store.todayFocusSeconds, 1_500) // 实际 0
 1. 补齐 12 个 key（见 §4），新增用例转绿。
 2. 修复 `FocusModuleTests` 的时间依赖。
 3. 全量目标：**754 tests, 0 failures**（不得删改本轮用例）。
+
+---
+
+# 第 3 轮最终复测（Round 3 Final）
+
+> 被测对象：`7d686c8`（`fix: M1.3-C localization coverage and focus test determinism`）
+> 复测时间：2026-11-29 00:09（Asia/Shanghai）
+> 结论：**PASS（允许合并）**
+
+## 1. 测试结果
+
+| 指标 | 数值 |
+|---|---:|
+| 总用例 | **754** |
+| 失败用例 | **0** |
+| 失败断言 | **0** |
+| 构建 | 成功，无编译错误 |
+| `** TEST SUCCEEDED **` | ✅ |
+| 开发声称 | 754 / 0 —— **独立复现一致** |
+
+执行命令：
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+关键套件：
+
+| 套件 | 用例 | 结果 |
+|---|---:|---|
+| `M13CLocalizationAcceptanceTests`（含第 2 轮新增的 12-key 补测） | 10 | ✅ 10/10 |
+| `FocusModuleTests`（时间依赖已修复） | 9 | ✅ 9/9 |
+| `MatrixAssignmentTests`（时间依赖已修复） | 21 | ✅ 21/21 |
+| `CountdownAcceptanceTests`（2/29 已修复） | 11 | ✅ 11/11 |
+| `FilterEditorAcceptanceTests`（根组 API 已修复） | 21 | ✅ 21/21 |
+| 其余全部套件 | 682 | ✅ 0 失败 |
+
+## 2. 12 个本地化 key 核验
+
+`Localizable.xcstrings` 共 **603** 个 key（第 2 轮 591 + 本轮 12）。逐条核验 `en` / `zh-Hans` 均存在、非空且互不相同：
+
+| key | en | zh-Hans |
+|---|---|---|
+| `calendar.mode.month` | Month | 月 |
+| `calendar.mode.week` | Week | 周 |
+| `calendar.mode.threeDay` | 3 Days | 3天 |
+| `calendar.mode.day` | Day | 日 |
+| `calendar.mode.agenda` | Agenda | 议程 |
+| `calendar.allDay` | All-day | 全天 |
+| `calendar.addCell` | Add | 添加 |
+| `calendar.addCell.hint` | Creates an all-day task | 新建一个全天任务 |
+| `calendar.newTask` | New task | 新建任务 |
+| `calendar.newTask.title` | New Task | 新建任务 |
+| `calendar.agenda.empty` | No tasks | 暂无任务 |
+| `habit.reminder.body` | Time to check in. | 该打卡了。 |
+
+`testCalendarModeAndHabitReminderKeysExistInTheStringCatalog` 通过 → **L-01（P0）100% 覆盖门禁已满足**。
+
+## 3. UI/UX 相似度复核
+
+`6d14338 → 7d686c8` 的代码差异仅包含：
+
+- `Veyra/Resources/Localizable.xcstrings`
+- `VeyraTests/Acceptance/M13C/M13CLocalizationAcceptanceTests.swift`
+- `VeyraTests/M13CModules/FocusModuleTests.swift`
+- `docs/TEST_REPORT_M13C.md`、`docs/UIUX_COMPARISON_M13C.md`
+
+**`Veyra/Views`、`Veyra/DesignSystem`、`Veyra/App`、`Veyra/Models`、`Veyra/Persistence` 零改动**（`git diff --name-only 6d14338 7d686c8 -- Veyra/Views Veyra/DesignSystem Veyra/App Veyra/Models Veyra/Persistence` 输出为空）。
+
+因此第 2 轮相似度分数**逐面保持不变**：
+
+| 面 | 阈值 | 分数 | 结果 |
+|---|---:|---:|---|
+| 侧边栏 / 导航（核心） | ≥85% | 88.0% | ✅ |
+| 任务列表（核心） | ≥85% | 89.5% | ✅ |
+| 任务详情（核心） | ≥85% | 86.5% | ✅ |
+| 日历（核心） | ≥85% | 85.5% | ✅ |
+| 四象限（次级） | ≥80% | 87.0% | ✅ |
+| 摘要（次级） | ≥80% | 80.0% | ✅ |
+| 习惯（次级） | ≥80% | 87.5% | ✅ |
+| 专注（次级） | ≥80% | 80.5% | ✅ |
+| 倒数日（次级） | ≥80% | 82.0% | ✅ |
+| 过滤器（次级） | ≥80% | 86.0% | ✅ |
+
+- 无任何面低于阈值。
+- 无任何维度 < 60%。
+- 无 Blocker / Major。
+
+## 4. 三轮问题闭环总表
+
+| 轮次 | 问题 | 最终状态 |
+|---|---|---|
+| R1 F-01 | 186 个 key 未入 Catalog | ✅ **0 个缺失**（R2 修 174，R3 修 12） |
+| R1 F-02 | 过滤器根组 API 失效 | ✅ R2 修复 |
+| R1 F-03 | 2/29 每年重复 | ✅ R2 修复 |
+| R1 F-04 | Matrix 时间依赖测试 | ✅ R2 修复 |
+| R2 P1 | Focus 时间依赖测试 | ✅ R3 修复 |
+| R1 M1 | 任务列表缺内联添加 | ✅ R2 修复 |
+| R1 M2 | 专注非双栏 | ✅ R2 修复 |
+| R1 M3 | 习惯缺周条 | ✅ R2 修复 |
+| R1 m1 | 四象限卡片边框 | ✅ R2 修复 |
+
+## 5. 剩余 P2（不阻塞合并）
+
+1. 四象限收件箱任务不显示「收件箱」清单名（仅有 projectID 的任务显示）。
+2. 四象限空象限显示图标空状态，TickTick 为空白。
+3. 日历缺农历/节日副日期。
+4. 习惯空状态隐藏周条；空状态用图标而非插画。
+5. 专注计时圆环在左栏内未完全居中。
+6. `.not(.condition)` 往返结构不等（语义等价，二次保存稳定）。
+
+以上均为 Minor，按 `UIUX_SIMILARITY_RUBRIC.md` §3 记入 P2 backlog，不影响 PASS。
+
+## 6. 最终判定
+
+# PASS（允许合并）
+
+- 754 tests / **0 failures**，`** TEST SUCCEEDED **`。
+- L-01 P0 本地化门禁：603 个 key，en + zh-Hans 100% 覆盖，无缺失、无空值。
+- 10 个核心/次级面相似度全部达标，无维度 < 60%，无 Blocker/Major。
+- 三轮共 10 个问题全部闭环。
+
+**可以合并。**

@@ -228,3 +228,48 @@
 **门禁：P0 本地化未达标 → REJECT（打回）。**
 
 复测门槛：补齐上表 12 个 key，`M13CLocalizationAcceptanceTests.testCalendarModeAndHabitReminderKeysExistInTheStringCatalog` 转绿，全量 **754 tests, 0 failures**。
+
+---
+
+# 第 3 轮最终复测（commit `7d686c8`）
+
+> 复测时间：2026-11-29 00:09（Asia/Shanghai）
+> 结论：**PASS（允许合并）**
+
+## 1. 变更范围
+
+`6d14338 → 7d686c8` 只改了：
+
+- `Veyra/Resources/Localizable.xcstrings`（+12 个 key）
+- `VeyraTests/Acceptance/M13C/M13CLocalizationAcceptanceTests.swift`（第 2 轮补测）
+- `VeyraTests/M13CModules/FocusModuleTests.swift`（确定性）
+- 本文件与 `TEST_REPORT_M13C.md`
+
+**UI 代码零改动**（`Veyra/Views` / `DesignSystem` / `App` / `Models` / `Persistence` 无 diff），因此第 2 轮相似度逐面保持不变。
+
+## 2. 最终分数
+
+| 面 | 阈值 | 最终分数 | 结果 |
+|---|---:|---:|---|
+| 侧边栏 / 导航（核心） | ≥85% | **88.0%** | ✅ |
+| 任务列表（核心） | ≥85% | **89.5%** | ✅ |
+| 任务详情（核心） | ≥85% | **86.5%** | ✅ |
+| 日历（核心） | ≥85% | **85.5%** | ✅ |
+| 四象限（次级） | ≥80% | **87.0%** | ✅ |
+| 摘要（次级，B 级） | ≥80% | **80.0%** | ✅ |
+| 习惯（次级，B 级） | ≥80% | **87.5%** | ✅ |
+| 专注（次级） | ≥80% | **80.5%** | ✅ |
+| 倒数日（次级，B 级） | ≥80% | **82.0%** | ✅ |
+| 过滤器（次级） | ≥80% | **86.0%** | ✅ |
+
+- 无任何面低于阈值。
+- 无任何维度 < 60%。习惯面的「中英双语」维度由 3.0 升至 4.0（12 个 key 补齐），加权分由 85.5% 升至 87.5%；其余面 UI 代码未变，分数沿用第 2 轮。
+- 无 Blocker / Major。
+
+## 3. 本地化闭环
+
+`Localizable.xcstrings` 共 603 个 key；第 2 轮遗留的 12 个（`calendar.mode.*` ×5、`calendar.allDay`、`calendar.addCell(.hint)`、`calendar.newTask(.title)`、`calendar.agenda.empty`、`habit.reminder.body`）已全部补齐 `en` + `zh-Hans`。
+
+## 4. 最终判定
+
+**PASS（允许合并）** —— 754 tests / 0 failures，全部相似度门槛通过，三轮问题全部闭环。

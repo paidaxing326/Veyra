@@ -185,15 +185,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // column — rail included — which breaks TickTick's "rail always visible"
         // behaviour. Our own command (⌘⇧S) only folds the list tree, so drop the
         // system one once the menu is built.
-        DispatchQueue.main.async { Self.removeSystemSidebarToggle() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            Self.removeSystemSidebarToggle()
+        }
     }
 
     private static func removeSystemSidebarToggle() {
+        // 1) The menu command in the Help menu.
         let selector = NSSelectorFromString("toggleSidebar:")
-        guard let mainMenu = NSApp.mainMenu else { return }
-        for menu in mainMenu.items.compactMap(\.submenu) {
-            for item in menu.items where item.action == selector {
-                menu.removeItem(item)
+        if let mainMenu = NSApp.mainMenu {
+            for menu in mainMenu.items.compactMap(\.submenu) {
+                for item in menu.items where item.action == selector {
+                    menu.removeItem(item)
+                }
+            }
+        }
+
+        // 2) The toolbar item NavigationSplitView injects on its own. SwiftUI's
+        //    `.toolbar(removing: .sidebarToggle)` only covers the command, not this
+        //    item, so remove it from every window toolbar by identifier.
+        let stockIdentifier = NSToolbarItem.Identifier(
+            "com.apple.SwiftUI.navigationSplitView.toggleSidebar"
+        )
+        for window in NSApp.windows {
+            guard let toolbar = window.toolbar else { continue }
+            let indices = toolbar.items.indices.filter {
+                toolbar.items[$0].itemIdentifier == stockIdentifier
+            }
+            for index in indices.reversed() {
+                toolbar.removeItem(at: index)
             }
         }
     }

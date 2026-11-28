@@ -47,20 +47,6 @@ struct ContentView: View {
                     SidebarView(showingTrash: $showingTrash)
                 }
             }
-            .coordinateSpace(name: "content")
-            .onPreferenceChange(RailHoverKey.self) { railHover = $0 }
-            .overlay(alignment: .topLeading) {
-                if let hover = railHover {
-                    // Anchor the tooltip so its *leading edge* starts just past the rail
-                    // (icon leading + 42) and its vertical centre sits on the icon centre.
-                    Color.clear
-                        .frame(width: 0, height: 0)
-                        .overlay(alignment: .leading) {
-                            RailTooltip(label: LocalizedStringKey("rail.\(hover.id)"))
-                        }
-                        .position(x: hover.frame.minX + 42, y: hover.frame.midY)
-                }
-            }
             .navigationSplitViewColumnWidth(
                 min: sidebarMetrics.min,
                 ideal: sidebarMetrics.ideal,
@@ -145,6 +131,29 @@ struct ContentView: View {
                         .help("action.newTask.help")
                         .accessibilityIdentifier("toolbar.newTask")
                     }
+                }
+            }
+        }
+        .coordinateSpace(name: "content")
+        .onPreferenceChange(RailHoverKey.self) { railHover = $0 }
+        .overlay(alignment: .topLeading) {
+            // The tooltip lives on the split view, not inside the sidebar column:
+            // when the column is collapsed to the 58pt rail it clips its content,
+            // which would cut the tooltip down to a sliver.
+            GeometryReader { proxy in
+                if let hover = railHover {
+                    // The overlay is inset by the titlebar safe area while the named
+                    // coordinate space is not, so convert the anchor into local space.
+                    let origin = proxy.frame(in: .named("content")).origin
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .overlay(alignment: .leading) {
+                            RailTooltip(label: LocalizedStringKey("rail.\(hover.id)"))
+                        }
+                        .position(
+                            x: hover.frame.minX + 42 - origin.x,
+                            y: hover.frame.midY - origin.y
+                        )
                 }
             }
         }

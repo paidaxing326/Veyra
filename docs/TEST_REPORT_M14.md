@@ -1,9 +1,96 @@
 # Veyra M1.4 验收报告
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 被测对象：PR `0f53cc5`（`feat: M1.4 notes, templates, attachments, folders and board columns`）
+> 第 1 轮被测对象：PR `0f53cc5`（`feat: M1.4 notes, templates, attachments, folders and board columns`）
+> 第 2 轮被测对象：commit `b360af0`（`fix: M1.4 notes/templates defects, task sections and navigation IA`）
 > 分支：`feature/m1.4-content-organization`
-> 结论：**REJECT（打回，不允许合并）**
+> 第 1 轮结论：**REJECT（打回）**
+> **第 2 轮结论：PASS（允许合并）**（详见 §0）
+
+---
+
+## 0. 第 2 轮复测（2026-11-29）
+
+### 0.1 测试结果
+
+```bash
+cd /Users/zhc/Desktop/Veyra
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedData test
+```
+
+| 项 | 第 1 轮 | 第 2 轮 |
+|---|---:|---:|
+| 全量测试 | 973 | **1000** |
+| 失败 | 3 | **0** |
+| 构建 | 成功 | 成功 |
+| 新增用例 | 81 | +27（Coding 补充列表分组/Markdown/模板撤销回归） |
+
+`** TEST SUCCEEDED **`，`Executed 1000 tests, with 0 failures`。
+
+### 0.2 第 1 轮失败项复测
+
+| 用例 | 第 1 轮 | 第 2 轮 |
+|---|---|---|
+| `NotesAcceptanceTests.testAnUntouchedBlankDraftIsNotKeptAsAnEmptyNote` | ❌ 空笔记落库 | ✅ 通过（草稿不落库；UI 实测离开后列表计数不变） |
+| `NotesAcceptanceTests.testMarkdownParserProducesHeadingsListsCodeQuotesAndRules` | ❌ 有序列表编号 3./4. | ✅ 通过（marker 变化断开；连续有序段从 1 编号） |
+| `TemplatesAcceptanceTests.testUndoAfterApplyingATemplateRemovesTheTaskAndItsChecklist` | ❌ 检查项孤儿 | ✅ 通过（复合撤销一并移除/恢复） |
+
+### 0.3 第 1 轮 Major 修复确认
+
+| # | 问题 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 列表视图无 Section 分组 | ✅ | 列表显示 `待办 1 / 进行中 1 / 已完成 0`；可折叠、可拖拽；右键“移动到分组”含 未分组/待办/进行中/已完成 |
+| 2 | 任务详情缺“保存为模板/转换为笔记” | ✅ | `…` 菜单显示“存为模板…/转为笔记/管理模板…”；“转为笔记”在有子任务时禁用 |
+| 3 | 笔记是独立导轨模块 | ✅ | 笔记改为侧栏“智能清单”行；导轨不再有笔记 |
+| 4 | 模板是独立导轨模块 | ✅ | 导轨不再有模板；从任务详情“存为模板…/管理模板…”进入 |
+| 5 | 空笔记持久化 | ✅ | 点击“新建笔记”不输入直接离开，草稿消失，列表仍为 3 条 |
+| 6 | Markdown 有序列表编号 | ✅ | 单测 + 验收用例通过 |
+| 7 | 模板撤销孤儿检查项 | ✅ | 单测 + 验收用例通过 |
+
+### 0.4 UI/UX 相似度（第 2 轮）
+
+| 面 | 类别 | 阈值 | 第 1 轮 | 第 2 轮 | 判定 |
+|---|---|---:|---:|---:|---|
+| 侧边栏/导轨 | 核心 | ≥85% | 86.0% | 87.5% | ✅ |
+| 任务列表 | 核心 | ≥85% | 81.5% | 88.5% | ✅ |
+| 任务详情/附件 | 核心 | ≥85% | 83.0% | 85.0% | ✅ |
+| 日历（沿用） | 核心 | ≥85% | 85.5% | 85.5% | ✅ |
+| 看板列 | 核心 | ≥85% | 89.0% | 89.0% | ✅ |
+| 笔记 | 次级 | ≥80% | 70.0% | 80.0% | ✅ |
+| 模板 | 次级 | ≥80% | 72.5% | 80.0% | ✅ |
+| 附件 | 次级 | ≥80% | 83.0% | 83.0% | ✅ |
+| 文件夹/分组 | 次级 | ≥80% | 86.0% | 86.0% | ✅ |
+
+最低 3 个维度：笔记布局 3.5、模板布局 3.5、笔记/模板键盘 3.5；无 <60% 维度。
+
+### 0.5 剩余 P1/P2
+
+**P1**
+
+1. 笔记模板缺失（TPL-03）：模板仅支持任务。
+2. 任务详情菜单仍缺 TickTick 的添加子任务/标签/上传附件/开始专注/任务动态/复制链接/打开便签/导出/打印（部分在正文有等效入口）。
+3. 模板应用入口：需先打开“管理模板…”，TickTick 可在新建任务输入框直接选模板。
+
+**P2**
+
+- 笔记布局：列表+编辑器 vs TickTick 看板卡片+浮动编辑卡（REQ-NOTE-001 明确要求列表+编辑器，属产品决策）。
+- 笔记行在“智能清单”分组且无计数；TickTick 在“清单”分组显示计数。
+- 看板卡片缺备注预览/附件图标。
+- 文件夹缺 `⌘点击` 总览、文件夹拖拽排序。
+- 附件缺重命名/下载/Quick Look。
+- 笔记/模板删除不入撤销栈；垃圾桶文案写“保留 30 天”但无自动清理实现。
+
+### 0.6 第 2 轮判定
+
+**PASS（允许合并）**
+
+依据：
+
+1. 1000 tests / 0 failures。
+2. 第 1 轮 3 个失败用例全部转绿，7 项 Major 全部修复或有明确产品决策。
+3. 所有核心面 ≥85%、所有次级面 ≥80%，无 Blocker/Major，无 <60% 维度。
 
 ---
 

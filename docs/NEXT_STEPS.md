@@ -1,9 +1,9 @@
 # Veyra — Next Steps
 
-> 更新：2026-11-29
-> 基线：`main` `f1680cb`（M1.5 UI polish 已合并）
-> 测试：**1007 tests / 0 failures**
-> 当前分支：`feature/m1.5-rail-parity`（M1.5 第 4 轮验收进行中）
+> 更新：2026-11-29（第二轮）
+> 基线：`main` `ab064dd`（M1.5 全部 + M1.6-A/C 已合并）
+> 测试：**1129 tests / 0 failures**（1083 全量 + 46 条 M1.6-C 用例）
+> 当前状态：M1.5 收官、M1.6-A（导入导出/备份）与 M1.6-C（任务详情动作）已合并
 
 ---
 
@@ -43,8 +43,23 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 - **四栏构图**：导轨 / 侧栏 / 列表 / 详情，列表与详情之间加分隔线；折叠侧栏只收清单树、保留导轨。
 - **导轨 hover**：深色 tooltip + 模块名；tooltip 绘制在 sidebar 容器层之上，不被选中行遮挡。
 - **导轨对齐**：主图标贴顶、垃圾桶/设置贴底（各 10pt）；组间唯一弹性空间。
-- **测试**：1004 → **1007 tests / 0 failures**；M1.5 第 3 轮 PASS，第 4 轮验收进行中。
-- **最新 UI/UX 基线（M1.5 第 3 轮）**：侧边栏/导轨 86.3%、任务列表 88.5%、任务详情 88.0%、日历 85.5%、看板 89.0%、四象限 84.5%、笔记 80.0%、模板 80.0%、附件 83.0%、文件夹 86.0%。
+- **测试**：1004 → **1007 tests / 0 failures**；第 5 轮 PASS 后合并。
+- **最新 UI/UX 基线（M1.5 第 5 轮）**：侧边栏/导轨 87.5%、任务列表 88.5%、任务详情 88.0%、日历 85.5%、看板 89.0%、四象限 84.5%、笔记 80.0%、模板 80.0%、附件 83.0%、文件夹 86.0%。
+
+### 1.4 M1.6-A — 导入导出与备份
+
+- **JSON 备份/恢复**：单文件 `.veyra`（`format/formatVersion/schemaVersion/appVersion/createdAt/counts/dataSHA256/data`）；SHA-256 校验；dry-run；替换/合并/跳过重复三种策略（merge 按 `modifiedAt` 新者胜 + tombstone）；恢复前自动快照（保留 3 份/30 天）；单事务 + 失败回滚；旧备份（round-1 键名）兼容。
+- **导出**：Markdown / CSV（16 列、LF、BOM）/ iCal（VEVENT+VTODO、RRULE 含 `BYDAY=2TU`、EXDATE、VALARM、TZID、75 octet 折行）/ TXT；格式选择、范围（全部/清单/过滤器/任务）、5 个选项开关、前 20 行预览、进度与取消、Finder 定位。
+- **重复引擎**：新增「每月第 N 个星期 X」（`monthlyWeekday` / `monthlyWeekdayOrdinal`），与「按月日」互斥。
+- **测试**：新增 71 条；全量 1083 / 0；UI/UX 83.4%。
+
+### 1.5 M1.6-C — 任务详情动作菜单
+
+- `…` 菜单按 TickTick 顺序对齐：添加子任务 / 标签 / 上传附件 / 开始专注 ‖ 完成 / 置顶 / 放弃 ‖ 存为模板 / 转为笔记 / 创建副本 / 复制链接 / 管理模板 / 移动到 ‖ 导出 / 打印 ‖ 删除。
+- **复制链接**：`veyra://task/<uuid>` 写入剪贴板。
+- **打印**：TextKit 分页（`TaskPrintPaginator` + `knowsPageRange`/`rectForPage`）。
+- **附件右键**：Quick Look / 重命名（只改显示名）/ 在 Finder 中显示 / 存储副本。
+- **测试**：新增 46 条；UI/UX 85.0%。
 
 ---
 

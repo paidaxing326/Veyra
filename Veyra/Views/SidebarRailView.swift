@@ -11,6 +11,10 @@ struct SidebarRailView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var showingTrash: Bool
 
+    /// The rail item currently under the pointer. Used for the darker hover color and
+    /// the small module-name tooltip, matching TickTick's rail behavior.
+    @State private var hoveredItemID: String?
+
     /// The modules that get an icon in the rail, in visual order.
     ///
     /// Notes and Templates are deliberately absent (UI/UX gate M1.4 §2.1): notes are a
@@ -23,6 +27,7 @@ struct SidebarRailView: View {
             Spacer(minLength: 10)
 
             railButton(
+                id: "tasks",
                 isSelected: isTaskSurface,
                 systemImage: "checklist",
                 label: "rail.tasks",
@@ -30,6 +35,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "calendar",
                 isSelected: model.showingCalendar,
                 systemImage: "calendar",
                 label: "rail.calendar",
@@ -37,6 +43,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "matrix",
                 isSelected: !model.showingCalendar && !showingTrash && model.selection == .matrix,
                 systemImage: "square.grid.2x2",
                 label: "rail.matrix",
@@ -44,6 +51,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "habit",
                 isSelected: !model.showingCalendar && !showingTrash && model.selection == .habit,
                 systemImage: "circle.dotted",
                 label: "rail.habit",
@@ -51,6 +59,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "focus",
                 isSelected: !model.showingCalendar && !showingTrash && model.selection == .focus,
                 systemImage: "timer",
                 label: "rail.focus",
@@ -58,6 +67,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "countdown",
                 isSelected: !model.showingCalendar && !showingTrash && model.selection == .countdown,
                 systemImage: "hourglass",
                 label: "rail.countdown",
@@ -65,6 +75,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "summary",
                 isSelected: !model.showingCalendar && !showingTrash && model.selection == .summary,
                 systemImage: "chart.bar.doc.horizontal",
                 label: "rail.summary",
@@ -72,6 +83,7 @@ struct SidebarRailView: View {
             )
 
             railButton(
+                id: "search",
                 isSelected: false,
                 systemImage: "magnifyingglass",
                 label: "rail.search",
@@ -81,6 +93,7 @@ struct SidebarRailView: View {
             Spacer(minLength: 0)
 
             railButton(
+                id: "trash",
                 isSelected: showingTrash,
                 systemImage: "trash",
                 label: "rail.trash",
@@ -88,10 +101,19 @@ struct SidebarRailView: View {
             )
 
             SettingsLink {
-                railLabel(systemImage: "gearshape", label: "rail.settings", isSelected: false)
+                railLabel(
+                    systemImage: "gearshape",
+                    label: "rail.settings",
+                    isSelected: false,
+                    isHovered: hoveredItemID == "settings"
+                )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("rail.settings"))
+            .onHover { hovering in
+                if hovering { hoveredItemID = "settings" }
+                else if hoveredItemID == "settings" { hoveredItemID = nil }
+            }
 
             Spacer(minLength: 10)
         }
@@ -158,33 +180,74 @@ struct SidebarRailView: View {
     // MARK: - Building blocks
 
     private func railButton(
+        id: String,
         isSelected: Bool,
         systemImage: String,
         label: LocalizedStringKey,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            railLabel(systemImage: systemImage, label: label, isSelected: isSelected)
+            railLabel(
+                systemImage: systemImage,
+                label: label,
+                isSelected: isSelected,
+                isHovered: hoveredItemID == id
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .onHover { hovering in
+            if hovering {
+                hoveredItemID = id
+            } else if hoveredItemID == id {
+                hoveredItemID = nil
+            }
+        }
     }
 
     private func railLabel(
         systemImage: String,
         label: LocalizedStringKey,
-        isSelected: Bool
+        isSelected: Bool,
+        isHovered: Bool = false
     ) -> some View {
         Image(systemName: systemImage)
             .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(isSelected ? VeyraTheme.accent : Color.secondary)
+            .foregroundStyle(
+                isSelected
+                    ? VeyraTheme.accent
+                    : (isHovered ? VeyraTheme.accentStrong : Color.secondary)
+            )
             .frame(width: 34, height: 34)
             .background(
                 RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
-                    .fill(isSelected ? VeyraTheme.accentSoft : Color.clear)
+                    .fill(
+                        isSelected
+                            ? VeyraTheme.accentSoft
+                            : (isHovered ? VeyraTheme.accentSoft.opacity(0.55) : Color.clear)
+                    )
             )
             .contentShape(Rectangle())
+            .overlay(alignment: .leading) {
+                if isHovered {
+                    Text(label)
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(Color.primary.opacity(0.08))
+                        )
+                        .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+                        .offset(x: 42)
+                        .fixedSize()
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
             .help(Text(label))
+            .zIndex(1)
     }
 }

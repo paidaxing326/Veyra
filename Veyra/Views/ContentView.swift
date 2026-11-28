@@ -26,11 +26,19 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 detailContent
 
-                if showInspector, let task = model.selectedTask {
+                // TickTick keeps a fourth column reserved for the inspector, even when
+                // nothing is selected. The divider stays visible so the layout reads as
+                // rail / sidebar / list / detail instead of collapsing to three panes.
+                if showInspector {
                     Divider()
-                    TaskDetailView(task: task)
-                        .id(task.id)
-                        .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    if let task = model.selectedTask {
+                        TaskDetailView(task: task)
+                            .id(task.id)
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    } else {
+                        DetailPlaceholderView()
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 480)
+                    }
                 }
             }
             .toolbar {
@@ -222,5 +230,15 @@ private func isModule(_ selection: SidebarSelection) -> Bool {
         return true
     default:
         return false
+    }
+}
+
+
+/// The empty fourth column. TickTick leaves this pane blank while nothing is
+/// selected; the divider is what preserves the four-pane composition.
+private struct DetailPlaceholderView: View {
+    var body: some View {
+        VeyraTheme.windowBackground
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

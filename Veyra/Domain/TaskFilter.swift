@@ -47,8 +47,17 @@ public enum TaskFilterEngine {
         calendar: Calendar = .current,
         includeCompleted: Bool = false
     ) -> Bool {
-        if filter == .completed { return task.isCompleted }
+        // Trashed tasks are invisible everywhere except the Trash itself, which has
+        // a dedicated accessor on `AppModel` rather than a `TaskFilter` case.
+        if task.isTrashed { return false }
+
+        if filter == .completed {
+            // The Completed view is the archive of every terminal state.
+            return task.isCompleted || task.status == .wontDo
+        }
         if task.isCompleted && !includeCompleted { return false }
+        // "Won't Do" is a terminal state: it only shows up in the Completed view.
+        if task.status == .wontDo && !includeCompleted { return false }
 
         switch filter {
         case .inbox:

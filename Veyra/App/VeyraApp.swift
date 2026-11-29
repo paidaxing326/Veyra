@@ -221,6 +221,15 @@ struct VeyraApp: App {
                 .veyraShortcut("global.toggleSidebar", default: "cmd+shift+s", revision: shortcutRevision)
             }
 
+            CommandGroup(after: .windowArrangement) {
+                Button("mini.window.show") {
+                    MiniWindowController.shared.show(model: model) {
+                        AppWindowPresenter.showMainWindow()
+                    }
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+            }
+
             CommandGroup(after: .sidebar) {
                 Button("sidebar.inbox") { model.selection = .inbox }
                     .veyraShortcut("navigation.inbox", default: "cmd+1", revision: shortcutRevision)

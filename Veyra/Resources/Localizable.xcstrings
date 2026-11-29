@@ -24004,6 +24004,23 @@
           }
         }
       }
+    },
+    "mini.window.show": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Mini Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 Mini 窗口"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

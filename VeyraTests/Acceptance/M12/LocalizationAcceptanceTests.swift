@@ -54,7 +54,10 @@ final class LocalizationAcceptanceTests: XCTestCase {
             "share.menu.text.markdown",
             // "+%d" is a bare format string: the "d" is a conversion specifier, not an
             // untranslated word.
-            "share.moreTags"
+            "share.moreTags",
+            // Brand names are intentionally identical in both languages.
+            "menubar.title",
+            "mini.window.title"
         ]
 
         let leaked = zh.compactMap { key, value -> String? in

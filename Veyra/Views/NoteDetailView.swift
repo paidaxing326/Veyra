@@ -368,7 +368,7 @@ struct NoteDetailView: View {
             } label: {
                 EmptyView()
             }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .keyboardShortcut("r", modifiers: [.command, .shift])
             .opacity(0)
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)

@@ -38,6 +38,9 @@ struct ContentView: View {
     /// The list the board is currently rendering, so switching lists resets to List.
     @State private var boardProjectID: UUID?
 
+    /// ⌘⇧P command palette (REQ-UX-001).
+    @State private var showingCommandPalette = false
+
     var body: some View {
         NavigationSplitView {
             HStack(spacing: 0) {
@@ -176,6 +179,10 @@ struct ContentView: View {
         .onChange(of: model.showingCalendar) { _, showing in
             if showing { showingTrash = false }
         }
+        .commandPalette(isPresented: $showingCommandPalette, context: .live(model: model))
+        .onReceive(NotificationCenter.default.publisher(for: .veyraCommandPaletteHostAction)) { note in
+            handlePaletteHostAction(note.object as? CommandPaletteHostAction)
+        }
         .frame(minWidth: 980, minHeight: 620)
         .sheet(isPresented: $model.showingNewTask) {
             QuickAddView()
@@ -211,6 +218,36 @@ struct ContentView: View {
             }
         } message: {
             Text("trash.confirm.message")
+        }
+    }
+
+    // MARK: - Command palette bridge
+
+    /// Commands that need window-level state are forwarded from the palette as
+    /// notifications so the palette never owns navigation state itself.
+    private func handlePaletteHostAction(_ action: CommandPaletteHostAction?) {
+        guard let action else { return }
+        switch action {
+        case .openTrash:
+            showingTrash = true
+        case .toggleSidebar:
+            listCollapsed.toggle()
+        case .setViewMode(let mode):
+            listMode = mode
+        case .setCalendarMode:
+            model.showingCalendar = true
+        case .showMiniWindow:
+            MiniWindowController.shared.show(model: model) {
+                AppWindowPresenter.showMainWindow()
+            }
+        case .toggleCommandPalette:
+            showingCommandPalette.toggle()
+        case .toggleMainWindow:
+            AppWindowPresenter.toggleMainWindow()
+        case .quickAdd:
+            model.showingNewTask = true
+        default:
+            break
         }
     }
 

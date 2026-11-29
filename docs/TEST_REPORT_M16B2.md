@@ -1,17 +1,143 @@
 # Veyra M1.6-B2 验收报告（分享 / 打印 / URL Scheme）
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 第 2 轮被测对象：commit **`69fcb27`**（分支 `feature/m1.6-b-share-print`，已 merge main，含 §4.3A/B/C 规格）
+> 第 3 轮被测对象：commit **`95de200`**（分支 `feature/m1.6-b-share-print`，已 merge main，含文档目录重构）
+> 第 2 轮被测对象：commit `69fcb27`（历史，见 §0-H2）
 > 第 1 轮被测对象：commit `3473e2b`（历史，见 §0-H）
 > 验收依据：`docs/SPRINT_M16.md` §4.3A（分享 IMP-11）、§4.3B（打印 IMP-05/06）、§4.3C（URL Scheme）、`docs/REQUIREMENTS_V1.md`、`docs/UIUX_SIMILARITY_RUBRIC.md`
 > 第 1 轮结论：**REJECT（打回）**
-> **第 2 轮结论：REJECT（打回）**（详见 §0）
-> 测试：指定 8 个类 **115 tests / 0 failures**；`LocalizationAcceptanceTests` 5/5
+> 第 2 轮结论：**REJECT（打回）**
+> **第 3 轮结论：PASS（允许合并）**（P1 已闭环；仅余 P2，详见 §0）
+> 测试：指定 10 个类 **125 tests / 0 failures**；`LocalizationAcceptanceTests` 5/5
 > 全量：按指示未跑（本机 1000+ 条会卡死；只跑指定类）
 
 ---
 
-## 0. 第 2 轮复测（commit `69fcb27`）
+## 0. 第 3 轮复测（commit `95de200`）
+
+### 0.1 测试结果
+
+```bash
+killall -9 usernoted 2>/dev/null || true
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+cd /Users/zhc/Desktop/Veyra-worktrees/share-print
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataSP \
+  -only-testing:VeyraTests/URLSchemeParsingTests \
+  -only-testing:VeyraTests/URLSchemeRoutingTests \
+  -only-testing:VeyraTests/ShareServiceTests \
+  -only-testing:VeyraTests/TaskListPrintTests \
+  -only-testing:VeyraTests/TaskListPrintLayoutTests \
+  -only-testing:VeyraTests/PrintRoutingTests \
+  -only-testing:VeyraTests/M16SharePrintLocalizationTests \
+  -only-testing:VeyraTests/TaskDetailMenuModelTests \
+  -only-testing:VeyraTests/LocalizationAcceptanceTests \
+  -only-testing:VeyraTests/TaskDetailActionsTests test
+```
+
+| 类 | 用例数 | 失败 | 结果 |
+|---|---:|---:|---|
+| `URLSchemeParsingTests` | 27 | 0 | ✅ |
+| `URLSchemeRoutingTests` | 10 | 0 | ✅ |
+| `ShareServiceTests` | 23 | 0 | ✅ |
+| `TaskListPrintTests` | 20 | 0 | ✅ |
+| `TaskListPrintLayoutTests` | 5 | 0 | ✅ |
+| `PrintRoutingTests` | 3 | 0 | ✅ |
+| `M16SharePrintLocalizationTests` | 4 | 0 | ✅ |
+| `TaskDetailMenuModelTests` | 9 | 0 | ✅ |
+| `LocalizationAcceptanceTests` | 5 | 0 | ✅ |
+| `TaskDetailActionsTests` | 19 | 0 | ✅ |
+| **合计** | **125** | **0** | **TEST SUCCEEDED** |
+
+`make generate`：退出码 0，`git status` 干净，幂等。10k 布局单测 `testTenThousandTasksLayOutOffTheMainActor` 实测 **0.879s**（Coding 声称 0.93s，吻合）。
+
+### 0.2 N-01 打印路由：PASS
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 点击行 / 列表获得焦点 → ⌘P 打印列表 | ✅ | `TaskListView.handleRowClick` 先设 `PrintRouting.shared.scope = .list`（`TaskListView.swift:346-348`）；`listFocused` 的 `onChange` 也在获得焦点时设回 `.list`（`TaskListView.swift:126-130`） |
+| 点进详情标题 / 备注 / 子任务 → ⌘P 打印单任务 | ✅ | `TaskDetailView` 的 `titleFocused` / `notesFocused` / `subtaskFocused` 三个 `onChange` 在聚焦时调用 `claimPrintScope()`（`TaskDetailView.swift:59-67`）；`onAppear` 不再抢 scope |
+| 任务被删除后回落列表 | ✅ | `PrintRouting.target` 用 `hasTask` 判断，任务不存在/已删除返回 `.list`（`TaskListPrintJob.swift:1137-1145`）；`printFromMenu` 的 `.task` 分支再 guard 一次，失败则 `showingListPrintOptions = true`（`VeyraApp.swift:49-57`）；`testTaskScopeFallsBackToTheListWhenTheTaskIsGone` 通过 |
+| 菜单标题随上下文变化 | ✅（代码级） | `printTitle` 与 `printFromMenu` 共用 `printTarget`；`PrintRouting` 为 `@Observable` |
+
+说明：本机 CUA / screencapture 仍不可用，无法做 AX/几何实机点击取证；以上为 SwiftUI `@FocusState`/行点击的代码级证据 + `PrintRoutingTests` 3/3。建议后续补一条 UI 测试（选中任务后点击列表背景，断言 `scope == .list`）。
+
+### 0.3 N-02 10k 后台排版：PASS
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 后台排版，不碰 SwiftData | ✅ | `TaskListPrintJob.make` 在主线程把 `TaskItem` 复制成 `Sendable` 的 `TaskListPrintSource`（`TaskListPrintJob.swift:581-620`）；`TaskListPrintLayout.make` 只接收 `TaskListPrintSource`，在 `Task.detached` 中排版（`TaskListPrintJob.swift:551-575`） |
+| 进度单调 | ✅ | `progress` 每块/每 50 个任务回调；`testProgressIsReportedWhileLayingOut` 断言 `pages` 不回退 |
+| 可取消 | ✅ | `PrintLayoutModel.cancel()` 取消 `Task`；`job.layout` 用 `withTaskCancellationHandler` 转发到 detached；`TaskListPrintLayout.make` 每个任务前检查 `isCancelled`；`testCancelledLayoutProducesNothing` 通过 |
+| 取消后不弹打印面板 | ✅ | `layout == nil` 时 `Continue…` 禁用；`printLayout()` 以 `guard let layout` 返回；`Cancel` 直接 dismiss |
+| 10k 耗时 | ✅ | 单测 0.879s（<30s 断言；Coding 称 0.93s） |
+
+**P2 测试缺口**：`TaskListPrintOptionSheet` 的 `job` 计算属性仍会在主线程调用 `TaskListPrintJob.make` 做 10k 快照；现有 10k 单测直接构造 `TaskListPrintSource`，没有覆盖「10k SwiftData → 快照 → sheet」的端到端耗时。建议补一条性能探针，但当前不构成功能阻塞。
+
+### 0.4 N-05 URL：PASS
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| `veyra://add/foo` 拒绝 | ✅ | `parse` 对 add host 校验 `path.isEmpty || path == "/"`，否则 `.unsupported`；`testAddRejectsUnknownPath` |
+| `project` + `list` 按重复参数拒绝 | ✅ | `aliases` 把 `list` 归一为 `project`；`validatedQuery` 对 canonical 名查重；测试 `duplicateParameter("project")` |
+| `title` + `name` 按重复参数拒绝 | ✅ | `aliases` 把 `name` 归一为 `title`；测试 `duplicateParameter("name")` |
+| 单别名仍可用 | ✅ | `project` / `list` 单独出现均正常 |
+
+### 0.5 N-06 标签 chip 自动换行：PASS（代码级）
+
+- `TaskShareCard.meta` 从 `HStack` 改为 `FlowLayout(spacing: 6)`；每个 chip `.lineLimit(1)` + `.frame(maxWidth: 220)`。
+- `FlowLayout` 按 `proposal.width`（卡片内 444pt）换行，5 个 chip（截止 + 优先级 + 3 标签 + `+N`）不会再横向溢出。
+- **P2 测试缺口**：没有像素级「长标签不溢出」断言；现有 `testLongContentIsTruncatedNotGrown` 只断言卡片仍为 540×675，不能证明 chip 没被裁切。建议补一条 `ImageRenderer` 像素/布局测试。
+
+### 0.6 N-03 / N-04 分享 sheet
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| N-04「关闭后删除临时图片」文案 | **PASS** | 图片模式新增 `share.temp.note`：「关闭面板后会删除临时图片。」；`onDisappear` 调 `purgeTemporaryFiles()`；key en/zh 齐全 |
+| N-03 分享 sheet 尺寸 | **未修复，P2** | 仍为 `frame(width: 480)`、无固定高度；图片模式 `675 × 0.44 = 297` 加 header/picker/note/actions 约 **482pt 高**，规格写 480×360。文本模式约 360pt。 |
+| N-04 分享后自动关闭 | **未实现，P2** | `share()` 仍未调用 `dismiss()`；新增文案把「需要手动关闭」说清楚了，临时文件在关闭时清理。按 P2 记录 |
+
+### 0.7 本地化门禁
+
+`LocalizationAcceptanceTests` **5/5**；`M16SharePrintLocalizationTests` **4/4**。新增的 `share.temp.note`、`print.stop`、`print.layingOut.format` 均有 en/zh；但它们未加入 `M16SharePrintLocalizationTests.newKeys` 列表，属于测试覆盖缺口（P2），不是产品缺陷。
+
+### 0.8 UI/UX 评分（第 3 轮）
+
+| 面 | IA | 布局 | 流程 | 视觉 | 键盘 | 行为 | 双语 | 空态 | 加权 | 阈值 | 判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 分享 sheet | 4.5 | 4.0 | 4.5 | 4.5 | 3.5 | 4.0 | 5.0 | 4.5 | **86.5%** | ≥80% | ✅ |
+| 分享卡片 | 4.5 | 4.5 | 4.5 | 4.5 | 4.0 | 4.5 | 5.0 | 4.5 | **92.0%** | ≥80% | ✅ |
+| 打印选项 sheet | 4.5 | 4.0 | 4.5 | 4.5 | 3.5 | 4.0 | 5.0 | 4.5 | **88.5%** | ≥80% | ✅ |
+| 打印输出 | 4.5 | 4.5 | 4.5 | 4.5 | 4.0 | 3.5 | 5.0 | 4.5 | **88.0%** | ≥80% | ✅ |
+| URL Scheme | 4.5 | 4.5 | 4.5 | 4.5 | 4.0 | 4.5 | 5.0 | 4.5 | **90.5%** | ≥80% | ✅ |
+| 菜单集成 | 5.0 | 5.0 | 5.0 | 5.0 | 4.0 | 5.0 | 5.0 | 5.0 | **98.0%** | ≥80% | ✅ |
+| **整体** | — | — | — | — | — | — | — | — | **90.6%** | ≥80% | ✅ |
+
+无 <60% 维度；全部次级面 ≥80%。
+
+### 0.9 第 3 轮结论
+
+**PASS（允许合并）。**
+
+- 指定 10 个类 **125 / 0**；全局本地化门禁 5/5。
+- N-01 打印路由、N-02 10k 后台排版、N-05 URL 重复/路径、N-06 chip 换行均通过。
+- N-03/N-04 仅余 P2：图片模式 sheet 约 482pt 高（规格 480×360）；分享后不自动关闭，但已用文案说明「关闭面板后删除临时图片」。
+- UI/UX **90.6%**，全部次级面 ≥80%，无 <60% 维度。
+
+**P2 backlog（不阻塞合并）**：
+
+1. 图片模式分享 sheet 高度约 482 vs 规格 360；建议 PM 确认接受 480×480 或缩小缩略图。
+2. 分享后 sheet 不自动关闭；建议用 `NSSharingServicePicker.delegate` 的 `didEnd` 关闭。
+3. `TaskListPrintOptionSheet` 的 10k 快照端到端耗时未单独基准；补性能探针。
+4. `FlowLayout` 长标签不溢出缺像素级断言；补 `ImageRenderer` 测试。
+5. `M16SharePrintLocalizationTests.newKeys` 未加入 `share.temp.note` / `print.stop` / `print.layingOut.format`。
+6. 打印路由缺真实 AX/几何点击测试；当前为代码级 + `PrintRoutingTests`。
+
+---
+
+## 0-H2. 第 2 轮复测（历史，commit `69fcb27`）
+
 
 ### 0.1 测试结果
 

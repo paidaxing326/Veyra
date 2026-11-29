@@ -1,14 +1,62 @@
 # Veyra M1.6-B1 验收报告（CSV / iCal 导入）
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 被测对象：commit `5b5d23f`（分支 `feature/m1.6-b-import`，基于 main@`da8ef57`）
-> 工作目录：`/Users/zhc/Desktop/Veyra-worktrees/import-m16b`
-> 结论：**REJECT（打回，不允许合并）**
-> 测试：**指定子集 96 用例，95 通过 / 1 失败**；失败项是全局 `LocalizationAcceptanceTests.testChineseTableHasNoUntranslatedEnglishValues`
+> 第 1 轮被测对象：commit `5b5d23f`；第 2 轮被测对象：commit `29cb9a1`（`feature/m1.6-b-import`，基于 main@`da8ef57`）
+> 第 1 轮结论：**REJECT（打回）**
+> **第 2 轮结论：PASS（允许合并）**（详见 §0）
+> 测试：**指定子集 96 / 0 failures**（7 个 Import 类 + LocalizationAcceptanceTests）
 
 ---
 
-## 0. 结论摘要
+## 0. 第 2 轮复测（commit `29cb9a1`）
+
+### 0.1 测试结果
+
+```bash
+killall -9 usernoted 2>/dev/null || true
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+cd /Users/zhc/Desktop/Veyra-worktrees/import-m16b
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataIMP \
+  -only-testing:VeyraTests/ImportCSVTests \
+  -only-testing:VeyraTests/ImportConflictTests \
+  -only-testing:VeyraTests/ImportICalTests \
+  -only-testing:VeyraTests/ImportRoundTripTests \
+  -only-testing:VeyraTests/ImportReportTests \
+  -only-testing:VeyraTests/ImportLocalizationTests \
+  -only-testing:VeyraTests/ImportPerformanceTests \
+  -only-testing:VeyraTests/LocalizationAcceptanceTests test
+```
+
+| 项 | 第 1 轮 | 第 2 轮 |
+|---|---:|---:|
+| 指定子集 | 95 / 1 failure | **96 / 0 failures** |
+| 构建 | 成功 | 成功 |
+
+`** TEST SUCCEEDED **`，`Executed 96 tests, with 0 failures (0 unexpected) in 12.388 (12.426) seconds`。
+
+### 0.2 第 1 轮阻塞项复核
+
+| # | 第 1 轮问题 | 第 2 轮状态 | 证据 |
+|---|---|---|---|
+| P1-1 | 全局 `LocalizationAcceptanceTests` 失败（4 个专有名词 key） | **PASS** | `allowed` 已加入 `import.encoding.utf8`、`import.encoding.utf16`、`import.encoding.gb18030`、`import.field.id`，并注释说明；5/5 通过 |
+
+### 0.3 其余 AC 结论不变
+
+CSV（编码/分隔符/别名/必填/预览/错误行/冲突/快照）、iCal（VEVENT/字段/RRULE 降级/EXDATE/VALARM/UID）、冲突策略、错误报告、UI 760×560 三步、往返 CSV 96/96 + iCal 88/88、性能 2.04s/0.14s 均保持通过。
+
+### 0.4 第 2 轮判定
+
+**PASS（允许合并）。**
+
+1. 指定子集 **96 / 0**；全局本地化门禁 5/5 通过。
+2. 第 1 轮唯一阻塞项已修复；其余 AC 无回归。
+3. UI/UX 相似度 **85.0%** ≥80%（见 `UIUX_COMPARISON_M16B1.md` §0）。
+4. 无 Blocker/Major；遗留仅 P2（键盘/VoiceOver 未实测）。
+
+---
+
+## 1. 第 1 轮结论摘要（历史）
 
 | 项 | 结果 |
 |---|---|
@@ -32,7 +80,7 @@
 
 ---
 
-## 1. 环境
+## 2. 环境
 
 | 项 | 值 |
 |---|---|
@@ -65,7 +113,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 2. 逐 AC 结果
+## 3. 逐 AC 结果
 
 ### 2.1 CSV 导入流程（§4.3.2）
 
@@ -153,7 +201,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ---
 
-## 3. 缺陷清单（含复现）
+## 4. 缺陷清单（含复现）
 
 ### P1-1 全局本地化门禁失败（阻塞）
 
@@ -185,7 +233,7 @@ XCTAssertTrue failed - zh-Hans still shows English for:
 
 ---
 
-## 4. 判定与复测门槛
+## 5. 第 1 轮判定与复测门槛（历史）
 
 **REJECT（打回，不允许合并）。**
 

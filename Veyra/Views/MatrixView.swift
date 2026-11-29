@@ -24,8 +24,8 @@ struct MatrixView: View {
 
     @State private var matrixSheet: MatrixSheet?
     @State private var deletingProfile: MatrixProfile?
-    @State private var collapsedNoDate: Set<Int> = []
-    @State private var collapsedCompleted: Set<Int> = Set(MatrixQuadrantIndex.all)
+    @State private var collapsedBuckets: [Int: Set<MatrixDateBucket>] = [:]
+    @State private var collapsedCompleted: Set<Int> = []
     @State private var targetedQuadrant: Int?
 
     private var profile: MatrixProfile { model.selectedMatrixProfile }
@@ -40,8 +40,6 @@ struct MatrixView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 0) {
-                    header
-                    Divider()
                     matrixGrid
                     if !hiddenTasks.isEmpty {
                         Divider()
@@ -52,6 +50,7 @@ struct MatrixView: View {
         }
         .background(VeyraTheme.windowBackground)
         .navigationTitle("matrix.title")
+        .toolbar { matrixToolbar }
         .onAppear { _ = model.ensureDefaultMatrixProfile() }
         .sheet(item: $matrixSheet) { sheet in
             switch sheet {
@@ -91,18 +90,12 @@ struct MatrixView: View {
 
     // MARK: - Header
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("matrix.title")
-                    .font(.system(size: 20, weight: .semibold))
-                Text("matrix.subtitle")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
+    /// TickTick keeps exactly one title (the window title) and puts the profile
+    /// switcher plus the add/overflow actions in the toolbar. The old in-content
+    /// header duplicated the title and pushed the quadrants down.
+    @ToolbarContentBuilder
+    private var matrixToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
             Picker("matrix.view", selection: profileSelection) {
                 ForEach(model.matrixProfiles, id: \.id) { candidate in
                     Text(profileName(candidate)).tag(candidate.id as UUID?)
@@ -110,16 +103,17 @@ struct MatrixView: View {
             }
             .pickerStyle(.menu)
             .labelsHidden()
-            .frame(width: 190)
+            .frame(minWidth: 120, maxWidth: 200)
             .accessibilityLabel(Text("matrix.view"))
+        }
 
+        ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 model.showingNewTask = true
             } label: {
-                Image(systemName: "plus")
+                Label("matrix.addTask", systemImage: "plus")
             }
             .help("matrix.addTask")
-            .accessibilityLabel(Text("matrix.addTask"))
 
             Menu {
                 Button("matrix.newView") { matrixSheet = .createProfile }
@@ -129,15 +123,11 @@ struct MatrixView: View {
                     deletingProfile = profile
                 }
             } label: {
-                Image(systemName: "ellipsis")
+                Label("matrix.moreActions", systemImage: "ellipsis")
             }
             .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .frame(width: 28)
             .accessibilityLabel(Text("matrix.moreActions"))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 
     private var profileSelection: Binding<UUID?> {
@@ -197,7 +187,7 @@ struct MatrixView: View {
     private var matrixGrid: some View {
         GeometryReader { proxy in
             let grouped = model.matrixTasksByQuadrant(profile: profile)
-            let spacing: CGFloat = 10
+            let spacing: CGFloat = 8
             VStack(spacing: spacing) {
                 HStack(spacing: spacing) {
                     quadrantView(index: MatrixQuadrantIndex.notUrgentImportant, tasks: grouped[MatrixQuadrantIndex.notUrgentImportant] ?? [])
@@ -208,7 +198,8 @@ struct MatrixView: View {
                     quadrantView(index: MatrixQuadrantIndex.urgentNotImportant, tasks: grouped[MatrixQuadrantIndex.urgentNotImportant] ?? [])
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
         }
     }
 
@@ -218,9 +209,9 @@ struct MatrixView: View {
             profile: profile,
             tasks: tasks,
             isTargeted: targetedQuadrant == index,
-            collapsedNoDate: collapsedNoDate.contains(index),
+            collapsedBuckets: collapsedBuckets[index] ?? [],
             collapsedCompleted: collapsedCompleted.contains(index),
-            onToggleNoDate: { toggle(&collapsedNoDate, index) },
+            onToggleBucket: { bucket in toggle(bucket, in: index) },
             onToggleCompleted: { toggle(&collapsedCompleted, index) },
             onAddTask: { matrixSheet = .addTask(index) },
             onDrop: { task in model.setMatrixQuadrant(index, for: task, profile: profile) },
@@ -238,6 +229,12 @@ struct MatrixView: View {
         model.addTask(title: title)
         guard let created = model.tasks.first(where: { !before.contains($0.id) }) else { return }
         model.setMatrixQuadrant(quadrant, for: created, profile: profile)
+    }
+
+    private func toggle(_ bucket: MatrixDateBucket, in index: Int) {
+        var current = collapsedBuckets[index] ?? []
+        if current.contains(bucket) { current.remove(bucket) } else { current.insert(bucket) }
+        collapsedBuckets[index] = current
     }
 
     private func toggle(_ set: inout Set<Int>, _ index: Int) {
@@ -334,14 +331,96 @@ private struct MatrixProfileSheet: View {
 
 // MARK: - Quadrant
 
+/// Quadrant geometry, aligned with TickTick's matrix panel (audit MX-M1/M5).
+enum MatrixMetrics {
+    static let quadrantRadius: CGFloat = 10
+    static let headerHeight: CGFloat = 45
+    static let rowHeight: CGFloat = 40
+    static let titleSize: CGFloat = 13
+    static let metaSize: CGFloat = 11
+    static let groupHeaderHeight: CGFloat = 26
+    static let cardTint: Double = 0.03
+}
+
+// MARK: - Date buckets
+
+/// TickTick breaks each quadrant into date buckets instead of dumping every dated
+/// task in one undifferentiated pile. Order matters: it is the reading order.
+enum MatrixDateBucket: Int, CaseIterable, Hashable, Sendable {
+    case overdue
+    case today
+    case tomorrow
+    case next7
+    case later
+    case noDate
+
+    var titleKey: String {
+        switch self {
+        case .overdue: "matrix.group.overdue"
+        case .today: "matrix.group.today"
+        case .tomorrow: "matrix.group.tomorrow"
+        case .next7: "matrix.group.next7"
+        case .later: "matrix.group.later"
+        case .noDate: "matrix.group.noDate"
+        }
+    }
+}
+
+enum MatrixDateGrouping {
+    /// `dueDate` wins; a task with only a start date falls into the bucket of its
+    /// start date so it does not disappear into "no date".
+    static func effectiveDate(_ task: TaskItem) -> Date? {
+        task.dueDate ?? task.startDate
+    }
+
+    static func bucket(
+        for date: Date?,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> MatrixDateBucket {
+        guard let date else { return .noDate }
+        let today = calendar.startOfDay(for: now)
+        let day = calendar.startOfDay(for: date)
+        if day < today { return .overdue }
+        if day == today { return .today }
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else {
+            return .later
+        }
+        if day == tomorrow { return .tomorrow }
+        guard let weekEnd = calendar.date(byAdding: .day, value: 7, to: today) else {
+            return .later
+        }
+        if day <= weekEnd { return .next7 }
+        return .later
+    }
+
+    /// Open tasks only, bucketed and ordered. Empty buckets are dropped.
+    static func groups(
+        _ tasks: [TaskItem],
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> [(bucket: MatrixDateBucket, tasks: [TaskItem])] {
+        let open = tasks.filter { !$0.isCompleted }
+        var byBucket: [MatrixDateBucket: [TaskItem]] = [:]
+        for task in open {
+            let bucket = bucket(for: effectiveDate(task), now: now, calendar: calendar)
+            byBucket[bucket, default: []].append(task)
+        }
+        return MatrixDateBucket.allCases.compactMap { bucket in
+            guard let items = byBucket[bucket], !items.isEmpty else { return nil }
+            return (bucket, items)
+        }
+    }
+}
+
 private struct MatrixQuadrantView: View {
     let index: Int
     let profile: MatrixProfile
     let tasks: [TaskItem]
     let isTargeted: Bool
-    let collapsedNoDate: Bool
+    let collapsedBuckets: Set<MatrixDateBucket>
     let collapsedCompleted: Bool
-    let onToggleNoDate: () -> Void
+    let onToggleBucket: (MatrixDateBucket) -> Void
     let onToggleCompleted: () -> Void
     let onAddTask: () -> Void
     let onDrop: (TaskItem) -> Void
@@ -364,13 +443,9 @@ private struct MatrixQuadrantView: View {
         return MatrixQuadrantIndex.localizedTitle(for: index)
     }
 
-    private var openTasks: [TaskItem] { tasks.filter { !$0.isCompleted } }
     private var completedTasks: [TaskItem] { tasks.filter(\.isCompleted) }
-    private var noDateTasks: [TaskItem] {
-        openTasks.filter { $0.dueDate == nil && $0.startDate == nil }
-    }
-    private var datedTasks: [TaskItem] {
-        openTasks.filter { !($0.dueDate == nil && $0.startDate == nil) }
+    private var dateGroups: [(bucket: MatrixDateBucket, tasks: [TaskItem])] {
+        MatrixDateGrouping.groups(tasks)
     }
 
     var body: some View {
@@ -385,19 +460,15 @@ private struct MatrixQuadrantView: View {
                     if tasks.isEmpty {
                         emptyState
                     } else {
-                        ForEach(datedTasks, id: \.id) { task in
-                            MatrixTaskRow(task: task, profile: profile, quadrantIndex: index)
-                        }
-
-                        if !noDateTasks.isEmpty {
+                        ForEach(dateGroups, id: \.bucket) { group in
                             groupHeader(
-                                title: String(localized: "matrix.group.noDate"),
-                                count: noDateTasks.count,
-                                isCollapsed: collapsedNoDate,
-                                action: onToggleNoDate
+                                title: String(localized: String.LocalizationValue(group.bucket.titleKey)),
+                                count: group.tasks.count,
+                                isCollapsed: collapsedBuckets.contains(group.bucket),
+                                action: { onToggleBucket(group.bucket) }
                             )
-                            if !collapsedNoDate {
-                                ForEach(noDateTasks, id: \.id) { task in
+                            if !collapsedBuckets.contains(group.bucket) {
+                                ForEach(group.tasks, id: \.id) { task in
                                     MatrixTaskRow(task: task, profile: profile, quadrantIndex: index)
                                 }
                             }
@@ -424,13 +495,13 @@ private struct MatrixQuadrantView: View {
         .background(
             // Flat tinted tile, matching TickTick's quadrant panels instead of a
             // raised card: no white surface, no shadow, one hairline border.
-            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                .fill(color.opacity(0.06))
+            RoundedRectangle(cornerRadius: MatrixMetrics.quadrantRadius, style: .continuous)
+                .fill(color.opacity(0.03))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+            RoundedRectangle(cornerRadius: MatrixMetrics.quadrantRadius, style: .continuous)
                 .strokeBorder(
-                    isTargeted ? VeyraTheme.accent : VeyraTheme.separator,
+                    isTargeted ? VeyraTheme.accent : VeyraTheme.separator.opacity(0.5),
                     lineWidth: isTargeted ? 2 : 1
                 )
         )
@@ -486,8 +557,8 @@ private struct MatrixQuadrantView: View {
             .help("matrix.addTask")
             .accessibilityLabel(Text("matrix.addTask"))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 12)
+        .frame(height: MatrixMetrics.headerHeight)
     }
 
     private func groupHeader(
@@ -502,35 +573,26 @@ private struct MatrixQuadrantView: View {
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 Text(title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                 Text(count, format: .number)
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 4)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .frame(height: MatrixMetrics.groupHeaderHeight)
         .accessibilityLabel(Text(verbatim: "\(title), \(count)"))
     }
 
     private var emptyState: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "square.dashed")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(.tertiary)
-            Text("matrix.quadrant.empty")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            Text("matrix.quadrant.empty.hint")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary.opacity(0.8))
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        Text("matrix.quadrant.empty")
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
     }
 }
 
@@ -549,6 +611,18 @@ private struct MatrixTaskRow: View {
         return model.projects.first(where: { $0.id == projectID })?.name
     }
 
+    /// TickTick shows "今天 / 明天 / MM/dd" on the row, not a full date.
+    private func dueLabel(for date: Date) -> String {
+        let calendar = Calendar.current
+        if task.isCompleted, let completedAt = task.completedAt {
+            return completedAt.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
+        }
+        if calendar.isDateInToday(date) { return String(localized: "matrix.due.today") }
+        if calendar.isDateInTomorrow(date) { return String(localized: "matrix.due.tomorrow") }
+        if calendar.isDateInYesterday(date) { return String(localized: "matrix.due.yesterday") }
+        return date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             CheckboxButton(isCompleted: task.isCompleted, size: 17) {
@@ -556,30 +630,38 @@ private struct MatrixTaskRow: View {
             }
 
             Text(task.title)
-                .font(.system(size: 12))
+                .font(.system(size: MatrixMetrics.titleSize))
                 .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
                 .strikethrough(task.isCompleted, color: .secondary)
                 .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            if let projectName {
-                Text(projectName)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
 
             if !task.notes.isEmpty {
                 Image(systemName: "note.text")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }
+
+            Spacer(minLength: 4)
+
+            if let projectName {
+                Text(projectName)
+                    .font(.system(size: MatrixMetrics.metaSize))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 80, alignment: .trailing)
+            }
+
+            if let due = MatrixDateGrouping.effectiveDate(task) {
+                Text(dueLabel(for: due))
+                    .font(.system(size: MatrixMetrics.metaSize))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .frame(height: MatrixMetrics.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
+            Rectangle()
                 .fill(isHovering ? Color.primary.opacity(0.045) : Color.clear)
         )
         .contentShape(Rectangle())

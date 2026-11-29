@@ -12,6 +12,9 @@ import UniformTypeIdentifiers
 struct AttachmentsView: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
+    /// The detail pane renders sections flat with a hairline; `false` keeps the
+    /// rounded card for surfaces that still group content in cards.
+    var chromeless = false
 
     @State private var items: [AttachmentItem] = []
     @State private var isTargeted = false
@@ -37,11 +40,7 @@ struct AttachmentsView: View {
                 }
             }
         }
-        .veyraCard()
-        .overlay(
-            RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
-                .strokeBorder(isTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
-        )
+        .modifier(AttachmentSectionChrome(chromeless: chromeless, isTargeted: isTargeted))
         .onAppear(perform: reload)
         .onChange(of: task.id) { _, _ in reload() }
         .onChange(of: model.undoRevision) { _, _ in reload() }
@@ -915,5 +914,28 @@ private final class AttachmentQuickLookItem: NSObject, QLPreviewItem, @unchecked
     init(url: URL, title: String) {
         previewItemURL = url
         previewItemTitle = title
+    }
+}
+
+/// Flat (TickTick-style) or card chrome for the attachment section.
+private struct AttachmentSectionChrome: ViewModifier {
+    let chromeless: Bool
+    let isTargeted: Bool
+
+    func body(content: Content) -> some View {
+        if chromeless {
+            content
+                .padding(.top, 12)
+                .overlay(alignment: .top) {
+                    Divider()
+                }
+        } else {
+            content
+                .veyraCard()
+                .overlay(
+                    RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
+                        .strokeBorder(isTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 1.5)
+                )
+        }
     }
 }

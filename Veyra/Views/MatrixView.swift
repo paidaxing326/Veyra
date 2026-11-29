@@ -181,19 +181,21 @@ struct MatrixView: View {
     private var matrixGrid: some View {
         GeometryReader { proxy in
             let grouped = model.matrixTasksByQuadrant(profile: profile)
-            let spacing: CGFloat = 8
-            VStack(spacing: spacing) {
-                HStack(spacing: spacing) {
+            // No gutters: TickTick separates the four quadrants with hairlines, so
+            // the reading surface runs edge to edge.
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
                     quadrantView(index: MatrixQuadrantIndex.notUrgentImportant, tasks: grouped[MatrixQuadrantIndex.notUrgentImportant] ?? [])
+                    Divider()
                     quadrantView(index: MatrixQuadrantIndex.urgentImportant, tasks: grouped[MatrixQuadrantIndex.urgentImportant] ?? [])
                 }
-                HStack(spacing: spacing) {
+                Divider()
+                HStack(spacing: 0) {
                     quadrantView(index: MatrixQuadrantIndex.notUrgentNotImportant, tasks: grouped[MatrixQuadrantIndex.notUrgentNotImportant] ?? [])
+                    Divider()
                     quadrantView(index: MatrixQuadrantIndex.urgentNotImportant, tasks: grouped[MatrixQuadrantIndex.urgentNotImportant] ?? [])
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
         }
     }
 
@@ -487,17 +489,13 @@ private struct MatrixQuadrantView: View {
             }
         }
         .background(
-            // Flat tinted tile, matching TickTick's quadrant panels instead of a
-            // raised card: no white surface, no shadow, one hairline border.
-            RoundedRectangle(cornerRadius: MatrixMetrics.quadrantRadius, style: .continuous)
-                .fill(color.opacity(0.03))
+            // TickTick's quadrants are not cards: they sit on the window background,
+            // separated by hairlines. A tint only appears as drop feedback.
+            Rectangle().fill(isTargeted ? color.opacity(0.06) : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: MatrixMetrics.quadrantRadius, style: .continuous)
-                .strokeBorder(
-                    isTargeted ? VeyraTheme.accent : VeyraTheme.separator.opacity(0.5),
-                    lineWidth: isTargeted ? 2 : 1
-                )
+            Rectangle()
+                .strokeBorder(isTargeted ? VeyraTheme.accent : Color.clear, lineWidth: 2)
         )
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.first.flatMap(UUID.init(uuidString:)),
@@ -516,14 +514,16 @@ private struct MatrixQuadrantView: View {
 
     private var quadrantHeader: some View {
         HStack(spacing: 8) {
-            Text(MatrixQuadrantIndex.romanNumeral(for: index))
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(color)
-                .frame(width: 20, height: 20)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(color.opacity(0.12))
-                )
+            // TickTick marks each quadrant with a filled circle in the quadrant's
+            // own colour, not a roman numeral in a tinted square.
+            ZStack {
+                Circle().fill(color)
+                Text(MatrixQuadrantIndex.romanNumeral(for: index))
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
 
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -531,15 +531,6 @@ private struct MatrixQuadrantView: View {
                 .minimumScaleFactor(0.85)
 
             Spacer(minLength: 4)
-
-            Text(tasks.count, format: .number)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(
-                    Capsule().fill(Color.primary.opacity(0.05))
-                )
 
             Button(action: onAddTask) {
                 Image(systemName: "plus")

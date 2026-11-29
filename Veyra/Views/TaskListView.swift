@@ -1116,7 +1116,7 @@ struct TaskRowView: View {
             CheckboxButton(
                 isCompleted: task.isCompleted,
                 isWontDo: task.status == .wontDo,
-                size: 20
+                size: 18
             ) {
                 if task.status == .wontDo {
                     model.setWontDo(false, for: task)
@@ -1181,8 +1181,8 @@ struct TaskRowView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, compact ? 4 : 8)
-        .frame(minHeight: compact ? 32 : 40)
+        .padding(.vertical, compact ? 4 : 6)
+        .frame(minHeight: compact ? 30 : 38)
         .background(
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)

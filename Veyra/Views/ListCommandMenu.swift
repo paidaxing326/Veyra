@@ -27,7 +27,9 @@ struct ListCommandMenu: View {
                     Label("viewMode.timeline", systemImage: "chart.bar.doc.horizontal")
                         .tag(TaskListMode.timeline)
                 }
-                .pickerStyle(.inline)
+                // TickTick renders 视图 as three side-by-side icons with the active
+                // one tinted, not as a vertical list with a checkmark.
+                .pickerStyle(.segmented)
                 .disabled(!canUseBoard)
             }
 

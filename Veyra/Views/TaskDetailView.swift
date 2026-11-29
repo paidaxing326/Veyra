@@ -23,6 +23,9 @@ struct TaskDetailView: View {
     /// Bumped by the "Add Subtask" menu item; the field takes focus on the next
     /// render so the closing menu cannot steal it back.
     @State private var subtaskFocusRequest = 0
+    /// TickTick keeps the date / reminder / repeat controls inside the date button's
+    /// popover instead of stacking three cards under the title.
+    @State private var showingSchedule = false
     @FocusState private var titleFocused: Bool
     @FocusState private var notesFocused: Bool
     @FocusState private var subtaskFocused: Bool
@@ -38,16 +41,19 @@ struct TaskDetailView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     headerCard
-                    scheduleCard
-                    repeatCard
                     subtasksCard.id("detail.subtasks")
                     attachmentsCard
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
             }
-            .background(VeyraTheme.windowBackground)
+            .background(VeyraTheme.cardBackground)
+            // TickTick pins the list + action row to the bottom of the detail pane,
+            // under a hairline, instead of scrolling it away with the notes.
+            .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
             .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
             .onAppear {
                 // No print-scope claim here: appearing is not the same as being worked
@@ -93,23 +99,49 @@ struct TaskDetailView: View {
 
     // MARK: - Header
 
+    /// TickTick's detail header, top to bottom (research §5.1):
+    ///
+    ///     [○] [📅 今天, 11月28日, 17:00]                    [🚩]
+    ///     标题（20pt）
+    ///     正文（14pt，无卡片外壳）
+    ///     #tag #tag
+    ///
+    /// The schedule / repeat controls live in the date button's popover, not in
+    /// stacked cards — that was the single biggest structural difference.
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                TextField("detail.title.placeholder", text: $draftTitle, axis: .vertical)
-                    .font(VeyraFont.scaled(26, weight: .semibold))
-                    .lineLimit(1...3)
-                    .textFieldStyle(.plain)
-                    .focused($titleFocused)
-                    .onSubmit(commitTitle)
-                    .onChange(of: titleFocused) { _, focused in
-                        if !focused { commitTitle() }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                CheckboxButton(
+                    isCompleted: task.isCompleted,
+                    isWontDo: task.status == .wontDo,
+                    size: 20
+                ) {
+                    if task.status == .wontDo {
+                        model.setWontDo(false, for: task)
+                    } else {
+                        model.toggleCompletion(task)
                     }
-                    .accessibilityLabel(Text("detail.title"))
+                }
+                .accessibilityIdentifier("detail.checkbox")
 
-                headerMenu
-                    .padding(.top, 4)
+                scheduleButton
+
+                Spacer(minLength: 6)
+
+                priorityFlag
             }
+            .padding(.bottom, 2)
+
+            TextField("detail.title.placeholder", text: $draftTitle, axis: .vertical)
+                .font(VeyraFont.scaled(20, weight: .semibold))
+                .lineLimit(1...4)
+                .textFieldStyle(.plain)
+                .focused($titleFocused)
+                .onSubmit(commitTitle)
+                .onChange(of: titleFocused) { _, focused in
+                    if !focused { commitTitle() }
+                }
+                .accessibilityLabel(Text("detail.title"))
 
             if task.isCompleted {
                 HStack(spacing: 6) {
@@ -124,9 +156,6 @@ struct TaskDetailView: View {
                     .foregroundStyle(.secondary)
                 }
                 .font(VeyraFont.scaled(11, weight: .medium))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.green.opacity(0.12)))
             }
 
             // REQ-TASK-007: "decided not to do it" is a terminal state of its own, so it
@@ -144,72 +173,205 @@ struct TaskDetailView: View {
                     .font(VeyraFont.scaled(11, weight: .medium))
                 }
                 .font(VeyraFont.scaled(11, weight: .medium))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
             }
 
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $draftNotes)
-                    .font(VeyraFont.scaled(13))
-                    .frame(minHeight: 60)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .background(
-                        RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
-                    .focused($notesFocused)
-                    .onChange(of: notesFocused) { _, focused in
-                        if !focused { commitNotes() }
-                    }
-                    .accessibilityLabel(Text("detail.notes"))
+            notesEditor
+                .padding(.top, 2)
 
-                if draftNotes.isEmpty {
-                    Text("detail.notes.placeholder")
-                        .font(VeyraFont.scaled(13))
-                        .foregroundStyle(.tertiary)
-                        .padding(.top, 16)
-                        .padding(.leading, 13)
-                        .allowsHitTesting(false)
+            tagsRow
+        }
+    }
+
+    // MARK: - Schedule popover trigger
+
+    /// `今天, 11月28日, 17:00` — the same order TickTick uses: relative day, then
+    /// calendar day, then time. An all-day task drops the time component.
+    private var dateButtonLabel: String {
+        guard let due = task.dueDate else {
+            return String(localized: "detail.setDate")
+        }
+
+        var parts: [String] = []
+        if Calendar.current.isDateInToday(due) {
+            parts.append(String(localized: "task.due.today"))
+        } else if Calendar.current.isDateInTomorrow(due) {
+            parts.append(String(localized: "task.due.tomorrow"))
+        } else {
+            parts.append(due.formatted(.dateTime.month(.abbreviated).day()))
+        }
+
+        if !task.isAllDay {
+            parts.append(VeyraDateFormatting.time(due))
+        }
+
+        return parts.joined(separator: ", ")
+    }
+
+    private var scheduleButton: some View {
+        Button {
+            showingSchedule = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "calendar")
+                    .font(VeyraFont.scaled(11, weight: .medium))
+                Text(dateButtonLabel)
+                    .font(VeyraFont.scaled(12, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(VeyraFont.scaled(8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(task.dueDate == nil ? Color.secondary : VeyraTheme.accent)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(task.dueDate == nil ? Color.clear : VeyraTheme.accent.opacity(0.08))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("detail.schedule"))
+        .accessibilityValue(Text(dateButtonLabel))
+        .accessibilityIdentifier("detail.scheduleButton")
+        .popover(isPresented: $showingSchedule, arrowEdge: .top) {
+            SchedulePopover(task: task)
+                .environmentObject(model)
+                .frame(width: 340)
+        }
+    }
+
+    /// TickTick shows the priority as a flag at the trailing edge of the header row:
+    /// filled and coloured when set, a faint outline when there is none (so the
+    /// control stays discoverable without reading as "high priority").
+    private var priorityFlag: some View {
+        let color = VeyraTheme.priorityColor(task.priority)
+        let isSet = task.priority > 0
+
+        return Menu {
+            ForEach([0, 1, 2, 3], id: \.self) { value in
+                Button(VeyraTheme.priorityTitle(value)) {
+                    model.updateTask(task, name: "Set priority") { $0.priority = value }
                 }
             }
+        } label: {
+            Image(systemName: isSet ? "flag.fill" : "flag")
+                .font(VeyraFont.scaled(14, weight: .semibold))
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        // `borderlessButton` repaints the label with the control tint, so the colour
+        // has to be applied outside the label or the flag renders black.
+        .foregroundStyle(isSet ? color : Color.secondary.opacity(0.5))
+        .tint(isSet ? color : Color.secondary.opacity(0.5))
+        .fixedSize()
+        .accessibilityLabel(Text("detail.priority"))
+        .accessibilityValue(Text(VeyraTheme.priorityTitle(task.priority)))
+    }
 
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeader(title: String(localized: "detail.tags"))
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 96), spacing: 6)],
-                    alignment: .leading,
-                    spacing: 6
-                ) {
-                    ForEach(task.tags, id: \.self) { tag in
-                        TagPill(title: "#\(tag)", color: VeyraTheme.tagColor(tag)) {
-                            model.removeTag(tag, from: task)
-                        }
-                    }
-
-                    TextField("detail.tags.placeholder", text: $tagInput)
-                        .textFieldStyle(.plain)
-                        .font(VeyraFont.scaled(11))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.primary.opacity(0.05)))
-                        .frame(minWidth: 76)
-                        .onSubmit {
-                            model.addTag(tagInput, to: task)
-                            tagInput = ""
-                        }
-                        .accessibilityLabel(Text("detail.tags.placeholder"))
+    /// TickTick's description sits on the pane background, not in a grey well.
+    private var notesEditor: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $draftNotes)
+                .font(VeyraFont.scaled(14))
+                .frame(minHeight: 48)
+                .scrollContentBackground(.hidden)
+                .focused($notesFocused)
+                .onChange(of: notesFocused) { _, focused in
+                    if !focused { commitNotes() }
                 }
-            }
+                .accessibilityLabel(Text("detail.notes"))
 
-            HStack(spacing: 6) {
-                projectChip
-                priorityChip
-                pinChip
+            if draftNotes.isEmpty {
+                Text("detail.notes.placeholder")
+                    .font(VeyraFont.scaled(14))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 8)
+                    .padding(.leading, 5)
+                    .allowsHitTesting(false)
             }
         }
-        .veyraCard()
+    }
+
+    /// Tags render inline under the description, exactly like TickTick — no section
+    /// header, no uppercase label.
+    private var tagsRow: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 88), spacing: 6)],
+            alignment: .leading,
+            spacing: 6
+        ) {
+            ForEach(task.tags, id: \.self) { tag in
+                TagPill(title: "#\(tag)", color: VeyraTheme.tagColor(tag)) {
+                    model.removeTag(tag, from: task)
+                }
+            }
+
+            TextField("detail.tags.placeholder", text: $tagInput)
+                .textFieldStyle(.plain)
+                .font(VeyraFont.scaled(11))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color.primary.opacity(0.05)))
+                .frame(minWidth: 72)
+                .onSubmit {
+                    model.addTag(tagInput, to: task)
+                    tagInput = ""
+                }
+                .accessibilityLabel(Text("detail.tags.placeholder"))
+        }
+    }
+
+    // MARK: - Bottom action bar
+
+    /// TickTick's detail footer: the owning list on the left, icon-only actions on
+    /// the right. Every action also exists in the `…` menu, so the bar is a shortcut
+    /// layer rather than the only entry point.
+    private var actionBar: some View {
+        HStack(spacing: 2) {
+            projectChip
+
+            Spacer(minLength: 8)
+
+            barButton("square.and.arrow.up", label: "share.action") {
+                showingShareSheet = true
+            }
+
+            barButton("link", label: "detail.menu.copyLink") {
+                _ = TaskDetailActions.copyLink(for: task)
+            }
+
+            barButton("trash", label: "detail.delete") {
+                model.requestDelete(task)
+            }
+
+            headerMenu
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(VeyraTheme.windowBackground)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func barButton(
+        _ systemImage: String,
+        label: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(VeyraFont.scaled(13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(Text(label))
     }
 
     private var projectChip: some View {
@@ -236,11 +398,12 @@ struct TaskDetailView: View {
                     .font(VeyraFont.scaled(8, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .background(Capsule().fill(Color.primary.opacity(0.05)))
+            .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(Text("detail.project"))
     }
@@ -303,137 +466,19 @@ struct TaskDetailView: View {
         .accessibilityLabel(Text("detail.pinned"))
     }
 
-    // MARK: - Schedule
-
-    private var scheduleCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: String(localized: "detail.schedule"))
-
-            Toggle(isOn: Binding(
-                get: { task.isAllDay },
-                set: { value in
-                    model.updateTask(task, name: "Toggle all-day") { $0.isAllDay = value }
-                    model.scheduleReminderIfNeeded(for: task)
-                }
-            )) {
-                Text("detail.allDay")
-                    .font(VeyraFont.scaled(13))
-            }
-            .toggleStyle(.switch)
-
-            Divider().opacity(0.5)
-
-            LabeledContent {
-                Toggle("", isOn: Binding(
-                    get: { task.dueDate != nil },
-                    set: { value in
-                        model.updateTask(task, name: "Set due date") { $0.dueDate = value ? Date.now : nil }
-                        model.scheduleReminderIfNeeded(for: task)
-                    }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-            } label: {
-                Text("detail.dueDate")
-                    .font(VeyraFont.scaled(13))
-            }
-
-            if task.dueDate != nil {
-                DatePicker(
-                    "",
-                    selection: Binding(
-                        get: { task.dueDate ?? .now },
-                        set: { value in
-                            model.updateTask(task, name: "Set due date") { $0.dueDate = value }
-                            model.scheduleReminderIfNeeded(for: task)
-                        }
-                    ),
-                    displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
-                )
-                .labelsHidden()
-                .datePickerStyle(.compact)
-            }
-
-            Divider().opacity(0.5)
-
-            Picker("detail.reminder", selection: Binding(
-                get: { task.reminderMinutesBefore },
-                set: { model.setReminder($0, for: task) }
-            )) {
-                Text("detail.reminder.none").tag(Int?.none)
-                if task.isAllDay {
-                    Text("detail.reminder.atNine").tag(Int?.some(0))
-                } else {
-                    Text("detail.reminder.atDueTime").tag(Int?.some(0))
-                }
-                Text("detail.reminder.10min").tag(Int?.some(10))
-                Text("detail.reminder.1hour").tag(Int?.some(60))
-                Text("detail.reminder.1day").tag(Int?.some(1_440))
-            }
-
-            Divider().opacity(0.5)
-
-            LabeledContent {
-                Toggle("", isOn: Binding(
-                    get: { task.startDate != nil },
-                    set: { value in
-                        model.updateTask(task, name: "Set start date") { $0.startDate = value ? Date.now : nil }
-                    }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-            } label: {
-                Text("detail.startDate")
-                    .font(VeyraFont.scaled(13))
-            }
-
-            if task.startDate != nil {
-                DatePicker(
-                    "",
-                    selection: Binding(
-                        get: { task.startDate ?? .now },
-                        set: { value in
-                            model.updateTask(task, name: "Set start date") { $0.startDate = value }
-                        }
-                    ),
-                    displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
-                )
-                .labelsHidden()
-                .datePickerStyle(.compact)
-            }
-
-            if let start = task.startDate, let due = task.dueDate, start > due {
-                Label("detail.warning.startAfterDue", systemImage: "exclamationmark.triangle.fill")
-                    .font(VeyraFont.scaled(11, weight: .medium))
-                    .foregroundStyle(VeyraTheme.priorityMedium)
-            }
-        }
-        .veyraCard()
-    }
-
-    // MARK: - Repeat
-
-    private var repeatCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: String(localized: "detail.repeat"))
-            RecurrenceEditor(task: task)
-        }
-        .veyraCard()
-    }
-
     // MARK: - Attachments
 
     /// REQ-ATT-01: the attachment section lives after the checklist, matching
     /// TickTick's detail order (description → checklist → attachments). It owns its
     /// own reload signal because attachment rows are not part of `AppModel.tasks`.
     private var attachmentsCard: some View {
-        AttachmentsView(task: task)
+        AttachmentsView(task: task, chromeless: true)
     }
 
     // MARK: - Subtasks
 
     private var subtasksCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 SectionHeader(title: String(localized: "detail.subtasks"))
                 Spacer()
@@ -502,7 +547,10 @@ struct TaskDetailView: View {
                     .fill(Color.primary.opacity(0.045))
             )
         }
-        .veyraCard()
+        .padding(.top, 12)
+        .overlay(alignment: .top) {
+            Divider()
+        }
     }
 
     /// Header `…` menu. DESIGN §4.3: destructive actions live here, not in a bare
@@ -957,6 +1005,137 @@ struct TaskDetailView: View {
         } catch {
             attachmentErrorText = error.localizedDescription
         }
+    }
+}
+
+// MARK: - Schedule popover
+
+/// The date / reminder / repeat controls, opened from the header's date button.
+///
+/// TickTick keeps all of this behind one affordance instead of stacking three cards
+/// under the title; the popover is the whole scheduling surface.
+private struct SchedulePopover: View {
+    @EnvironmentObject private var model: AppModel
+    @Bindable var task: TaskItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("detail.schedule")
+                    .font(VeyraFont.scaled(13, weight: .semibold))
+                Spacer()
+                if task.dueDate != nil {
+                    Button("detail.clearDate") {
+                        model.updateTask(task, name: "Clear due date") { $0.dueDate = nil }
+                        model.scheduleReminderIfNeeded(for: task)
+                    }
+                    .buttonStyle(.link)
+                    .font(VeyraFont.scaled(11))
+                }
+            }
+
+            Toggle(isOn: Binding(
+                get: { task.dueDate != nil },
+                set: { value in
+                    model.updateTask(task, name: "Set due date") {
+                        $0.dueDate = value ? Date.now : nil
+                    }
+                    model.scheduleReminderIfNeeded(for: task)
+                }
+            )) {
+                Text("detail.dueDate")
+                    .font(VeyraFont.scaled(13))
+            }
+            .toggleStyle(.switch)
+
+            if task.dueDate != nil {
+                DatePicker(
+                    "",
+                    selection: Binding(
+                        get: { task.dueDate ?? .now },
+                        set: { value in
+                            model.updateTask(task, name: "Set due date") { $0.dueDate = value }
+                            model.scheduleReminderIfNeeded(for: task)
+                        }
+                    ),
+                    displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+                .datePickerStyle(.field)
+
+                Toggle(isOn: Binding(
+                    get: { task.isAllDay },
+                    set: { value in
+                        model.updateTask(task, name: "Toggle all-day") { $0.isAllDay = value }
+                        model.scheduleReminderIfNeeded(for: task)
+                    }
+                )) {
+                    Text("detail.allDay")
+                        .font(VeyraFont.scaled(13))
+                }
+                .toggleStyle(.switch)
+
+                Picker("detail.reminder", selection: Binding(
+                    get: { task.reminderMinutesBefore },
+                    set: { model.setReminder($0, for: task) }
+                )) {
+                    Text("detail.reminder.none").tag(Int?.none)
+                    if task.isAllDay {
+                        Text("detail.reminder.atNine").tag(Int?.some(0))
+                    } else {
+                        Text("detail.reminder.atDueTime").tag(Int?.some(0))
+                    }
+                    Text("detail.reminder.10min").tag(Int?.some(10))
+                    Text("detail.reminder.1hour").tag(Int?.some(60))
+                    Text("detail.reminder.1day").tag(Int?.some(1_440))
+                }
+                .pickerStyle(.menu)
+
+                Toggle(isOn: Binding(
+                    get: { task.startDate != nil },
+                    set: { value in
+                        model.updateTask(task, name: "Set start date") {
+                            $0.startDate = value ? Date.now : nil
+                        }
+                    }
+                )) {
+                    Text("detail.startDate")
+                        .font(VeyraFont.scaled(13))
+                }
+                .toggleStyle(.switch)
+
+                if task.startDate != nil {
+                    DatePicker(
+                        "",
+                        selection: Binding(
+                            get: { task.startDate ?? .now },
+                            set: { value in
+                                model.updateTask(task, name: "Set start date") { $0.startDate = value }
+                            }
+                        ),
+                        displayedComponents: task.isAllDay ? [.date] : [.date, .hourAndMinute]
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.field)
+                }
+
+                if let start = task.startDate, let due = task.dueDate, start > due {
+                    Label("detail.warning.startAfterDue", systemImage: "exclamationmark.triangle.fill")
+                        .font(VeyraFont.scaled(11, weight: .medium))
+                        .foregroundStyle(VeyraTheme.priorityMedium)
+                }
+            }
+
+            Divider().opacity(0.5)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("detail.repeat")
+                    .font(VeyraFont.scaled(11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                RecurrenceEditor(task: task)
+            }
+        }
+        .padding(16)
     }
 }
 

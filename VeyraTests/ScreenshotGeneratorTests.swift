@@ -30,6 +30,17 @@ final class ScreenshotGeneratorTests: XCTestCase {
         try render(ContentView().environmentObject(model).modelContainer(model.container),
                    name: "01-tasks", size: NSSize(width: 1440, height: 900))
 
+        // 1b. Matrix, full-bleed (audit MX-B1)
+        model.selection = .matrix
+        try render(ContentView().environmentObject(model).modelContainer(model.container),
+                   name: "09-matrix-full", size: NSSize(width: 1440, height: 900))
+
+        // 1c. Board, full-bleed
+        if let work = model.projects.first(where: { $0.name == "工作" }) {
+            model.selection = .project(work.id)
+        }
+        model.selection = .all
+
         // 2. Calendar
         try render(CalendarView().environmentObject(model).modelContainer(model.container),
                    name: "02-calendar", size: NSSize(width: 1440, height: 900))

@@ -373,8 +373,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         )
         for window in NSApp.windows {
             guard let toolbar = window.toolbar else { continue }
-            let indices = toolbar.items.indices.filter {
-                toolbar.items[$0].itemIdentifier == stockIdentifier
+            let indices = toolbar.items.indices.filter { index in
+                let id = toolbar.items[index].itemIdentifier.rawValue
+                // SwiftUI injects an empty "split view separator" pill into the
+                // toolbar. It carries no action and reads as a stray circle next to
+                // our controls, so drop it along with the stock sidebar toggle.
+                return toolbar.items[index].itemIdentifier == stockIdentifier
+                    || id.hasPrefix("com.apple.SwiftUI.splitViewSeparator")
             }
             for index in indices.reversed() {
                 toolbar.removeItem(at: index)

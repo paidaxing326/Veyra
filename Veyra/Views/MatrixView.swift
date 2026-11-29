@@ -95,18 +95,6 @@ struct MatrixView: View {
     /// header duplicated the title and pushed the quadrants down.
     @ToolbarContentBuilder
     private var matrixToolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker("matrix.view", selection: profileSelection) {
-                ForEach(model.matrixProfiles, id: \.id) { candidate in
-                    Text(profileName(candidate)).tag(candidate.id as UUID?)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(minWidth: 120, maxWidth: 200)
-            .accessibilityLabel(Text("matrix.view"))
-        }
-
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 model.showingNewTask = true
@@ -116,6 +104,12 @@ struct MatrixView: View {
             .help("matrix.addTask")
 
             Menu {
+                Picker("matrix.view", selection: profileSelection) {
+                    ForEach(model.matrixProfiles, id: \.id) { candidate in
+                        Text(profileName(candidate)).tag(candidate.id as UUID?)
+                    }
+                }
+                Divider()
                 Button("matrix.newView") { matrixSheet = .createProfile }
                 Button("matrix.renameView") { matrixSheet = .renameProfile(profile) }
                 Divider()

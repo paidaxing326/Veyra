@@ -89,7 +89,7 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if !isContentModule {
+                    if !isContentModule && chrome.showsInspector {
                         Button {
                             model.showingNewTask = true
                         } label: {
@@ -101,6 +101,7 @@ struct ContentView: View {
                 }
             }
         }
+        .background(ToolbarChromeCleaner())
         .coordinateSpace(name: "content")
         .onPreferenceChange(RailHoverKey.self) { railHover = $0 }
         .overlay(alignment: .topLeading) {

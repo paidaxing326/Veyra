@@ -113,6 +113,7 @@
 		61BEAD85EB80EE773D1A80D6 /* ListCommandMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2730649CAA029697F7FB59 /* ListCommandMenu.swift */; };
 		63CDA48C0021E7EDB75A99AD /* SurfaceChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F5D15716F732063FA22F29 /* SurfaceChrome.swift */; };
 		644F942AA9B686C8D63B0C39 /* ImportPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FBF69031180927E6DDA11C1 /* ImportPerformanceTests.swift */; };
+		6731117826E2404173A6EF97 /* ToolbarChromeCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64C3A3A92E5AB55ECB4CCCA /* ToolbarChromeCleaner.swift */; };
 		698D0693CCD61DA1B7479087 /* M13ProductAcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BDBACD8CE0498BB4A69B81 /* M13ProductAcceptanceTests.swift */; };
 		6B00E52D07207EA50E3C72E5 /* TaskSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EE9C56A253E767DDCA1752A /* TaskSnapshot.swift */; };
 		6D003F5358902D41B4CA9E2E /* M13BLocalizationAcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DF07C3C04615C6ACDEB18C /* M13BLocalizationAcceptanceTests.swift */; };
@@ -437,6 +438,7 @@
 		B1828851F680051DEF5B6E49 /* M16PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M16PerformanceTests.swift; sourceTree = "<group>"; };
 		B19C27BCA3D621AA02D6A00C /* AttachmentItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentItem.swift; sourceTree = "<group>"; };
 		B2E0AE2265DD3CF1BC69944D /* SummaryStatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SummaryStatsTests.swift; sourceTree = "<group>"; };
+		B64C3A3A92E5AB55ECB4CCCA /* ToolbarChromeCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarChromeCleaner.swift; sourceTree = "<group>"; };
 		B6A31789F446DC17C68B2095 /* ImportRoundTripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportRoundTripTests.swift; sourceTree = "<group>"; };
 		B7064B211660C843E75AE09B /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
 		B9DF07C3C04615C6ACDEB18C /* M13BLocalizationAcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M13BLocalizationAcceptanceTests.swift; sourceTree = "<group>"; };
@@ -702,6 +704,7 @@
 				3E3663A0454D6520503A4412 /* TemplateEditorView.swift */,
 				D258CB0EA5E0DFED0D8FED4C /* TemplatesView.swift */,
 				6656EED8DC4417FF9E2674AD /* TimelineView.swift */,
+				B64C3A3A92E5AB55ECB4CCCA /* ToolbarChromeCleaner.swift */,
 				1DAEC68C35A7F4BA8CDB5CF9 /* WeeklyReviewView.swift */,
 				2748DBFC69E7EA7CD83D47F1 /* CommandPalette */,
 				FE3C09560B193EB8697B4F90 /* MiniWindow */,
@@ -1420,6 +1423,7 @@
 				1C452290018126826503A92E /* TemplateItem.swift in Sources */,
 				6F2DFD4B7F23DF2B4DA1C40D /* TemplatesView.swift in Sources */,
 				2544A557F0C2D9A3B6C9CEFE /* TimelineView.swift in Sources */,
+				6731117826E2404173A6EF97 /* ToolbarChromeCleaner.swift in Sources */,
 				4D5FE4288A1614FC8F6784D9 /* URLSchemeService.swift in Sources */,
 				D9FD097C41EDAADA92A63EFE /* UndoManager.swift in Sources */,
 				231ED9DB51CCDB4BED32A1EB /* VeyraApp.swift in Sources */,

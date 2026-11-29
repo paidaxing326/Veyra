@@ -4,6 +4,8 @@ public enum TaskSortOption: String, CaseIterable, Codable, Sendable {
     case dueDate
     case priority
     case title
+    /// TickTick sorts by the first tag name; untagged tasks go last.
+    case tag
     case created
     case modified
     case sortOrder
@@ -13,6 +15,7 @@ public enum TaskSortOption: String, CaseIterable, Codable, Sendable {
         case .dueDate: "Due Date"
         case .priority: "Priority"
         case .title: "Title"
+        case .tag: "Tag"
         case .created: "Created"
         case .modified: "Modified"
         case .sortOrder: "Manual"
@@ -73,6 +76,17 @@ public struct TaskSort: Equatable, Sendable {
                 return direction == .ascending ? ascending : !ascending
             }
             // Equal titles are equivalent; a title sort must not reorder by date.
+            return false
+
+        case .tag:
+            let l = lhs.tags.first ?? ""
+            let r = rhs.tags.first ?? ""
+            if l.isEmpty != r.isEmpty { return !l.isEmpty }
+            let comparison = l.localizedStandardCompare(r)
+            if comparison != .orderedSame {
+                let ascending = comparison == .orderedAscending
+                return direction == .ascending ? ascending : !ascending
+            }
             return false
 
         case .created:

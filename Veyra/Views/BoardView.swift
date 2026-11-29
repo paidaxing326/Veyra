@@ -6,6 +6,8 @@ import SwiftUI
 enum TaskListMode: String, CaseIterable, Identifiable, Sendable {
     case list
     case board
+    /// TickTick's third view: a date-ordered vertical timeline.
+    case timeline
 
     var id: String { rawValue }
 
@@ -13,6 +15,7 @@ enum TaskListMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .list: String(localized: "viewMode.list")
         case .board: String(localized: "viewMode.board")
+        case .timeline: String(localized: "viewMode.timeline")
         }
     }
 
@@ -20,6 +23,7 @@ enum TaskListMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .list: "list.bullet"
         case .board: "rectangle.split.3x1"
+        case .timeline: "chart.bar.doc.horizontal"
         }
     }
 }

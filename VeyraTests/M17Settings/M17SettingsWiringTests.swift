@@ -39,7 +39,7 @@ final class M17SettingsWiringTests: XCTestCase {
 
     func testTaskListDetailAndCalendarObserveTimeFormat() {
         let views: [(String, Any)] = [
-            ("TaskListView", TaskListView()),
+            ("TaskListView", TaskListView(listMode: .constant(.list))),
             ("TaskDetailView", TaskDetailView(task: TaskItem(title: "Test"))),
             ("CalendarView", CalendarView())
         ]

@@ -3,6 +3,9 @@ import AppKit
 
 struct TaskListView: View {
     @EnvironmentObject private var model: AppModel
+
+    /// Owned by `ContentView`; the `...` menu switches list / board / timeline.
+    @Binding var listMode: TaskListMode
     @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
     @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @AppStorage(SettingsKeys.timeFormat) private var timeFormat = "24"
@@ -33,6 +36,26 @@ struct TaskListView: View {
     /// The synthetic "Ungrouped" bucket has no `SectionItem` row to persist its
     /// collapse state on, so it lives in `UserDefaults` keyed by list.
     @State private var ungroupedCollapsed = false
+    /// `分组` dimension (TickTick's sibling to `排序`).
+    @AppStorage(ListDisplaySettings.groupingKey) private var groupingRaw = TaskGrouping.none.rawValue
+    @State private var collapsedBuckets: Set<String> = []
+    @State private var showingAddSection = false
+    @State private var showingShareList = false
+    @State private var showingActivity = false
+    @State private var newSectionName = ""
+
+    private var grouping: TaskGrouping { TaskGrouping(rawValue: groupingRaw) ?? .none }
+
+    private var groupedBuckets: [TaskGroupBucket] {
+        guard grouping != .none, !showsSectionGroups else { return [] }
+        var names: [UUID: String] = [:]
+        for project in model.projects { names[project.id] = project.name }
+        return TaskGroupingEngine.buckets(
+            for: displayedTasks.map(\.snapshot),
+            by: grouping,
+            projectNames: names
+        )
+    }
 
     private var isMultiSelecting: Bool { selectedIDs.count > 1 }
 
@@ -65,44 +88,34 @@ struct TaskListView: View {
         .navigationSubtitle(Text(isMultiSelecting ? batchSubtitle : taskCountSubtitle))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                sortMenu
+                ListSortGroupMenu()
             }
 
-            // IMP-05/06: print the list exactly as it is on screen — the current list,
-            // filter and "Show Completed" state included.
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showingPrintOptions = true
-                } label: {
-                    Label(
-                        VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"),
-                        systemImage: "printer"
-                    )
-                }
-                .help(VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"))
-                .disabled(displayedTasks.isEmpty)
-                .accessibilityLabel(
-                    Text(VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"))
+                ListCommandMenu(
+                    listMode: $listMode,
+                    projectID: currentProjectID,
+                    canUseBoard: currentProjectID != nil,
+                    onAddSection: {
+                        newSectionName = ""
+                        showingAddSection = true
+                    },
+                    onShareList: { showingShareList = true },
+                    onShowActivity: { showingActivity = true },
+                    onPrint: { showingPrintOptions = true }
                 )
             }
-
-            // IMP-11: share the selected task as text or as a rendered image.
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    shareTarget = model.selectedTask
-                    showingShareSheet = true
-                } label: {
-                    Label(
-                        VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务"),
-                        systemImage: "square.and.arrow.up"
-                    )
-                }
-                .help(VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务"))
-                .disabled(model.selectedTask == nil)
-                .accessibilityLabel(
-                    Text(VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务"))
-                )
-            }
+        }
+        .sheet(isPresented: $showingAddSection) {
+            addSectionSheet
+        }
+        .sheet(isPresented: $showingShareList) {
+            ShareListSheet(projectID: currentProjectID)
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $showingActivity) {
+            ListActivityView(projectID: currentProjectID)
+                .environmentObject(model)
         }
         .sheet(isPresented: $showingPrintOptions) {
             TaskListPrintOptionSheet()
@@ -163,6 +176,33 @@ struct TaskListView: View {
         }
     }
 
+    private var addSectionSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("list.menu.addSection")
+                .font(.system(size: 15, weight: .semibold))
+            TextField("section.name.placeholder", text: $newSectionName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(commitNewSection)
+            HStack {
+                Spacer()
+                Button("action.cancel") { showingAddSection = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("action.ok", action: commitNewSection)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(newSectionName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    private func commitNewSection() {
+        let name = newSectionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let projectID = currentProjectID else { return }
+        _ = model.addSection(name: name, to: projectID, kind: .kanbanColumn)
+        showingAddSection = false
+    }
+
     // MARK: - List
 
     private var list: some View {
@@ -178,6 +218,48 @@ struct TaskListView: View {
                                 onToggle: { toggleSectionGroup(group) },
                                 onRowClick: { task, index in handleRowClick(task, at: index) }
                             )
+                        }
+                    } else if grouping != .none {
+                        ForEach(groupedBuckets) { bucket in
+                            Button {
+                                if collapsedBuckets.contains(bucket.id) {
+                                    collapsedBuckets.remove(bucket.id)
+                                } else {
+                                    collapsedBuckets.insert(bucket.id)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: collapsedBuckets.contains(bucket.id)
+                                          ? "chevron.right" : "chevron.down")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                    Text(bucket.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    Text(bucket.tasks.count, format: .number)
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: 26)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if !collapsedBuckets.contains(bucket.id) {
+                                ForEach(bucket.tasks) { snapshot in
+                                    if let task = model.tasks.first(where: { $0.id == snapshot.id }),
+                                       let index = displayedTasks.firstIndex(where: { $0.id == snapshot.id }) {
+                                        TaskListRow(
+                                            task: task,
+                                            isMultiSelected: selectedIDs.contains(task.id),
+                                            onClick: { handleRowClick(task, at: index) }
+                                        )
+                                        .padding(.horizontal, 10)
+                                    }
+                                }
+                            }
                         }
                     } else {
                         ForEach(Array(displayedTasks.enumerated()), id: \.element.id) { index, task in
@@ -250,7 +332,7 @@ struct TaskListView: View {
                 pruneMultiSelection()
             }
             .overlay {
-                if displayedTasks.isEmpty && !showsSectionGroups {
+                if displayedTasks.isEmpty && !showsSectionGroups && grouping == .none {
                     emptyState
                 }
             }
@@ -998,6 +1080,14 @@ struct TaskRowView: View {
     let task: TaskItem
     var isMultiSelected = false
 
+    /// 隐藏详细: single-line density, TickTick's compact mode.
+    @AppStorage("veyra.list.compact") private var compact = false
+    @AppStorage("veyra.list.display.date") private var showDate = true
+    @AppStorage("veyra.list.display.project") private var showProject = true
+    @AppStorage("veyra.list.display.tags") private var showTags = true
+    @AppStorage("veyra.list.display.priority") private var showPriority = true
+    @AppStorage("veyra.list.display.noteIcon") private var showNoteIcon = true
+
     @State private var isHovering = false
 
     private var isSelected: Bool {
@@ -1059,27 +1149,31 @@ struct TaskRowView: View {
                     }
                 }
 
-                HStack(spacing: 5) {
-                    if let dueDate = task.dueDate {
-                        DueChip(dueDate: dueDate, isAllDay: task.isAllDay, isCompleted: isTerminal)
-                    }
+                if !compact {
+                    HStack(spacing: 5) {
+                        if showDate, let dueDate = task.dueDate {
+                            DueChip(dueDate: dueDate, isAllDay: task.isAllDay, isCompleted: isTerminal)
+                        }
 
-                    if task.priority > 0 {
-                        PriorityChip(priority: task.priority)
-                    }
+                        if showPriority, task.priority > 0 {
+                            PriorityChip(priority: task.priority)
+                        }
 
-                    if let project = model.projects.first(where: { $0.id == task.projectID }) {
-                        ProjectChip(project: project)
-                    }
+                        if showProject, let project = model.projects.first(where: { $0.id == task.projectID }) {
+                            ProjectChip(project: project)
+                        }
 
-                    ForEach(task.tags.prefix(1), id: \.self) { tag in
-                        TagChip(tag: tag)
-                    }
+                        if showTags {
+                            ForEach(task.tags.prefix(1), id: \.self) { tag in
+                                TagChip(tag: tag)
+                            }
 
-                    if task.tags.count > 1 {
-                        Text("+\(task.tags.count - 1)")
-                            .font(VeyraFont.scaled(10, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            if task.tags.count > 1 {
+                                Text("+\(task.tags.count - 1)")
+                                    .font(VeyraFont.scaled(10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             }
@@ -1087,8 +1181,8 @@ struct TaskRowView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(minHeight: 52)
+        .padding(.vertical, compact ? 4 : 8)
+        .frame(minHeight: compact ? 32 : 40)
         .background(
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
@@ -1337,6 +1431,7 @@ extension TaskSortOption {
         case .dueDate: String(localized: "sort.dueDate")
         case .priority: String(localized: "sort.priority")
         case .title: String(localized: "sort.title")
+        case .tag: String(localized: "sort.tag")
         case .created: String(localized: "sort.created")
         case .modified: String(localized: "sort.modified")
         case .sortOrder: String(localized: "sort.manual")

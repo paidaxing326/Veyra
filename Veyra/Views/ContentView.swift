@@ -89,18 +89,6 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if showsViewModeToggle {
-                        Picker("toolbar.viewMode", selection: $listMode) {
-                            ForEach(TaskListMode.allCases) { mode in
-                                Label(mode.localizedTitle, systemImage: mode.systemImage)
-                                    .tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 140)
-                        .accessibilityLabel(Text("toolbar.viewMode"))
-                    }
-
                     if !isContentModule {
                         Button {
                             model.showingNewTask = true
@@ -255,8 +243,10 @@ struct ContentView: View {
                 TemplatesView()
             case .project(let id) where listMode == .board:
                 BoardView(projectID: id)
+            case .project(let id) where listMode == .timeline:
+                TimelineView(projectID: id)
             default:
-                TaskListView()
+                TaskListView(listMode: $listMode)
             }
         }
     }

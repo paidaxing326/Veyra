@@ -12,6 +12,8 @@ struct SettingsView: View {
 
     private enum DataSheet: String, Identifiable {
         case export
+        case importCSV
+        case importICal
         case backup
         case restore
 
@@ -111,6 +113,8 @@ struct SettingsView: View {
 
             Section("settings.data") {
                 Button("settings.data.export") { activeDataSheet = .export }
+                Button("settings.data.importCSV") { activeDataSheet = .importCSV }
+                Button("settings.data.importICal") { activeDataSheet = .importICal }
                 Button("settings.data.backup") { activeDataSheet = .backup }
                 Button("settings.data.restore") { activeDataSheet = .restore }
 
@@ -133,6 +137,12 @@ struct SettingsView: View {
             switch sheet {
             case .export:
                 ExportSheet()
+                    .environmentObject(model)
+            case .importCSV:
+                ImportSheet(mode: .csv)
+                    .environmentObject(model)
+            case .importICal:
+                ImportSheet(mode: .ical)
                     .environmentObject(model)
             case .backup:
                 BackupRestoreSheet(mode: .backup)

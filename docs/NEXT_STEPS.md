@@ -1,15 +1,15 @@
 # Veyra — Next Steps
 
-> 更新：2026-11-29（第二轮）
-> 基线：`main` `ab064dd`（M1.5 全部 + M1.6-A/C 已合并）
-> 测试：**1129 tests / 0 failures**（1083 全量 + 46 条 M1.6-C 用例）
-> 当前状态：M1.5 收官、M1.6-A（导入导出/备份）与 M1.6-C（任务详情动作）已合并
+> 更新：2026-11-29（第三轮）
+> 基线：`main` `da8ef57`（M1.5 全部 + M1.6-A/C 已合并）
+> 测试：**1129 tests / 0 failures**
+> 当前状态：**M1.6-B 进行中** — B1 导入 / B2 分享打印 URL
 
 ---
 
 ## 0. 当前状态（一句话）
 
-Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：任务/清单/标签/子任务/重复/提醒/日历/看板/过滤器/四象限/习惯/专注/倒数日/笔记/模板/附件/文件夹/分组全部落地，双语、深色、键盘路径与设计系统成型。下一冲刺补齐**数据可迁移性**（备份/恢复/导出/导入），再补齐**交付打磨**（设置、无障碍、引导、性能）。
+Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：任务/清单/标签/子任务/重复/提醒/日历/看板/过滤器/四象限/习惯/专注/倒数日/笔记/模板/附件/文件夹/分组全部落地，双语、深色、键盘路径与设计系统成型。M1.6-A 已把**数据带得走、带得回**（备份/恢复/导出）；M1.6-B 正在补齐**导入、分享、打印、URL Scheme**，之后进入 M1.7 的交付打磨（设置、无障碍、引导、性能）。
 
 ---
 
@@ -46,50 +46,52 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 - **测试**：1004 → **1007 tests / 0 failures**；第 5 轮 PASS 后合并。
 - **最新 UI/UX 基线（M1.5 第 5 轮）**：侧边栏/导轨 87.5%、任务列表 88.5%、任务详情 88.0%、日历 85.5%、看板 89.0%、四象限 84.5%、笔记 80.0%、模板 80.0%、附件 83.0%、文件夹 86.0%。
 
-### 1.4 M1.6-A — 导入导出与备份
+### 1.4 M1.6-A — 导入导出与备份（已合并）
 
 - **JSON 备份/恢复**：单文件 `.veyra`（`format/formatVersion/schemaVersion/appVersion/createdAt/counts/dataSHA256/data`）；SHA-256 校验；dry-run；替换/合并/跳过重复三种策略（merge 按 `modifiedAt` 新者胜 + tombstone）；恢复前自动快照（保留 3 份/30 天）；单事务 + 失败回滚；旧备份（round-1 键名）兼容。
 - **导出**：Markdown / CSV（16 列、LF、BOM）/ iCal（VEVENT+VTODO、RRULE 含 `BYDAY=2TU`、EXDATE、VALARM、TZID、75 octet 折行）/ TXT；格式选择、范围（全部/清单/过滤器/任务）、5 个选项开关、前 20 行预览、进度与取消、Finder 定位。
 - **重复引擎**：新增「每月第 N 个星期 X」（`monthlyWeekday` / `monthlyWeekdayOrdinal`），与「按月日」互斥。
 - **测试**：新增 71 条；全量 1083 / 0；UI/UX 83.4%。
 
-### 1.5 M1.6-C — 任务详情动作菜单
+### 1.5 M1.6-C — 任务详情动作菜单（已合并）
 
 - `…` 菜单按 TickTick 顺序对齐：添加子任务 / 标签 / 上传附件 / 开始专注 ‖ 完成 / 置顶 / 放弃 ‖ 存为模板 / 转为笔记 / 创建副本 / 复制链接 / 管理模板 / 移动到 ‖ 导出 / 打印 ‖ 删除。
 - **复制链接**：`veyra://task/<uuid>` 写入剪贴板。
 - **打印**：TextKit 分页（`TaskPrintPaginator` + `knowsPageRange`/`rectForPage`）。
 - **附件右键**：Quick Look / 重命名（只改显示名）/ 在 Finder 中显示 / 存储副本。
-- **测试**：新增 46 条；UI/UX 85.0%。
+- **测试**：新增 46 条；全量 1129 / 0；UI/UX 85.0%。
 
 ---
 
-## 2. 进行中：M1.6-A — 备份/恢复 + 导出（本轮）
+## 2. 进行中：M1.6-B — 导入 / 分享 / 打印 / URL Scheme
 
-> 规格见 **`docs/SPRINT_M16.md`**（唯一依据，v1.1 已按技术决策修订）。
-> **M1.6-B（下一轮）**：CSV/iCal 导入 + IMP-11 分享 + 打印。
+> 规格见 **`docs/SPRINT_M16.md`**（唯一依据，v1.2）。
+> M1.6-B 拆为 **B1 导入** 与 **B2 分享/打印/URL**，可并行。
 
 ### 2.1 范围
 
 | 交付 | Workstream | 内容 | 覆盖 |
 |---|---|---|---|
-| **M1.6-A** | A | **单文件 `.veyra` JSON 备份/恢复**：`dataSHA256`、dry-run、快照、替换/合并/跳过重复、就地事务/回滚、无需重启 | DAT-16/17、REQ-DAT-004 |
-| **M1.6-A** | B | 导出：CSV / iCal / Markdown / TXT、范围/格式/选项、前 20 行预览、Finder | IMP-01/02/03/04/10、REQ-DAT-005（导出） |
-| **M1.6-A** | D | 设置→数据、双语、VoiceOver、性能基准 | 横切 |
-| **M1.6-B** | C | 导入：CSV 字段映射/冲突/错误行；iCal VEVENT/RRULE | REQ-DAT-005（导入） |
-| **M1.6-B** | — | 分享任务（IMP-11）、打印（IMP-05/06） | IMP-05/06/11 |
+| **B1** | C | CSV 导入：编码/分隔符/字段映射/冲突/错误行/快照回滚 | REQ-DAT-005 |
+| **B1** | C | iCal 导入：VEVENT/RRULE/EXDATE/VALARM | REQ-DAT-005 |
+| **B2** | D | 分享任务：文本 + 1080×1350 图片卡片 + 系统分享面板 | IMP-11 |
+| **B2** | D | 打印列表：仅标题 / 标题+内容、范围、页眉页脚页码、10k 分页 | IMP-05/06 |
+| **B2** | D | URL Scheme：`veyra://add`、`veyra://task/<uuid>`、`CFBundleURLTypes` | URL Scheme |
+| **B1/B2** | E | 设置→数据、导入向导、分享/打印 sheet、双语、VoiceOver、性能 | 横切 |
 
-### 2.2 退出标准（M1.6-A 摘要）
+### 2.2 退出标准（M1.6-B 摘要）
 
-- 备份/恢复计数 100%；损坏文件 100% 拒绝；失败 0 数据丢失；**无需重启**。
-- 四种导出可被 Numbers / Calendar.app / TextEdit / Markdown 编辑器打开。
-- `1007 + 新增` tests，0 failures；M1.6-A 全部 P0/P1 AC 通过。
-- 设置→数据 双语 100%、深色、VoiceOver 标签完整；与 TickTick「关联与导入」相似度 ≥80%。
+- **B1**：AC-IM-01…14、AC-UI-07 的 P0/P1 通过；AC-PERF-04…05（P2）有记录；CSV/iCal 往返保真 ≥95%；不支持 RRULE 100% 降级。
+- **B2**：AC-SH-01…10、AC-PR-01…10、AC-URL-01…10、AC-UI-08 的 P0/P1 通过；AC-PERF-06（P2）有记录。
+- 分享文本/图片生成成功率 100%；打印分页不跨行/不跨块 100%；URL 合法/非法处理 100%。
+- 全量 `1129 + 新增`，0 failures；与 TickTick 任务详情 `…` 菜单相似度 ≥80%。
 
-### 2.3 当前状态（M1.6-A）
+### 2.3 当前状态（M1.6-B）
 
-- [x] `docs/SPRINT_M16.md` 已完成（产品/功能/AC/格式契约）。
-- [ ] Coding：规格已就绪，等 PM 拍板 §9 剩余 Q4–Q8 后启动（Q1/Q2/Q9 已拍板）。
-- [ ] Testing：Coding 提交 PR 后启动。
+- [x] `docs/SPRINT_M16.md` 已补齐 B1/B2 规格（§4.3、§4.3A/B/C）。
+- [ ] B1 Coding：进行中。
+- [ ] B2 Coding：进行中（URL handler → 分享 → 列表打印）。
+- [ ] Testing：B1/B2 提交 PR 后分别验收。
 
 ---
 
@@ -119,7 +121,7 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 ### 3.4 性能（NFR）
 
 - 10k 任务冷启动 <1.5s；搜索/筛选/排序 <200ms；强制退出 20 次零丢失。
-- M1.6 的备份/恢复/导出/导入预算：备份 ≤5s、恢复 ≤10s、导出 ≤3s（不含附件）。
+- M1.6 预算：备份 ≤5s、恢复 ≤10s、导出 ≤3s、导入 ≤10s、打印分页 ≤10s（不含系统渲染）。
 - 日历虚拟化/按月预取；大列表增量更新。
 
 ### 3.5 双语与深色（REQ-UX-003/006）
@@ -129,27 +131,24 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 
 ### 3.6 全量回归
 
-- `1000+` tests，0 failures；UI/UX 相似度门槛（核心 ≥85%、次级 ≥80%）。
+- `1129 + 新增` tests，0 failures；UI/UX 相似度门槛（核心 ≥85%、次级 ≥80%）。
 - 发布候选：签名、公证、版本号、Release Notes。
 
 ---
 
 ## 4. 未排期 / Post-V1.0
 
-> 以下能力**不在**当前 M1.6/M1.7 范围；按价值与依赖排序，等待 PM 重排。
+> 以下能力**不在**当前 M1.6-B/M1.7 范围；按价值与依赖排序，等待 PM 重排。
 
 ### 4.1 导入导出剩余项
 
-- IMP-05/06：打印任务列表（仅标题 / 标题+内容）。
 - IMP-07：导入节日（需要节日数据源与农历算法）。
 - IMP-08：导出习惯数据。
-- IMP-11：分享任务为文本/图片（系统分享面板）。
 - IMP-12/13：从 Things/Todoist/Apple Reminders 导入。
 
 ### 4.2 自动化与外壳（原路线图 M1.6，已后移）
 
 - AppIntents / Shortcuts（添加任务、列出今天、完成任务）。
-- URL Scheme（`veyra://`）。
 - AppleScript 命令。
 - Services 菜单。
 - WidgetKit（今天/本周/清单）。
@@ -175,8 +174,8 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
   -configuration Debug -derivedDataPath .build/DerivedData test
 ```
 
-- 测试报告：`docs/TEST_REPORT_M15_UI_POLISH.md`（最新 PASS）。
-- UI/UX 对比：`docs/UIUX_COMPARISON_M15_UI_POLISH.md`。
+- 测试报告：`docs/TEST_REPORT_M16.md`、`docs/TEST_REPORT_M15_UI_POLISH.md`。
+- UI/UX 对比：`docs/UIUX_COMPARISON_M16.md`、`docs/UIUX_COMPARISON_M15_UI_POLISH.md`。
 - 相似度 Rubric：`docs/UIUX_SIMILARITY_RUBRIC.md`。
 - M1.6 规格：`docs/SPRINT_M16.md`。
 
@@ -184,6 +183,6 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ## 6. 需要 PM 拍板
 
-1. `SPRINT_M16.md` §9 的 Q1–Q8（扩展名、重启策略、BOM、设置/垃圾桶是否进备份、笔记导出、自动备份、加密）。
-2. M1.6 人力：2 名工程师并行（A+B / C+D）还是单人；影响 2.5 周 vs 5 周。
+1. `SPRINT_M16.md` §9 的 Q4–Q8、Q11–Q13（设置/垃圾桶是否进备份、笔记导出、自动备份、加密、打印默认、URL 参数）。
+2. M1.6-B 人力：B1 与 B2 是否并行；影响 1.5 周 vs 2.5 周。
 3. 自动化/外壳（原 M1.6）是否在 M1.7 后插入为 M1.8，或推到 Post-V1.0。

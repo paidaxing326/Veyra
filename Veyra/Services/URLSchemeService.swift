@@ -81,6 +81,12 @@ enum VeyraURLScheme {
     static let maximumListNameLength = 200
     static let maximumTags = 10
 
+    /// Parameter aliases that mean the same thing.
+    static let aliases: [String: String] = [
+        "list": "project",
+        "name": "title"
+    ]
+
     // MARK: Parsing
 
     static func parse(_ url: URL) -> Result<VeyraURLRoute, VeyraURLSchemeError> {
@@ -94,6 +100,10 @@ enum VeyraURLScheme {
 
         switch components.host?.lowercased() {
         case addHost:
+            // `veyra://add/foo` is not a route this app knows; §4.3C.6 says unknown
+            // paths are rejected instead of silently treated as a bare add.
+            let path = components.path
+            guard path.isEmpty || path == "/" else { return .failure(.unsupported) }
             return parseAdd(components)
         case taskHost:
             return parseTask(components)
@@ -219,7 +229,10 @@ enum VeyraURLScheme {
             // `LIST` all mean the same thing, and a link built by hand should work.
             let name = item.name.trimmingCharacters(in: .whitespaces).lowercased()
             guard !name.isEmpty else { continue }
-            guard seen.insert(name).inserted else {
+            // Aliases share one slot: `project` + `list` or `title` + `name` is a
+            // duplicate, not a last-one-wins override.
+            let canonical = Self.aliases[name] ?? name
+            guard seen.insert(canonical).inserted else {
                 throw VeyraURLSchemeError.duplicateParameter(name)
             }
 

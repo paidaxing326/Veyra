@@ -123,6 +123,11 @@ struct TaskListView: View {
             shareTarget = task
             showingShareSheet = true
         }
+        .onChange(of: listFocused) { _, focused in
+            // ⌘P follows the surface that has focus, not the selection: clicking back
+            // into the list must take print scope away from the detail pane.
+            if focused { PrintRouting.shared.scope = .list }
+        }
         .onAppear {
             // ⌘P prints the list while the list is the surface being used.
             PrintRouting.shared.scope = .list
@@ -338,6 +343,9 @@ struct TaskListView: View {
     /// Modifier-aware click: plain = single select, ⌘ = toggle, ⇧ = range (REQ-VIEW-002).
     private func handleRowClick(_ task: TaskItem, at index: Int) {
         let flags = NSApp.currentEvent?.modifierFlags ?? []
+        // Clicking a row is a list interaction, so ⌘P prints the list again even though
+        // the detail pane is about to open for the row.
+        PrintRouting.shared.scope = .list
         model.selectedTaskID = task.id
 
         if flags.contains(.shift), let anchor = anchorIndex {

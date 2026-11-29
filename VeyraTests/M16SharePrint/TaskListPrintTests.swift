@@ -24,6 +24,13 @@ final class TaskListPrintTests: XCTestCase {
         TaskListPrintJob.make(from: model, options: options)
     }
 
+    /// Synchronous layout: the tests care about the break rules, not the threading.
+    private func layout(
+        _ options: TaskListPrintOptions = TaskListPrintOptions()
+    ) -> TaskListPrintLayout {
+        job(options).layoutNow()
+    }
+
     private func text(of page: TaskListPrintPage) -> String {
         page.paragraphs.map(\.text.string).joined()
     }
@@ -31,7 +38,7 @@ final class TaskListPrintTests: XCTestCase {
     // MARK: Content
 
     func testTitlesOnlyPrintsTitleAndMetadataButNoNotes() {
-        let page = job(TaskListPrintOptions(mode: .titlesOnly)).pages()[0]
+        let page = layout(TaskListPrintOptions(mode: .titlesOnly)).pages[0]
         let body = text(of: page)
 
         XCTAssertTrue(body.contains("Quarterly report"))
@@ -41,7 +48,7 @@ final class TaskListPrintTests: XCTestCase {
     }
 
     func testTitlesAndContentPrintsNotesAndSubtasks() {
-        let body = text(of: job().pages()[0])
+        let body = text(of: layout().pages[0])
 
         XCTAssertTrue(body.contains("Summarise Q3 numbers."))
         XCTAssertTrue(body.contains("Collect numbers"))
@@ -51,13 +58,13 @@ final class TaskListPrintTests: XCTestCase {
         var options = TaskListPrintOptions()
         options.includeChecklist = false
 
-        XCTAssertFalse(text(of: job(options).pages()[0]).contains("Collect numbers"))
+        XCTAssertFalse(text(of: layout(options).pages[0]).contains("Collect numbers"))
     }
 
     func testLongNotesAreTruncatedToEightLines() {
         task.notes = String(repeating: "line of notes\n", count: 40)
 
-        let body = text(of: job().pages()[0])
+        let body = text(of: layout().pages[0])
         let noteLines = body.split(separator: "\n").filter { $0.contains("line of notes") }
 
         XCTAssertLessThanOrEqual(noteLines.count, 8)
@@ -69,7 +76,7 @@ final class TaskListPrintTests: XCTestCase {
             model.addChecklistItem(to: task, title: "Step \(index)")
         }
 
-        let body = text(of: job().pages()[0])
+        let body = text(of: layout().pages[0])
         XCTAssertTrue(body.contains("Step 8"))
         XCTAssertFalse(body.contains("Step 10"))
     }
@@ -135,13 +142,13 @@ final class TaskListPrintTests: XCTestCase {
     // MARK: Page furniture
 
     func testFooterPrintsTheDateThePageNumberAndLocalData() {
-        let job = job()
-        let page = job.pages()[0]
+        let layout = layout()
+        let page = layout.pages[0]
 
-        XCTAssertFalse(job.printDateText.isEmpty)
+        XCTAssertFalse(layout.printDateText.isEmpty)
         XCTAssertEqual(
-            TaskListPrintJob.pageNumberText(page: page.number, total: job.pageCount()),
-            TaskListPrintJob.pageNumberText(page: 1, total: job.pageCount())
+            TaskListPrintJob.pageNumberText(page: page.number, total: layout.pageCount),
+            TaskListPrintJob.pageNumberText(page: 1, total: layout.pageCount)
         )
         XCTAssertTrue(
             TaskListPrintJob.pageNumberText(page: 2, total: 5).contains("2"),
@@ -165,7 +172,7 @@ final class TaskListPrintTests: XCTestCase {
     // MARK: Pagination
 
     func testOneShortTaskFitsOnOnePage() {
-        XCTAssertEqual(job().pageCount(), 1)
+        XCTAssertEqual(layout().pageCount, 1)
     }
 
     func testManyTasksSpanSeveralPages() {
@@ -173,7 +180,7 @@ final class TaskListPrintTests: XCTestCase {
             model.addTask(title: "Task \(index)", notes: "Notes for task \(index).")
         }
 
-        let pages = job().pages()
+        let pages = layout().pages
         XCTAssertGreaterThan(pages.count, 1)
         XCTAssertEqual(pages.map(\.number), Array(1...pages.count))
     }
@@ -186,7 +193,7 @@ final class TaskListPrintTests: XCTestCase {
             )
         }
 
-        let pages = job().pages()
+        let pages = layout().pages
 
         for index in 0..<60 {
             let needle = "Unique note body \(index)."
@@ -202,9 +209,9 @@ final class TaskListPrintTests: XCTestCase {
 
     func testContinuationPageRepeatsTheTaskTitle() {
         // A tiny page forces the "block taller than a page" path.
-        let block = job().blocks().last!
+        let block = try! XCTUnwrap(layout().blocks.last)
 
-        let pages = TaskListPrintJob.paginate([block], pageHeight: 60)
+        let pages = TaskListPrintLayout.paginate([block], pageHeight: 60)
 
         XCTAssertGreaterThan(pages.count, 1)
         for continuation in pages.dropFirst() {
@@ -216,8 +223,9 @@ final class TaskListPrintTests: XCTestCase {
     }
 
     func testPaginationCoversEveryParagraph() {
-        let blocks = job().blocks()
-        let pages = TaskListPrintJob.paginate(blocks, pageHeight: 140)
+        let blocks = layout().blocks
+        // Tall enough that no block needs splitting, so every paragraph lands exactly once.
+        let pages = TaskListPrintLayout.paginate(blocks, pageHeight: 4_000)
         let total = pages.map(\.paragraphs.count).reduce(0, +)
         let expected = blocks.map(\.paragraphs.count).reduce(0, +)
 
@@ -225,15 +233,180 @@ final class TaskListPrintTests: XCTestCase {
     }
 
     func testPageEstimateGrowsWithTheScope() {
-        let before = job().pageCount()
+        let before = layout().pageCount
         for index in 0..<150 {
             model.addTask(title: "Extra \(index)", notes: "Notes \(index)")
         }
-        XCTAssertGreaterThan(job().pageCount(), before)
+        XCTAssertGreaterThan(layout().pageCount, before)
     }
 
     func testJobKeepsTheChecklistPerTask() {
         let job = job()
-        XCTAssertEqual(job.checklistByTask[task.id]?.map(\.title), ["Collect numbers"])
+        let printed = job.tasks.first { $0.id == task.id }
+        XCTAssertEqual(printed?.subtasks.map(\.title), ["Collect numbers"])
+    }
+}
+
+
+// MARK: - Background layout (AC-PR-08)
+
+/// The layout tests build `TaskListPrintSource` directly instead of inserting thousands of
+/// rows through SwiftData: the store writes are what is slow, and they are not what these
+/// tests are about.
+@MainActor
+final class TaskListPrintLayoutTests: XCTestCase {
+    private func source(count: Int, notes: String = "Notes for this task.") -> TaskListPrintSource {
+        TaskListPrintSource(
+            documentTitle: "Task List",
+            subtitle: "\(count) tasks",
+            listName: "Inbox",
+            scopeDescription: "Inbox",
+            printDateText: "Nov 29, 2026",
+            tasks: (0..<count).map { index in
+                TaskListPrintSource.Task(
+                    id: UUID(),
+                    title: "Task \(index)",
+                    isCompleted: index % 7 == 0,
+                    metaLine: "",
+                    notes: notes,
+                    subtasks: []
+                )
+            },
+            options: TaskListPrintOptions()
+        )
+    }
+
+    private func job(count: Int, notes: String = "Notes for this task.") -> TaskListPrintJob {
+        TaskListPrintJob(source: source(count: count, notes: notes))
+    }
+
+    func testTenThousandTasksLayOutOffTheMainActor() async throws {
+        let job = job(count: 10_000)
+        let started = Date()
+
+        let layout = await job.layout { _, _ in }
+
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertGreaterThan(try XCTUnwrap(layout).pageCount, 100, "10k tasks span many pages")
+        XCTAssertLessThan(elapsed, 30, "10k tasks must not hang the app (took \(elapsed)s)")
+    }
+
+    func testProgressIsReportedWhileLayingOut() async throws {
+        let job = job(count: 1_000)
+        let reports = ProgressCollector()
+
+        let layout = await job.layout { pages, total in
+            reports.record((pages, total))
+        }
+
+        XCTAssertGreaterThan(try XCTUnwrap(layout).pageCount, 1)
+        XCTAssertGreaterThan(reports.values.count, 1, "progress is reported while laying out")
+        XCTAssertTrue(reports.values.allSatisfy { $0.total >= 1 })
+        XCTAssertEqual(
+            reports.values.map(\.pages),
+            reports.values.map(\.pages).sorted(),
+            "the page counter never goes backwards"
+        )
+    }
+
+    func testCancelledLayoutProducesNothing() async throws {
+        let job = job(count: 10_000)
+
+        let task = Task { await job.layout { _, _ in } }
+        task.cancel()
+
+        let layout = await task.value
+        XCTAssertNil(layout, "a cancelled layout leaves nothing to print")
+    }
+
+    func testLayoutMatchesTheSynchronousResult() async throws {
+        let job = job(count: 300)
+        let synchronous = job.layoutNow()
+
+        let background = await job.layout { _, _ in }
+
+        XCTAssertEqual(background?.pageCount, synchronous.pageCount)
+    }
+
+    func testOptionsChangeTheLayout() {
+        var options = TaskListPrintOptions()
+        options.mode = .titlesOnly
+        let titlesOnly = TaskListPrintJob(
+            source: TaskListPrintSource(
+                documentTitle: "Task List",
+                subtitle: "1 task",
+                listName: "Inbox",
+                scopeDescription: "Inbox",
+                printDateText: "Nov 29, 2026",
+                tasks: source(count: 1).tasks,
+                options: options
+            )
+        ).layoutNow()
+
+        let content = job(count: 1).layoutNow()
+        XCTAssertLessThan(titlesOnly.pages[0].usedHeight, content.pages[0].usedHeight)
+    }
+}
+
+// MARK: - Print routing (AC-PR-01 / AC-PR-04)
+
+final class PrintRoutingTests: XCTestCase {
+    func testListScopePrintsTheList() {
+        XCTAssertEqual(
+            PrintRouting.target(scope: .list, hasTask: { _ in true }),
+            .list
+        )
+    }
+
+    func testTaskScopePrintsThatTask() {
+        let id = UUID()
+        XCTAssertEqual(
+            PrintRouting.target(scope: .task(id), hasTask: { _ in true }),
+            .task(id)
+        )
+    }
+
+    func testTaskScopeFallsBackToTheListWhenTheTaskIsGone() {
+        let id = UUID()
+        XCTAssertEqual(
+            PrintRouting.target(scope: .task(id), hasTask: { _ in false }),
+            .list
+        )
+    }
+}
+
+
+/// Thread-safe collector for the progress callbacks fired from the layout task.
+private final class ProgressCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [(pages: Int, total: Int)] = []
+
+    var values: [(pages: Int, total: Int)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func record(_ value: (pages: Int, total: Int)) {
+        lock.lock()
+        storage.append(value)
+        lock.unlock()
+    }
+}
+
+private final class PageCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Int] = []
+
+    var values: [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func record(_ value: Int) {
+        lock.lock()
+        storage.append(value)
+        lock.unlock()
     }
 }

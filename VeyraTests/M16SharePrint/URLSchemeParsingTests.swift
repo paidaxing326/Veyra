@@ -196,6 +196,24 @@ final class URLSchemeParsingTests: XCTestCase {
         XCTAssertEqual(failure("veyra://"), .unsupported)
     }
 
+    func testUnknownPathUnderAddIsRejected() {
+        XCTAssertEqual(failure("veyra://add/foo?title=x"), .unsupported)
+        XCTAssertEqual(failure("veyra://add/foo/bar?title=x"), .unsupported)
+    }
+
+    func testAliasesCannotBeCombined() {
+        XCTAssertEqual(
+            failure("veyra://add?title=a&list=Work&project=Home"),
+            .duplicateParameter("project")
+        )
+        XCTAssertEqual(
+            failure("veyra://add?title=a&name=b"),
+            .duplicateParameter("name")
+        )
+        // One alias alone is fine.
+        XCTAssertNoThrow(try parse("veyra://add?title=a&list=Work"))
+    }
+
     // MARK: round trip
 
     func testAddURLRoundTrips() throws {

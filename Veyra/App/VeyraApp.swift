@@ -40,17 +40,27 @@ struct VeyraApp: App {
     /// File → Print… follows the surface the user is working in, not the selection: the
     /// detail pane prints its task, the list prints the current scope. The menu title
     /// says which one it will be before the user presses anything.
+    private var printTarget: PrintTarget {
+        PrintRouting.target(scope: PrintRouting.shared.scope) { id in
+            model.tasks.contains { $0.id == id && !$0.isTrashed }
+        }
+    }
+
     private var printTitle: String {
-        PrintRouting.shared.taskID == nil
+        printTarget == .list
             ? VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…")
             : VeyraL10n.text("print.task", en: "Print Task…", zh: "打印任务…")
     }
 
     private func printFromMenu() {
-        if let id = PrintRouting.shared.taskID,
-           let task = model.tasks.first(where: { $0.id == id && !$0.isTrashed }) {
+        switch printTarget {
+        case .task(let id):
+            guard let task = model.tasks.first(where: { $0.id == id }) else {
+                showingListPrintOptions = true
+                return
+            }
             TaskPrintJob.print(task: task, checklist: model.subtasks(of: task))
-        } else {
+        case .list:
             showingListPrintOptions = true
         }
     }

@@ -46,13 +46,24 @@ struct TaskDetailView: View {
             .background(VeyraTheme.windowBackground)
             .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
             .onAppear {
-                // ⌘P prints this task while the inspector is the surface being used.
-                PrintRouting.shared.scope = .task(task.id)
+                // No print-scope claim here: appearing is not the same as being worked
+                // in. The pane claims ⌘P only when one of its fields takes focus, so a row
+                // click in the list keeps "print the list" even though the inspector just
+                // opened (N-01).
                 draftTitle = task.title
                 draftNotes = task.notes
             }
             .onDisappear {
                 PrintRouting.shared.scope = .list
+            }
+            .onChange(of: titleFocused) { _, focused in
+                if focused { claimPrintScope() }
+            }
+            .onChange(of: notesFocused) { _, focused in
+                if focused { claimPrintScope() }
+            }
+            .onChange(of: subtaskFocused) { _, focused in
+                if focused { claimPrintScope() }
             }
             .onChange(of: task.id) { _, _ in
                 draftTitle = task.title
@@ -68,6 +79,12 @@ struct TaskDetailView: View {
                 commitNotes()
             }
         }
+    }
+
+    /// Typing in the detail is the strongest "I am working on this task" signal there
+    /// is, so ⌘P prints this task again.
+    private func claimPrintScope() {
+        PrintRouting.shared.scope = .task(task.id)
     }
 
     // MARK: - Header

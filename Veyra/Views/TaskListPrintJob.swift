@@ -94,110 +94,163 @@ struct TaskListPrintPage {
     let usedHeight: CGFloat
 }
 
-// MARK: - Job
+// MARK: - Source
 
-/// IMP-05: a printable snapshot of the task list the user is looking at.
+/// A `Sendable` snapshot of everything the background layout needs.
 ///
-/// The job is pure data plus measured attributed paragraphs, so content, pagination and
-/// page count can be asserted without opening a print panel. Drawing is a separate
-/// `NSView`.
-///
-/// `@MainActor` because measuring text means driving `NSLayoutManager`.
-@MainActor
-struct TaskListPrintJob {
-    /// Running header height and footer height, in points.
-    static let headerHeight: CGFloat = 24
-    static let footerHeight: CGFloat = 24
-    /// 20 mm, per §4.3B.3.
-    static let pageMargin: CGFloat = 56.7
+/// The store objects (`TaskItem`, `ChecklistItem`) are main-actor bound, so the job
+/// copies the printable facts out of them on the main actor and the layout task only
+/// ever sees plain values. Strings that need localisation are resolved here too, so the
+/// background thread never touches `VeyraL10n` or a SwiftData model.
+struct TaskListPrintSource: Sendable {
+    struct Task: Sendable {
+        struct Subtask: Sendable {
+            let title: String
+            let isCompleted: Bool
+        }
 
-    /// Localised document title ("任务列表").
-    let documentTitle: String
-    /// The list the tasks were taken from, printed in the running header.
-    let listName: String
-    /// Read-only scope line in the options sheet ("收件箱", "搜索 …").
-    let scopeDescription: String
-    /// "12 tasks · Nov 29, 2026".
-    let subtitle: String
-    let tasks: [TaskItem]
-    let options: TaskListPrintOptions
-    let checklistByTask: [UUID: [ChecklistItem]]
-    let date: Date
-
-    // MARK: Geometry
-
-    var paperSize: NSSize {
-        let size = options.paper.size
-        return options.orientation == .portrait
-            ? size
-            : NSSize(width: size.height, height: size.width)
+        let id: UUID
+        let title: String
+        let isCompleted: Bool
+        /// Already localised `"截止 … · 优先级 …"`.
+        let metaLine: String
+        let notes: String
+        let subtasks: [Subtask]
     }
 
-    /// The box text is laid out in: paper minus margins, header and footer.
-    var contentSize: NSSize {
-        NSSize(
-            width: paperSize.width - Self.pageMargin * 2,
-            height: paperSize.height - Self.pageMargin * 2 - Self.headerHeight - Self.footerHeight
+    let documentTitle: String
+    let subtitle: String
+    let listName: String
+    let scopeDescription: String
+    let printDateText: String
+    let tasks: [Task]
+    let options: TaskListPrintOptions
+}
+
+// MARK: - Layout
+
+/// The measured result of a layout pass: pages, and the geometry they were measured at.
+///
+/// `@unchecked Sendable` because it holds `NSAttributedString`s that were produced on a
+/// background thread and are never mutated again — the value is handed to the main actor
+/// exactly once and only read afterwards.
+struct TaskListPrintLayout: @unchecked Sendable {
+    let pages: [TaskListPrintPage]
+    /// The blocks the pages were cut from; kept so callers (and tests) can inspect what
+    /// a single task contributed.
+    let blocks: [TaskListPrintBlock]
+    let pageSize: NSSize
+    let listName: String
+    let printDateText: String
+
+    var pageCount: Int { pages.count }
+
+    /// Measures and paginates `source` off the main actor.
+    ///
+    /// Every call builds its own `NSTextStorage` / `NSLayoutManager` /
+    /// `NSTextContainer`, so nothing is shared with the UI thread (TextKit is not
+    /// thread-safe, but it is safe as long as each thread owns its objects).
+    ///
+    /// - Parameters:
+    ///   - progress: called with `(pagesSoFar, estimatedTotalPages)` after each block.
+    ///   - isCancelled: polled between blocks; a cancelled layout throws and returns nothing.
+    static func make(
+        source: TaskListPrintSource,
+        contentWidth: CGFloat,
+        pageHeight: CGFloat,
+        progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in },
+        isCancelled: @escaping @Sendable () -> Bool = { false }
+    ) throws -> TaskListPrintLayout {
+        let estimatedPages = max(1, Int((Double(source.tasks.count) / 10).rounded(.up)))
+        let measurer = TextMeasurer(width: contentWidth)
+        let blocks = try blocks(
+            from: source,
+            measurer: measurer,
+            estimatedPages: estimatedPages,
+            progress: progress,
+            isCancelled: isCancelled
+        )
+        let pages = paginate(blocks, pageHeight: pageHeight)
+        return TaskListPrintLayout(
+            pages: pages,
+            blocks: blocks,
+            pageSize: NSSize(width: contentWidth, height: pageHeight),
+            listName: source.listName,
+            printDateText: source.printDateText
         )
     }
 
-    // MARK: Content
+    private static func blocks(
+        from source: TaskListPrintSource,
+        measurer: TextMeasurer,
+        estimatedPages: Int,
+        progress: @escaping @Sendable (Int, Int) -> Void,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) throws -> [TaskListPrintBlock] {
+        var result: [TaskListPrintBlock] = [heading(source, measurer: measurer)]
+        progress(result.count, estimatedPages)
 
-    /// The document heading plus one block per task.
-    func blocks() -> [TaskListPrintBlock] {
-        var result: [TaskListPrintBlock] = []
+        for (index, task) in source.tasks.enumerated() {
+            if isCancelled() { throw CancellationError() }
+            result.append(block(for: task, in: source, measurer: measurer))
+            if index % 50 == 0 {
+                // Coarse page estimate: one block per page at worst, ten per page at best.
+                progress(max(1, result.count / 10), estimatedPages)
+            }
+        }
 
+        return result
+    }
+
+    private static func heading(
+        _ source: TaskListPrintSource,
+        measurer: TextMeasurer
+    ) -> TaskListPrintBlock {
         let heading = NSMutableAttributedString()
         append(
-            documentTitle,
+            source.documentTitle,
             to: heading,
             font: .systemFont(ofSize: 21, weight: .semibold),
             color: .black,
             spacing: 3
         )
         append(
-            subtitle,
+            source.subtitle,
             to: heading,
             font: .systemFont(ofSize: 10),
             color: .gray,
             spacing: 0
         )
-        result.append(TaskListPrintBlock(paragraphs: [chunk(heading)]))
-
-        for task in tasks {
-            result.append(block(for: task))
-        }
-
-        return result
+        return TaskListPrintBlock(paragraphs: [chunk(heading, measurer: measurer)])
     }
 
     /// One task as an atomic block: title first, then (content mode) metadata, notes and
     /// subtasks. Truncation matches §4.3B.5: title 2 lines, notes 8 lines, 10 subtasks.
-    private func block(for task: TaskItem) -> TaskListPrintBlock {
-        let title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolved = title.isEmpty
-            ? VeyraL10n.text("detail.untitled", en: "Untitled Task", zh: "未命名任务")
-            : title
+    private static func block(
+        for task: TaskListPrintSource.Task,
+        in source: TaskListPrintSource,
+        measurer: TextMeasurer
+    ) -> TaskListPrintBlock {
         let mark = task.isCompleted ? "☑" : "☐"
         let titleColor: NSColor = task.isCompleted ? .gray : .black
 
         let titleParagraph = NSMutableAttributedString()
         let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
         append(
-            "\(mark)  \(TaskListPrintJob.truncated(resolved, font: titleFont, width: contentSize.width - 12, lines: 2))",
+            "\(mark)  \(truncated(task.title, font: titleFont, measurer: measurer, width: measurer.width - 12, lines: 2))",
             to: titleParagraph,
             font: titleFont,
             color: titleColor,
             spacing: 2
         )
 
-        var paragraphs = [chunk(titleParagraph)]
+        var paragraphs = [chunk(titleParagraph, measurer: measurer)]
 
-        // 仅标题 still carries due + priority (§4.3B.2); tags only appear in the
-        // content mode, where there is room for them.
-        let meta = TaskTextExporter.metadata(task)
-            .filter { options.mode == .titlesAndContent || !$0.1.hasPrefix("#") }
-            .map { "\($0.0) \($0.1)" }
+        // 仅标题 keeps the due date and priority, but not the tags (§4.3B.2).
+        let meta = task.metaLine
+            .split(separator: "·")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { source.options.mode == .titlesAndContent || !$0.hasPrefix("#") }
             .joined(separator: "   ·   ")
         if !meta.isEmpty {
             let paragraph = NSMutableAttributedString()
@@ -208,32 +261,29 @@ struct TaskListPrintJob {
                 color: .gray,
                 spacing: 4
             )
-            paragraphs.append(chunk(paragraph))
+            paragraphs.append(chunk(paragraph, measurer: measurer))
         }
 
         // 仅标题 stops here: no notes, no subtasks (§4.3B.2).
-        if options.mode == .titlesOnly {
+        if source.options.mode == .titlesOnly {
             return TaskListPrintBlock(paragraphs: paragraphs)
         }
 
-        let notes = task.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !notes.isEmpty {
+        if !task.notes.isEmpty {
             let paragraph = NSMutableAttributedString()
             let notesFont = NSFont.systemFont(ofSize: 10.5)
             append(
-                "      \(TaskListPrintJob.truncated(notes, font: notesFont, width: contentSize.width - 14, lines: 8).replacingOccurrences(of: "\n", with: "\n      "))",
+                "      \(truncated(task.notes, font: notesFont, measurer: measurer, width: measurer.width - 14, lines: 8).replacingOccurrences(of: "\n", with: "\n      "))",
                 to: paragraph,
                 font: notesFont,
                 color: .black,
                 spacing: 6
             )
-            paragraphs.append(chunk(paragraph))
+            paragraphs.append(chunk(paragraph, measurer: measurer))
         }
 
-        if options.includeChecklist {
-            let items = (checklistByTask[task.id] ?? [])
-                .sorted { $0.sortOrder < $1.sortOrder }
-            let visible = items.prefix(10)
+        if source.options.includeChecklist {
+            let visible = task.subtasks.prefix(10)
             for item in visible {
                 let paragraph = NSMutableAttributedString()
                 append(
@@ -243,10 +293,10 @@ struct TaskListPrintJob {
                     color: item.isCompleted ? .gray : .black,
                     spacing: 1
                 )
-                paragraphs.append(chunk(paragraph))
+                paragraphs.append(chunk(paragraph, measurer: measurer))
             }
 
-            if items.count > visible.count {
+            if task.subtasks.count > visible.count {
                 let paragraph = NSMutableAttributedString()
                 append(
                     "      " + String(
@@ -255,68 +305,30 @@ struct TaskListPrintJob {
                             en: "%d more",
                             zh: "还有 %d 项"
                         ),
-                        items.count - visible.count
+                        task.subtasks.count - visible.count
                     ),
                     to: paragraph,
                     font: .systemFont(ofSize: 9.5),
                     color: .gray,
                     spacing: 1
                 )
-                paragraphs.append(chunk(paragraph))
+                paragraphs.append(chunk(paragraph, measurer: measurer))
             }
         }
 
-        // A little air after each task block so consecutive tasks do not read as one.
+        // A little air after each block so consecutive tasks do not read as one.
         if paragraphs.count > 1 {
-            paragraphs.append(chunk(spacer(4)))
+            paragraphs.append(chunk(spacer(4), measurer: measurer))
         }
 
         return TaskListPrintBlock(paragraphs: paragraphs)
     }
 
-    /// The longest prefix of `text` that still fits in `lines` lines, plus an ellipsis.
-    ///
-    /// TextKit has no per-paragraph line cap on macOS (`maximumNumberOfLines` belongs to
-    /// the container, not the paragraph style), so the cut point is binary-searched with
-    /// the same measurement the page layout uses.
-    static func truncated(
-        _ text: String,
-        font: NSFont,
-        width: CGFloat,
-        lines: Int
-    ) -> String {
-        func attributed(_ value: String) -> NSAttributedString {
-            NSAttributedString(string: value, attributes: [.font: font])
-        }
-
-        let lineHeight = font.ascender - font.descender + font.leading
-        let maxHeight = lineHeight * CGFloat(lines)
-
-        guard height(of: attributed(text), width: width) > maxHeight else { return text }
-
-        var low = 0
-        var high = text.count
-        while low < high {
-            let middle = (low + high + 1) / 2
-            let candidate = String(text.prefix(middle)) + "…"
-            if height(of: attributed(candidate), width: width) <= maxHeight {
-                low = middle
-            } else {
-                high = middle - 1
-            }
-        }
-
-        return String(text.prefix(low)) + "…"
+    private static func chunk(_ text: NSAttributedString, measurer: TextMeasurer) -> TaskListPrintChunk {
+        TaskListPrintChunk(text: text, height: measurer.height(of: text))
     }
 
-    private func chunk(_ text: NSAttributedString) -> TaskListPrintChunk {
-        TaskListPrintChunk(
-            text: text,
-            height: Self.height(of: text, width: contentSize.width)
-        )
-    }
-
-    private func spacer(_ points: CGFloat) -> NSAttributedString {
+    private static func spacer(_ points: CGFloat) -> NSAttributedString {
         NSAttributedString(
             string: "\n",
             attributes: [
@@ -326,7 +338,7 @@ struct TaskListPrintJob {
         )
     }
 
-    private func append(
+    private static func append(
         _ text: String,
         to result: NSMutableAttributedString,
         font: NSFont,
@@ -345,36 +357,52 @@ struct TaskListPrintJob {
         ))
     }
 
+    /// The longest prefix of `text` that still fits in `lines` lines, plus an ellipsis.
+    ///
+    /// TextKit has no per-paragraph line cap on macOS (`maximumNumberOfLines` belongs to
+    /// the container, not the paragraph style), so the cut point is binary-searched with
+    /// the same measurement the page layout uses.
+    static func truncated(
+        _ text: String,
+        font: NSFont,
+        measurer: TextMeasurer,
+        width: CGFloat,
+        lines: Int
+    ) -> String {
+        func attributed(_ value: String) -> NSAttributedString {
+            NSAttributedString(string: value, attributes: [.font: font])
+        }
+
+        let lineHeight = font.ascender - font.descender + font.leading
+        let maxHeight = lineHeight * CGFloat(lines)
+
+        guard measurer.height(of: attributed(text)) > maxHeight else { return text }
+
+        var low = 0
+        var high = text.count
+        while low < high {
+            let middle = (low + high + 1) / 2
+            let candidate = String(text.prefix(middle)) + "…"
+            if measurer.height(of: attributed(candidate)) <= maxHeight {
+                low = middle
+            } else {
+                high = middle - 1
+            }
+        }
+
+        return String(text.prefix(low)) + "…"
+    }
+
     /// Lays `text` out at `width` and returns the height TextKit needs for it.
     ///
-    /// Fixed colours on purpose: `labelColor` resolves to white in dark mode, and a
-    /// printed page is always white.
+    /// For one-off measurements only: every call builds a fresh TextKit stack, which is
+    /// far too slow to do per paragraph (a 2k-task list took two minutes that way).
+    /// Layout passes share a `TextMeasurer` instead.
     static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
-        let storage = NSTextStorage(attributedString: text)
-        let layoutManager = NSLayoutManager()
-        let container = NSTextContainer(
-            size: NSSize(width: max(1, width), height: .greatestFiniteMagnitude)
-        )
-        container.lineFragmentPadding = 0
-        storage.addLayoutManager(layoutManager)
-        layoutManager.addTextContainer(container)
-        // `usedRect` is only valid once the container has been laid out; without this it
-        // reports zero and every block would look like it fits on one page.
-        layoutManager.ensureLayout(for: container)
-        return ceil(layoutManager.usedRect(for: container).height)
+        TextMeasurer(width: width).height(of: text)
     }
 
     // MARK: Pagination
-
-    /// Splits the blocks into pages.
-    ///
-    /// A block never straddles a page: when it does not fit the remaining space it moves
-    /// to the next page in one piece. A block that is taller than a whole page is split
-    /// at paragraph boundaries, and the task title is repeated at the top of every
-    /// continuation page so a printed stack stays readable.
-    func pages() -> [TaskListPrintPage] {
-        Self.paginate(blocks(), pageHeight: contentSize.height)
-    }
 
     /// Splits `blocks` into pages of `pageHeight`.
     ///
@@ -432,52 +460,165 @@ struct TaskListPrintJob {
             )
         }
     }
+}
 
-    func pageCount() -> Int { pages().count }
+/// One reusable TextKit stack for a whole layout pass.
+///
+/// `NSTextStorage` + `NSLayoutManager` + `NSTextContainer` are expensive to create and
+/// not thread-safe, so each layout pass owns exactly one and never shares it. Replacing
+/// the storage's text between measurements keeps the per-paragraph cost to a layout
+/// instead of an object graph.
+final class TextMeasurer {
+    let width: CGFloat
 
-    /// The date printed in the footer.
-    var printDateText: String {
-        date.formatted(date: .abbreviated, time: .shortened)
+    private let storage = NSTextStorage()
+    private let layoutManager = NSLayoutManager()
+    private let container: NSTextContainer
+
+    init(width: CGFloat) {
+        self.width = max(1, width)
+        container = NSTextContainer(
+            size: NSSize(width: self.width, height: .greatestFiniteMagnitude)
+        )
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layoutManager)
+        layoutManager.addTextContainer(container)
     }
 
-    /// `"Page 1 of 3"` / `"第 1 页 / 共 3 页"`.
-    static func pageNumberText(page: Int, total: Int) -> String {
-        String(
-            format: VeyraL10n.text("print.page", en: "Page %d of %d", zh: "第 %d 页 / 共 %d 页"),
-            page,
-            total
-        )
+    func height(of text: NSAttributedString) -> CGFloat {
+        storage.setAttributedString(text)
+        // `usedRect` is only valid once the container has been laid out; without this it
+        // reports zero and every block would look like it fits on one page.
+        layoutManager.ensureLayout(for: container)
+        return ceil(layoutManager.usedRect(for: container).height)
     }
 }
 
-// MARK: - Factory
+// MARK: - Job
 
-extension TaskListPrintJob {
-    /// Snapshots the current scope with the print options applied.
-    @MainActor
-    static func make(from model: AppModel, options: TaskListPrintOptions) -> TaskListPrintJob {
-        let visible = model.printCandidates(includeCompleted: options.includeCompleted)
+/// IMP-05: a printable snapshot of the task list the user is looking at.
+///
+/// The job holds the `Sendable` snapshot plus the page geometry; the expensive part
+/// (building and measuring attributed strings) happens in `TaskListPrintLayout.make`,
+/// which can run on a background task.
+@MainActor
+struct TaskListPrintJob {
+    /// Running header height and footer height, in points.
+    static let headerHeight: CGFloat = 24
+    static let footerHeight: CGFloat = 24
+    /// 20 mm, per §4.3B.3.
+    static let pageMargin: CGFloat = 56.7
 
-        var checklist: [UUID: [ChecklistItem]] = [:]
-        for item in model.checklistItems {
-            checklist[item.taskID, default: []].append(item)
-        }
+    let source: TaskListPrintSource
 
-        let listName = listName(in: model)
-        return TaskListPrintJob(
-            documentTitle: VeyraL10n.text("print.list.title", en: "Task List", zh: "任务列表"),
-            listName: listName,
-            scopeDescription: scopeDescription(in: model, fallback: listName),
-            subtitle: subtitle(count: visible.count, date: .now),
-            tasks: visible,
-            options: options,
-            checklistByTask: checklist,
-            date: .now
+    var options: TaskListPrintOptions { source.options }
+    var tasks: [TaskListPrintSource.Task] { source.tasks }
+    var listName: String { source.listName }
+    var scopeDescription: String { source.scopeDescription }
+    var printDateText: String { source.printDateText }
+
+    // MARK: Geometry
+
+    var paperSize: NSSize {
+        let size = options.paper.size
+        return options.orientation == .portrait
+            ? size
+            : NSSize(width: size.height, height: size.width)
+    }
+
+    /// The box text is laid out in: paper minus margins, header and footer.
+    var contentSize: NSSize {
+        NSSize(
+            width: paperSize.width - Self.pageMargin * 2,
+            height: paperSize.height - Self.pageMargin * 2 - Self.headerHeight - Self.footerHeight
         )
     }
 
+    // MARK: Layout
+
+    /// Synchronous layout — tests, and the rare caller that already knows the scope is
+    /// small. The sheet uses `layout(progress:)` instead.
+    func layoutNow() -> TaskListPrintLayout {
+        try! TaskListPrintLayout.make(
+            source: source,
+            contentWidth: contentSize.width,
+            pageHeight: contentSize.height
+        )
+    }
+
+    /// Lays the document out on a background task, reporting progress and honouring
+    /// cancellation. `nil` when the layout was cancelled or failed.
+    func layout(
+        progress: @escaping @Sendable (Int, Int) -> Void
+    ) async -> TaskListPrintLayout? {
+        let source = self.source
+        let width = contentSize.width
+        let height = contentSize.height
+
+        let detached = Task.detached(priority: .userInitiated) {
+            try? TaskListPrintLayout.make(
+                source: source,
+                contentWidth: width,
+                pageHeight: height,
+                progress: progress,
+                isCancelled: { Task.isCancelled }
+            )
+        }
+
+        // Detached tasks do not inherit cancellation, so forward the caller's cancel to
+        // the worker; otherwise cancelling the sheet would leave the layout running.
+        return await withTaskCancellationHandler {
+            await detached.value
+        } onCancel: {
+            detached.cancel()
+        }
+    }
+
+    // MARK: Factory
+
+    /// Snapshots the current scope with the print options applied.
+    static func make(from model: AppModel, options: TaskListPrintOptions) -> TaskListPrintJob {
+        let visible = model.printCandidates(includeCompleted: options.includeCompleted)
+        let listName = listName(in: model)
+
+        let tasks: [TaskListPrintSource.Task] = visible.map { task in
+            let metaLine = TaskTextExporter.metadata(task)
+                .map { "\($0.0) \($0.1)" }
+                .joined(separator: "   ·   ")
+
+            let checklist = model.subtasks(of: task).map {
+                TaskListPrintSource.Task.Subtask(
+                    title: $0.title,
+                    isCompleted: $0.isCompleted
+                )
+            }
+
+            let title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return TaskListPrintSource.Task(
+                id: task.id,
+                title: title.isEmpty
+                    ? VeyraL10n.text("detail.untitled", en: "Untitled Task", zh: "未命名任务")
+                    : title,
+                isCompleted: task.isCompleted,
+                metaLine: metaLine,
+                notes: task.notes.trimmingCharacters(in: .whitespacesAndNewlines),
+                subtasks: checklist
+            )
+        }
+
+        let source = TaskListPrintSource(
+            documentTitle: VeyraL10n.text("print.list.title", en: "Task List", zh: "任务列表"),
+            subtitle: subtitle(count: tasks.count, date: .now),
+            listName: listName,
+            scopeDescription: scopeDescription(in: model, fallback: listName),
+            printDateText: Date.now.formatted(date: .abbreviated, time: .shortened),
+            tasks: tasks,
+            options: options
+        )
+        return TaskListPrintJob(source: source)
+    }
+
     /// Mirrors `TaskListView.listTitle`, which is `private` to that file.
-    @MainActor
     static func listName(in model: AppModel) -> String {
         if case .savedFilter(let id) = model.currentFilter,
            let filter = model.filters.first(where: { $0.id == id }) {
@@ -497,7 +638,6 @@ extension TaskListPrintJob {
 
     /// The read-only scope line of the options sheet: a saved filter or a search says so,
     /// everything else is just the list name.
-    @MainActor
     static func scopeDescription(in model: AppModel, fallback: String) -> String {
         if case .search(let query) = model.currentFilter {
             return String(
@@ -520,6 +660,15 @@ extension TaskListPrintJob {
         let dateText = date.formatted(date: .abbreviated, time: .omitted)
         return "\(countText)   ·   \(dateText)"
     }
+
+    /// `"Page 1 of 3"` / `"第 1 页 / 共 3 页"`.
+    static func pageNumberText(page: Int, total: Int) -> String {
+        String(
+            format: VeyraL10n.text("print.page", en: "Page %d of %d", zh: "第 %d 页 / 共 %d 页"),
+            page,
+            total
+        )
+    }
 }
 
 // MARK: - Print view
@@ -527,20 +676,18 @@ extension TaskListPrintJob {
 /// Draws one printed page: running header, the page's paragraphs, footer.
 ///
 /// Every paragraph is drawn inside the rect TextKit measured for it, so the page breaks
-/// computed by `pages()` are exactly the breaks the user sees.
+/// computed by the layout are exactly the breaks the user sees.
 private final class TaskListPrintView: NSView {
-    private let job: TaskListPrintJob
-    private let pages: [TaskListPrintPage]
+    private let layout: TaskListPrintLayout
     private let pageSize: NSSize
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
 
-    init(job: TaskListPrintJob, pages: [TaskListPrintPage], pageSize: NSSize) {
-        self.job = job
-        self.pages = pages
-        self.pageSize = pageSize
-        super.init(frame: NSRect(origin: .zero, size: pageSize))
+    init(layout: TaskListPrintLayout) {
+        self.layout = layout
+        self.pageSize = layout.pageSize
+        super.init(frame: NSRect(origin: .zero, size: layout.pageSize))
     }
 
     @available(*, unavailable)
@@ -548,17 +695,8 @@ private final class TaskListPrintView: NSView {
         fatalError("init(coder:) is not supported")
     }
 
-    private var contentRect: NSRect {
-        NSRect(
-            x: 0,
-            y: TaskListPrintJob.headerHeight,
-            width: pageSize.width,
-            height: pageSize.height - TaskListPrintJob.headerHeight - TaskListPrintJob.footerHeight
-        )
-    }
-
     override func knowsPageRange(_ range: NSRangePointer) -> Bool {
-        range.pointee = NSRange(location: 1, length: max(1, pages.count))
+        range.pointee = NSRange(location: 1, length: max(1, layout.pageCount))
         return true
     }
 
@@ -575,12 +713,12 @@ private final class TaskListPrintView: NSView {
         drawHeader()
         drawFooter(page: page)
 
-        guard pages.indices.contains(page - 1) else { return }
+        guard layout.pages.indices.contains(page - 1) else { return }
 
-        var y = contentRect.minY
-        for paragraph in pages[page - 1].paragraphs {
+        var y = TaskListPrintJob.headerHeight
+        for paragraph in layout.pages[page - 1].paragraphs {
             paragraph.text.draw(
-                with: NSRect(x: 0, y: y, width: contentRect.width, height: paragraph.height),
+                with: NSRect(x: 0, y: y, width: pageSize.width, height: paragraph.height),
                 options: [.usesLineFragmentOrigin, .usesFontLeading]
             )
             y += paragraph.height
@@ -595,7 +733,7 @@ private final class TaskListPrintView: NSView {
     }
 
     private func drawHeader() {
-        job.listName.draw(at: NSPoint(x: 0, y: 7), withAttributes: secondaryAttributes)
+        layout.listName.draw(at: NSPoint(x: 0, y: 7), withAttributes: secondaryAttributes)
 
         let brand = "Veyra" as NSString
         let brandSize = brand.size(withAttributes: secondaryAttributes)
@@ -616,7 +754,7 @@ private final class TaskListPrintView: NSView {
     private func drawFooter(page: Int) {
         let baseline = pageSize.height - 16
 
-        job.printDateText.draw(
+        layout.printDateText.draw(
             at: NSPoint(x: 0, y: baseline),
             withAttributes: secondaryAttributes
         )
@@ -628,7 +766,7 @@ private final class TaskListPrintView: NSView {
             withAttributes: secondaryAttributes
         )
 
-        let number = TaskListPrintJob.pageNumberText(page: page, total: pages.count) as NSString
+        let number = TaskListPrintJob.pageNumberText(page: page, total: layout.pageCount) as NSString
         let numberSize = number.size(withAttributes: secondaryAttributes)
         number.draw(
             at: NSPoint(x: (pageSize.width - numberSize.width) / 2, y: baseline),
@@ -641,8 +779,8 @@ private final class TaskListPrintView: NSView {
 
 @MainActor
 enum TaskListPrintRunner {
-    /// IMP-05: opens the system print panel for `job`.
-    static func print(_ job: TaskListPrintJob) {
+    /// IMP-05: opens the system print panel for an already-laid-out document.
+    static func print(_ layout: TaskListPrintLayout) {
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo.shared
         info.topMargin = TaskListPrintJob.pageMargin
         info.bottomMargin = TaskListPrintJob.pageMargin
@@ -650,16 +788,13 @@ enum TaskListPrintRunner {
         info.rightMargin = TaskListPrintJob.pageMargin
         info.horizontalPagination = .automatic
         info.verticalPagination = .automatic
-        info.paperSize = job.paperSize
-        info.orientation = job.options.orientation == .portrait ? .portrait : .landscape
-
-        let contentSize = job.contentSize
-        let view = TaskListPrintView(
-            job: job,
-            pages: job.pages(),
-            pageSize: contentSize
+        info.paperSize = NSSize(
+            width: layout.pageSize.width + TaskListPrintJob.pageMargin * 2,
+            height: layout.pageSize.height + TaskListPrintJob.pageMargin * 2
+            + TaskListPrintJob.headerHeight + TaskListPrintJob.footerHeight
         )
 
+        let view = TaskListPrintView(layout: layout)
         let operation = NSPrintOperation(view: view, printInfo: info)
         operation.showsProgressPanel = true
 
@@ -671,25 +806,62 @@ enum TaskListPrintRunner {
     }
 }
 
+// MARK: - Layout model
+
+/// Runs the layout off the main actor and exposes progress for the options sheet.
+///
+/// Cancelled layouts leave nothing behind: the detached task throws, `pages` stays `nil`
+/// and no print panel can open.
+@MainActor
+@Observable
+final class PrintLayoutModel {
+    private(set) var layout: TaskListPrintLayout?
+    private(set) var pagesDone = 0
+    private(set) var estimatedPages = 1
+    private(set) var isRunning = false
+
+    private var task: Task<Void, Never>?
+
+    func start(_ job: TaskListPrintJob) {
+        cancel()
+        layout = nil
+        pagesDone = 0
+        estimatedPages = max(1, Int((Double(job.tasks.count) / 10).rounded(.up)))
+        isRunning = true
+
+        task = Task { [weak self] in
+            let result = await job.layout { [weak self] pages, estimate in
+                Task { @MainActor [weak self] in
+                    self?.pagesDone = pages
+                    self?.estimatedPages = estimate
+                }
+            }
+            self?.layout = result
+            self?.isRunning = false
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        isRunning = false
+    }
+}
+
 // MARK: - Options sheet
 
-/// §4.3B.4: scope, mode, include-completed, include-subtasks, paper, orientation and a
-/// page estimate before the system print panel opens.
+/// §4.3B.4: scope, mode, include-completed, include-subtasks, paper, orientation, a page
+/// estimate, and the layout progress for large scopes.
 struct TaskListPrintOptionSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var options = TaskListPrintOptions()
+    @State private var layoutModel = PrintLayoutModel()
     @State private var confirmingManyPages = false
 
-    @MainActor
     private var job: TaskListPrintJob {
         TaskListPrintJob.make(from: model, options: options)
-    }
-
-    @MainActor
-    private var pageCount: Int {
-        job.pageCount()
     }
 
     var body: some View {
@@ -767,15 +939,22 @@ struct TaskListPrintOptionSheet: View {
                 }
             }
 
-            estimate
+            status
 
             HStack(spacing: 8) {
                 Button(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消")) {
+                    layoutModel.cancel()
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
                 Spacer()
+
+                if layoutModel.isRunning {
+                    Button(VeyraL10n.text("print.stop", en: "Stop", zh: "停止")) {
+                        layoutModel.cancel()
+                    }
+                }
 
                 Button {
                     continuePrinting()
@@ -787,7 +966,7 @@ struct TaskListPrintOptionSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(VeyraTheme.accent)
-                .disabled(job.tasks.isEmpty)
+                .disabled(layoutModel.layout == nil)
             }
         }
         .padding(20)
@@ -800,21 +979,23 @@ struct TaskListPrintOptionSheet: View {
                     en: "This will print about %d pages. Continue?",
                     zh: "将打印约 %d 页，是否继续？"
                 ),
-                pageCount
+                layoutModel.layout?.pageCount ?? 0
             ),
             isPresented: $confirmingManyPages,
             titleVisibility: .visible
         ) {
             Button(VeyraL10n.text("print.continue", en: "Continue…", zh: "继续…")) {
-                printJob()
+                printLayout()
             }
             Button(VeyraL10n.text("action.cancel", en: "Cancel", zh: "取消"), role: .cancel) {}
         }
+        .onAppear { layoutModel.start(job) }
+        .onChange(of: options) { _, _ in layoutModel.start(job) }
+        .onDisappear { layoutModel.cancel() }
     }
 
-    @MainActor
     @ViewBuilder
-    private var estimate: some View {
+    private var status: some View {
         if job.tasks.isEmpty {
             Text(
                 VeyraL10n.text(
@@ -825,11 +1006,28 @@ struct TaskListPrintOptionSheet: View {
             )
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-        } else {
+        } else if layoutModel.isRunning {
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: Double(layoutModel.pagesDone), total: Double(max(1, layoutModel.estimatedPages)))
+                Text(
+                    String(
+                        format: VeyraL10n.text(
+                            "print.layingOut.format",
+                            en: "Laying out page %d of about %d…",
+                            zh: "正在排版第 %d 页，约 %d 页…"
+                        ),
+                        layoutModel.pagesDone,
+                        layoutModel.estimatedPages
+                    )
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            }
+        } else if let layout = layoutModel.layout {
             Text(
                 String(
                     format: VeyraL10n.text("print.pageEstimate", en: "About %d pages", zh: "约 %d 页"),
-                    pageCount
+                    layout.pageCount
                 )
             )
             .font(.system(size: 11))
@@ -838,24 +1036,24 @@ struct TaskListPrintOptionSheet: View {
     }
 
     private func continuePrinting() {
-        if pageCount > 200 {
+        guard let layout = layoutModel.layout else { return }
+        if layout.pageCount > 200 {
             confirmingManyPages = true
             return
         }
-        printJob()
+        printLayout()
     }
 
-    private func printJob() {
-        let job = job
+    private func printLayout() {
+        guard let layout = layoutModel.layout else { return }
         dismiss()
         // The sheet's window is the print panel's parent, so let the dismissal land
         // before AppKit attaches the panel to whatever is key.
         DispatchQueue.main.async {
-            TaskListPrintRunner.print(job)
+            TaskListPrintRunner.print(layout)
         }
     }
 }
-
 
 // MARK: - AppModel scope
 
@@ -864,7 +1062,6 @@ extension AppModel {
     ///
     /// `filteredTasks` follows the *global* "Show Completed" toggle, but the print
     /// options own that decision, so the filter is evaluated again here.
-    @MainActor
     func printCandidates(includeCompleted: Bool) -> [TaskItem] {
         let filter = currentFilter
         // Both archives are all about terminal states, so they opt in regardless.
@@ -909,16 +1106,19 @@ extension AppModel {
     }
 }
 
-
 // MARK: - Focus routing
+
+/// What `文件 → 打印…` will print, derived from the surface the user is working in.
+enum PrintTarget: Equatable {
+    case list
+    case task(UUID)
+}
 
 /// Which surface `文件 → 打印…` acts on (§4.3B.2).
 ///
-/// The menu command cannot see SwiftUI focus directly, so the two surfaces report the
-/// last one the user worked in: the detail pane sets `.task` when it appears (it only
-/// exists while a task is selected) and the list sets `.list` whenever a row is clicked.
-/// Without this, ⌘P would print whichever task happened to be selected even while the
-/// user is working in the list.
+/// Both panes report focus here: the list whenever it is focused or a row is clicked, the
+/// detail whenever one of its fields is focused. `@Observable` so the File menu title
+/// re-renders as soon as the active surface changes.
 @MainActor
 @Observable
 final class PrintRouting {
@@ -929,9 +1129,20 @@ final class PrintRouting {
         case task(UUID)
     }
 
-    /// Observable so the File menu title re-renders as soon as the active surface
-    /// changes; a plain static would leave the menu saying "print the list" forever.
     var scope: Scope = .list
+
+    /// The decision both the menu title and ⌘P use, so the label can never disagree with
+    /// what the command does. A scope pointing at a task that no longer exists falls back
+    /// to the list.
+    nonisolated static func target(
+        scope: Scope,
+        hasTask: (UUID) -> Bool
+    ) -> PrintTarget {
+        if case .task(let id) = scope, hasTask(id) {
+            return .task(id)
+        }
+        return .list
+    }
 
     /// The task ⌘P should print, if the detail is the active surface.
     var taskID: UUID? {

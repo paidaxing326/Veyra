@@ -13,6 +13,7 @@ struct TaskDetailView: View {
     @State private var showingConversionError = false
     @State private var showingTagPicker = false
     @State private var showingExportSheet = false
+    @State private var showingShareSheet = false
     @State private var pendingDuplicateImports: [URL] = []
     @State private var attachmentErrorText: String?
     /// Bumped by the "Add Subtask" menu item; the field takes focus on the next
@@ -45,8 +46,24 @@ struct TaskDetailView: View {
             .background(VeyraTheme.windowBackground)
             .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
             .onAppear {
+                // No print-scope claim here: appearing is not the same as being worked
+                // in. The pane claims ⌘P only when one of its fields takes focus, so a row
+                // click in the list keeps "print the list" even though the inspector just
+                // opened (N-01).
                 draftTitle = task.title
                 draftNotes = task.notes
+            }
+            .onDisappear {
+                PrintRouting.shared.scope = .list
+            }
+            .onChange(of: titleFocused) { _, focused in
+                if focused { claimPrintScope() }
+            }
+            .onChange(of: notesFocused) { _, focused in
+                if focused { claimPrintScope() }
+            }
+            .onChange(of: subtaskFocused) { _, focused in
+                if focused { claimPrintScope() }
             }
             .onChange(of: task.id) { _, _ in
                 draftTitle = task.title
@@ -62,6 +79,12 @@ struct TaskDetailView: View {
                 commitNotes()
             }
         }
+    }
+
+    /// Typing in the detail is the strongest "I am working on this task" signal there
+    /// is, so ⌘P prints this task again.
+    private func claimPrintScope() {
+        PrintRouting.shared.scope = .task(task.id)
     }
 
     // MARK: - Header
@@ -530,6 +553,14 @@ struct TaskDetailView: View {
             TaskExportSheet(task: task, checklist: subtasks)
                 .environmentObject(model)
         }
+        .sheet(isPresented: $showingShareSheet) {
+            TaskShareSheet(
+                task: task,
+                checklist: subtasks,
+                listName: model.listName(of: task)
+            )
+            .environmentObject(model)
+        }
         .alert(
             String(localized: "error.general"),
             isPresented: $showingConversionError,
@@ -762,6 +793,20 @@ struct TaskDetailView: View {
             .disabled(!entry.isEnabled)
             .accessibilityLabel(
                 Text(VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"))
+            )
+
+        case .share:
+            Button {
+                showingShareSheet = true
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.share", en: "Share…", zh: "分享…"),
+                    systemImage: "square.and.arrow.up"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.share", en: "Share…", zh: "分享…"))
             )
 
         case .manageTemplates:

@@ -9,6 +9,9 @@ struct VeyraApp: App {
 
     @AppStorage("veyra.appearance") private var appearance = "system"
     @AppStorage("veyra.language") private var language = "system"
+    /// IMP-05/06: the File → Print… command opens the list print options when there is
+    /// no task to print.
+    @State private var showingListPrintOptions = false
 
     private var colorScheme: ColorScheme? {
         switch appearance {
@@ -32,6 +35,34 @@ struct VeyraApp: App {
             return String(localized: "task.wontDo.reopen")
         }
         return String(localized: "task.wontDo")
+    }
+
+    /// File → Print… follows the surface the user is working in, not the selection: the
+    /// detail pane prints its task, the list prints the current scope. The menu title
+    /// says which one it will be before the user presses anything.
+    private var printTarget: PrintTarget {
+        PrintRouting.target(scope: PrintRouting.shared.scope) { id in
+            model.tasks.contains { $0.id == id && !$0.isTrashed }
+        }
+    }
+
+    private var printTitle: String {
+        printTarget == .list
+            ? VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…")
+            : VeyraL10n.text("print.task", en: "Print Task…", zh: "打印任务…")
+    }
+
+    private func printFromMenu() {
+        switch printTarget {
+        case .task(let id):
+            guard let task = model.tasks.first(where: { $0.id == id }) else {
+                showingListPrintOptions = true
+                return
+            }
+            TaskPrintJob.print(task: task, checklist: model.subtasks(of: task))
+        case .list:
+            showingListPrintOptions = true
+        }
     }
 
     private func toggleSelectedWontDo() {
@@ -65,6 +96,16 @@ struct VeyraApp: App {
                 .onAppear {
                     NotificationRouter.model = model
                     NotificationRouter.consumePending()
+                }
+                // REQ-IMP-001: `veyra://add?title=…` prefills Quick Add and
+                // `veyra://task/<uuid>` opens a task. The scheme has to be registered
+                // in the app's Info.plist for macOS to route a link here at all.
+                .onOpenURL { url in
+                    model.handle(url: url)
+                }
+                .sheet(isPresented: $showingListPrintOptions) {
+                    TaskListPrintOptionSheet()
+                        .environmentObject(model)
                 }
                 .task { await model.syncReminders() }
         }
@@ -135,6 +176,17 @@ struct VeyraApp: App {
                     .keyboardShortcut("3", modifiers: .command)
                 Button("sidebar.all") { model.selection = .all }
                     .keyboardShortcut("4", modifiers: .command)
+            }
+
+            // IMP-05: File → Print… (⌘P). The stock item is replaced so the menu has
+            // exactly one Print command. The task-detail `…` menu keeps its own ⌘P;
+            // both routes check the selected task first, so whichever one AppKit
+            // dispatches to produces the same printout (detail context wins).
+            CommandGroup(replacing: .printItem) {
+                Button(printTitle) {
+                    printFromMenu()
+                }
+                .keyboardShortcut("p", modifiers: .command)
             }
 
             CommandGroup(after: .textEditing) {

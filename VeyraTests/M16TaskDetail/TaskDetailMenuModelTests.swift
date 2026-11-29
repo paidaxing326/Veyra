@@ -35,6 +35,7 @@ final class TaskDetailMenuModelTests: XCTestCase {
             .convertToNote,
             .duplicate,
             .copyLink,
+            .share,
             .manageTemplates,
             .moveTo,
             .separator,

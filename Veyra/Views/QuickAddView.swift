@@ -4,6 +4,13 @@ struct QuickAddView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
+    /// Prefilled by a `veyra://add` link (REQ-IMP-001).
+    ///
+    /// The window shell presents this view with no arguments, so a link's draft also
+    /// travels through `QuickAddPrefill.pending`; `prefill` exists for callers that do
+    /// have the draft in hand.
+    var prefill: QuickAddDraft?
+
     @State private var title = ""
     @State private var notes = ""
     @State private var hasDueDate = false
@@ -12,7 +19,14 @@ struct QuickAddView: View {
     @State private var isAllDay = false
     @State private var priority = 0
     @State private var projectID: UUID?
+    @State private var tags: [String] = []
+    /// Non-fatal problems from a `veyra://add` link, e.g. a list that doesn't exist.
+    @State private var prefillWarnings: [String] = []
     @FocusState private var titleFocused: Bool
+
+    init(prefill: QuickAddDraft? = nil) {
+        self.prefill = prefill
+    }
 
     private var canAdd: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -67,6 +81,14 @@ struct QuickAddView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
+                if !prefillWarnings.isEmpty {
+                    ForEach(prefillWarnings, id: \.self) { warning in
+                        Text(warning)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                    }
+                }
+
                 HStack(spacing: 6) {
                     dueChip
                     priorityChip
@@ -111,7 +133,38 @@ struct QuickAddView: View {
         .padding(24)
         .frame(width: 480, height: 420)
         .background(.regularMaterial)
-        .onAppear { titleFocused = true }
+        .onAppear {
+            applyPendingPrefill()
+            titleFocused = true
+        }
+    }
+
+    /// Applies a `veyra://add` draft: the title, notes, due date, priority and tags the
+    /// link carried, plus the list it named.
+    private func applyPendingPrefill() {
+        // Always drain the mailbox, otherwise a link that arrived while the sheet was
+        // already open would prefill the *next* Quick Add.
+        let pending = QuickAddPrefill.consume()
+        guard let draft = prefill ?? pending else { return }
+
+        title = draft.title
+        notes = draft.notes
+        priority = draft.priority
+        tags = draft.tags
+        prefillWarnings = draft.warnings
+
+        if let due = draft.dueDate {
+            dueDate = due
+            hasDueDate = true
+            customDueDate = false
+        }
+        isAllDay = draft.isAllDay
+
+        if let name = draft.listName {
+            projectID = model.projects.first {
+                $0.name.caseInsensitiveCompare(name) == .orderedSame
+            }?.id
+        }
     }
 
     // MARK: - Chips
@@ -235,8 +288,11 @@ struct QuickAddView: View {
             dueDate: hasDueDate ? dueDate : nil,
             isAllDay: isAllDay,
             priority: priority,
-            projectID: projectID
+            projectID: projectID,
+            tags: tags
         )
+        // `addTask` selects the new task, so a link that opened Quick Add lands on the
+        // task it created ("创建后可跳转").
         dismiss()
     }
 

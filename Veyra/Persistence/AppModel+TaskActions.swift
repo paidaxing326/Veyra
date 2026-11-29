@@ -31,6 +31,8 @@ enum TaskDetailMenuKind: String, Equatable {
     case convertToNote
     case duplicate
     case copyLink
+    /// IMP-11: share the task as text or as a rendered image.
+    case share
     case manageTemplates
     case moveTo
     case exportAsText
@@ -88,6 +90,10 @@ enum TaskDetailMenuModel {
             TaskDetailMenuEntry(
                 kind: .copyLink,
                 isEnabled: TaskDetailActions.linkURL(for: task) != nil
+            ),
+            TaskDetailMenuEntry(
+                kind: .share,
+                isEnabled: task.modelContext != nil && !task.isTrashed
             ),
             TaskDetailMenuEntry(kind: .manageTemplates, isEnabled: true),
             TaskDetailMenuEntry(kind: .moveTo, isEnabled: true)
@@ -187,10 +193,17 @@ enum TaskExportFormat: String, CaseIterable, Identifiable {
 /// description, checklist) without copying any of its wording.
 @MainActor
 enum TaskTextExporter {
+    /// `listName` is the list (project) the task belongs to. `nil` omits the 清单 row,
+    /// which is what the single-task print document does (M1.6-C behaviour).
+    /// `includesNonePriority` prints "优先级: 无" for an unprioritized task. The export
+    /// and the printout keep that row (M1.6-C behaviour); the share format omits it,
+    /// because §4.3A.2 says empty fields are never printed as 「无」.
     static func text(
         for task: TaskItem,
         checklist: [ChecklistItem],
-        format: TaskExportFormat
+        format: TaskExportFormat,
+        listName: String? = nil,
+        includesNonePriority: Bool = true
     ) -> String {
         let title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = title.isEmpty
@@ -199,19 +212,37 @@ enum TaskTextExporter {
 
         switch format {
         case .markdown:
-            return markdown(resolvedTitle, task: task, checklist: checklist)
+            return markdown(
+                resolvedTitle,
+                task: task,
+                checklist: checklist,
+                listName: listName,
+                includesNonePriority: includesNonePriority
+            )
         case .plainText:
-            return plainText(resolvedTitle, task: task, checklist: checklist)
+            return plainText(
+                resolvedTitle,
+                task: task,
+                checklist: checklist,
+                listName: listName,
+                includesNonePriority: includesNonePriority
+            )
         }
     }
 
     private static func markdown(
         _ title: String,
         task: TaskItem,
-        checklist: [ChecklistItem]
+        checklist: [ChecklistItem],
+        listName: String?,
+        includesNonePriority: Bool
     ) -> String {
         var lines: [String] = ["# \(title)", ""]
-        let rows = metadata(task)
+        let rows = metadata(
+            task,
+            listName: listName,
+            includesNonePriority: includesNonePriority
+        )
 
         for (label, value) in rows {
             lines.append("**\(label):** \(value)")
@@ -227,10 +258,16 @@ enum TaskTextExporter {
     private static func plainText(
         _ title: String,
         task: TaskItem,
-        checklist: [ChecklistItem]
+        checklist: [ChecklistItem],
+        listName: String?,
+        includesNonePriority: Bool
     ) -> String {
         var lines: [String] = [title, ""]
-        let rows = metadata(task)
+        let rows = metadata(
+            task,
+            listName: listName,
+            includesNonePriority: includesNonePriority
+        )
 
         for (label, value) in rows {
             lines.append("\(label): \(value)")
@@ -243,8 +280,22 @@ enum TaskTextExporter {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    private static func metadata(_ task: TaskItem) -> [(String, String)] {
+    /// The metadata rows in the fixed order of the share/export format (§4.3A.2):
+    /// 清单 → 截止 → 优先级 → 标签. Empty rows are omitted entirely, never printed as
+    /// 「无」.
+    static func metadata(
+        _ task: TaskItem,
+        listName: String? = nil,
+        includesNonePriority: Bool = true
+    ) -> [(String, String)] {
         var rows: [(String, String)] = []
+
+        if let listName, !listName.isEmpty {
+            rows.append((
+                VeyraL10n.text("export.list", en: "List", zh: "清单"),
+                listName
+            ))
+        }
 
         if let due = task.dueDate {
             let text = task.isAllDay
@@ -253,15 +304,19 @@ enum TaskTextExporter {
             rows.append((VeyraL10n.text("export.due", en: "Due", zh: "截止"), text))
         }
 
+        if includesNonePriority || task.priority > 0 {
+            rows.append((
+                VeyraL10n.text("export.priority", en: "Priority", zh: "优先级"),
+                VeyraTheme.priorityTitle(task.priority)
+            ))
+        }
+
         if !task.tags.isEmpty {
             rows.append((
                 VeyraL10n.text("export.tags", en: "Tags", zh: "标签"),
                 task.tags.map { "#\($0)" }.joined(separator: " ")
             ))
         }
-
-        let priority = VeyraTheme.priorityTitle(task.priority)
-        rows.append((VeyraL10n.text("export.priority", en: "Priority", zh: "优先级"), priority))
 
         return rows
     }
@@ -319,7 +374,9 @@ enum TaskPrintDocument {
             ]
         ))
 
-        let meta = TaskTextExporter.metadataLines(for: task).joined(separator: "   ·   ")
+        let meta = TaskTextExporter.metadata(task)
+            .map { "\($0.0) \($0.1)" }
+            .joined(separator: "   ·   ")
         if !meta.isEmpty {
             let metaParagraph = NSMutableParagraphStyle()
             metaParagraph.paragraphSpacing = 12
@@ -327,7 +384,9 @@ enum TaskPrintDocument {
                 string: meta + "\n",
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11),
-                    .foregroundColor: NSColor.secondaryLabelColor,
+                    // Fixed, not `secondaryLabelColor`: that resolves to white in dark
+                    // mode, and a printed page always has a white background.
+                    .foregroundColor: NSColor.gray,
                     .paragraphStyle: metaParagraph
                 ]
             ))
@@ -368,13 +427,6 @@ enum TaskPrintDocument {
         }
 
         return result
-    }
-}
-
-private extension TaskTextExporter {
-    /// `"Due Nov 29, 2026"` style rows, used by the print header.
-    static func metadataLines(for task: TaskItem) -> [String] {
-        metadata(task).map { "\($0.0) \($0.1)" }
     }
 }
 
@@ -482,6 +534,9 @@ enum TaskDetailActionError: LocalizedError, Equatable {
 }
 
 extension Notification.Name {
+    /// Posted by the list row context menu to open the share sheet for one task.
+    static let veyraShareRequested = Notification.Name("veyra.share.requested")
+
     /// Posted after the detail menu imports, renames or copies an attachment.
     ///
     /// `AppModel` has no published attachment collection, so the attachment section
@@ -661,5 +716,84 @@ extension AppModel {
 
         addTag(trimmed, to: task)
         return true
+    }
+}
+
+// MARK: - Share (IMP-11)
+
+extension AppModel {
+    /// The list (project) name a task belongs to, or 收件箱 for an Inbox task.
+    ///
+    /// Share and export both print this as the `清单:` row; the card prints it next to
+    /// the Veyra mark.
+    func listName(of task: TaskItem) -> String {
+        if let id = task.projectID,
+           let project = projects.first(where: { $0.id == id }) {
+            return project.name
+        }
+        return String(localized: "sidebar.inbox")
+    }
+
+    /// The task's subtasks in display order.
+    func subtasks(of task: TaskItem) -> [ChecklistItem] {
+        checklistItems
+            .filter { $0.taskID == task.id }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    /// IMP-11 entry point: builds the share payload and shows the system share sheet.
+    ///
+    /// Returns `false` when nothing could be shared — no window to anchor the popover
+    /// to, or a PNG that failed to render. Callers surface that instead of silently
+    /// doing nothing.
+    @discardableResult
+    func share(
+        task: TaskItem,
+        as kind: TaskShareKind,
+        format: TaskExportFormat = .markdown,
+        from view: NSView? = nil
+    ) -> Bool {
+        let items = subtasks(of: task)
+        let listName = listName(of: task)
+
+        switch kind {
+        case .text:
+            let text = TaskShareService.text(
+                for: task,
+                checklist: items,
+                format: format,
+                listName: listName
+            )
+            let payload = TaskSharePayload.text(
+                text,
+                filename: TaskShareService.filename(for: task, format: format)
+            )
+            return TaskShareService.share(payload: payload, from: view)
+
+        case .image:
+            guard let data = TaskShareService.pngData(
+                for: task,
+                checklist: items,
+                listName: listName
+            ) else {
+                return false
+            }
+            let payload = TaskSharePayload.image(
+                data,
+                filename: TaskShareService.imageFilename(for: task)
+            )
+            return TaskShareService.share(payload: payload, from: view)
+        }
+    }
+
+    /// Shares the task the user is looking at, if there is one.
+    @discardableResult
+    func shareSelectedTask(
+        as kind: TaskShareKind,
+        format: TaskExportFormat = .markdown,
+        from view: NSView? = nil
+    ) -> Bool {
+        guard let task = selectedTask else { return false }
+        return share(task: task, as: kind, format: format, from: view)
     }
 }

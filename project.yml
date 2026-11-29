@@ -28,14 +28,24 @@ targets:
     platform: macOS
     sources:
       - path: Veyra
+    # A real Info.plist instead of `GENERATE_INFOPLIST_FILE`: `CFBundleURLTypes` is an
+    # array of dictionaries, which `INFOPLIST_KEY_*` cannot express (Xcode silently
+    # drops unknown keys). XcodeGen writes the file below and sets INFOPLIST_FILE.
+    info:
+      path: Veyra/Info.plist
+      properties:
+        CFBundleDisplayName: Veyra
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: "Copyright © 2026 Veyra"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.veyra.app
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes:
+              - veyra
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.veyra.app
-        GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: Veyra/Veyra.entitlements
-        INFOPLIST_KEY_CFBundleDisplayName: Veyra
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Veyra"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"

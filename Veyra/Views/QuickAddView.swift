@@ -27,8 +27,8 @@ struct QuickAddView: View {
     init(prefill: QuickAddDraft? = nil) {
         self.prefill = prefill
         // REQ-SET-005: the default list preference seeds the Quick Add project chip.
-        // A `veyra://add` draft overrides it when the link names a list.
-        _projectID = State(initialValue: prefill?.projectID ?? SettingsStore.defaultListProjectID)
+        // A `veyra://add` draft that names a list overrides it in `onAppear`.
+        _projectID = State(initialValue: SettingsStore.defaultListProjectID)
     }
 
     private var canAdd: Bool {

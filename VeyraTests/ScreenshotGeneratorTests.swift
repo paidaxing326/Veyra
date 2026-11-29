@@ -35,6 +35,12 @@ final class ScreenshotGeneratorTests: XCTestCase {
         try render(ContentView().environmentObject(model).modelContainer(model.container),
                    name: "09-matrix-full", size: NSSize(width: 1440, height: 900))
 
+        // 1b'. Matrix with the floating detail card open (SY-9)
+        model.selectedTaskID = model.activeTasks.first?.id
+        try render(ContentView().environmentObject(model).modelContainer(model.container),
+                   name: "10-matrix-detail", size: NSSize(width: 1440, height: 900))
+        model.selectedTaskID = nil
+
         // 1c. Board, full-bleed
         if let work = model.projects.first(where: { $0.name == "工作" }) {
             model.selection = .project(work.id)

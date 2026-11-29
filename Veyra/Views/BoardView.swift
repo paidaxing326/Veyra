@@ -165,6 +165,9 @@ struct BoardView: View {
             }
         }
         .navigationTitle(projectName)
+        // TickTick opens a floating card over the board instead of an inspector
+        // column; the surface is full-bleed (SY-9).
+        .floatingTaskDetail(floatingDetailTask)
         .navigationSubtitle(Text(subtitle))
         .sheet(isPresented: $addingColumn) {
             ColumnNameSheet(
@@ -210,6 +213,13 @@ struct BoardView: View {
 
     private var subtitle: String {
         String(format: String(localized: "board.subtitle.format"), projectTasks.count)
+    }
+
+    /// The task the floating detail card should show, or `nil` when nothing is
+    /// selected or the selection belongs to another list.
+    private var floatingDetailTask: TaskItem? {
+        guard let id = model.selectedTaskID else { return nil }
+        return projectTasks.first { $0.id == id }
     }
 
     // MARK: - Board

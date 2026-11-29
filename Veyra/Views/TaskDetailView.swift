@@ -54,7 +54,6 @@ struct TaskDetailView: View {
             // TickTick pins the list + action row to the bottom of the detail pane,
             // under a hairline, instead of scrolling it away with the notes.
             .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
-            .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
             .onAppear {
                 // No print-scope claim here: appearing is not the same as being worked
                 // in. The pane claims ⌘P only when one of its fields takes focus, so a row

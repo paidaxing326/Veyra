@@ -47,7 +47,14 @@ struct ChromeComposition: Equatable {
         boardVisible: Bool,
         listCollapsed: Bool
     ) -> ChromeComposition {
-        if showingTrash || showingCalendar {
+        // The calendar owns its own left rail (mini-month + list filter), so the
+        // list tree and the inspector would only duplicate it. TickTick renders the
+        // calendar full-bleed: rail + calendar, nothing else.
+        if showingCalendar {
+            return ChromeComposition(showsSidebar: false, showsInspector: false)
+        }
+        // Trash is still a list: it keeps the tree and the inspector.
+        if showingTrash {
             return ChromeComposition(showsSidebar: !listCollapsed, showsInspector: true)
         }
         // A board is full-bleed: it needs the horizontal room for its columns.

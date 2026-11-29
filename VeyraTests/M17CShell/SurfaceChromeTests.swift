@@ -81,20 +81,26 @@ final class SurfaceChromeTests: XCTestCase {
         XCTAssertTrue(composition.showsInspector)
     }
 
-    func testTrashAndCalendarStayFourPane() {
+    func testTrashKeepsFourPanes() {
         let trash = ChromeComposition.resolve(
             selection: .matrix, showingTrash: true, showingCalendar: false,
             boardVisible: false, listCollapsed: false
         )
         XCTAssertTrue(trash.showsSidebar)
         XCTAssertTrue(trash.showsInspector)
+        XCTAssertTrue(trash.showsRail)
+    }
 
+    /// The calendar carries its own mini-month + list-filter column, so the list tree
+    /// and the inspector must not stack on top of it (TickTick parity).
+    func testCalendarIsFullBleed() {
         let calendar = ChromeComposition.resolve(
             selection: .matrix, showingTrash: false, showingCalendar: true,
             boardVisible: false, listCollapsed: false
         )
-        XCTAssertTrue(calendar.showsSidebar)
-        XCTAssertTrue(calendar.showsInspector)
+        XCTAssertFalse(calendar.showsSidebar)
+        XCTAssertFalse(calendar.showsInspector)
+        XCTAssertTrue(calendar.showsRail)
     }
 
     func testModulePageTitleMetricsMatchTickTickDensity() {

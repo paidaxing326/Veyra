@@ -30,6 +30,13 @@ struct MatrixView: View {
 
     private var profile: MatrixProfile { model.selectedMatrixProfile }
 
+    /// The task the floating detail card should show, or `nil` when nothing is
+    /// selected or the selection belongs to another surface.
+    private var floatingDetailTask: TaskItem? {
+        guard let id = model.selectedTaskID else { return nil }
+        return model.activeTasks.first { $0.id == id }
+    }
+
     var body: some View {
         Group {
             // A brand-new store has no matrix profile yet. Creating one from `body`
@@ -49,6 +56,9 @@ struct MatrixView: View {
             }
         }
         .background(VeyraTheme.windowBackground)
+        // TickTick opens a floating card over the matrix instead of an inspector
+        // column; the surface is full-bleed (SY-9).
+        .floatingTaskDetail(floatingDetailTask)
         .navigationTitle("matrix.title")
         .toolbar { matrixToolbar }
         .onAppear { _ = model.ensureDefaultMatrixProfile() }

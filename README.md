@@ -9,7 +9,7 @@ No accounts. No cloud sync. No AI. Just your data, on your machine.
 [![Swift](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)](https://swift.org)
 [![UI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-purple)](https://developer.apple.com/xcode/swiftui/)
 [![Persistence](https://img.shields.io/badge/persistence-SwiftData-green)](https://developer.apple.com/documentation/swiftdata)
-[![Tests](https://img.shields.io/badge/tests-1%2C363%20passing-brightgreen)](docs/acceptance/README.md)
+[![Tests](https://img.shields.io/badge/tests-1%2C464%20passing-brightgreen)](docs/acceptance/README.md)
 [![Languages](https://img.shields.io/badge/i18n-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-success)](Veyra/Resources/Localizable.xcstrings)
 
 [Overview](#overview) · [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Quality](#quality--testing) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Clean room](#clean-room--license)

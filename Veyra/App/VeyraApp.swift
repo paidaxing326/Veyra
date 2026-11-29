@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import SwiftData
 import UserNotifications
@@ -98,10 +99,26 @@ struct VeyraApp: App {
                 .preferredColorScheme(colorScheme)
                 .environment(\.locale, locale)
                 .tint(VeyraTheme.accent)
+                .background(MainWindowAccessor())
                 .onAppear {
                     NotificationRouter.model = model
                     NotificationRouter.consumePending()
+                    AppWindowPresenter.model = model
                     DockBadge.update(tasks: model.tasks)
+
+                    // REQ-UX-001: the two Carbon hotkeys are owned by the app shell,
+                    // not by a view, so they keep working when the main window is
+                    // closed or another app is frontmost.
+                    GlobalHotkeyService.shared.onQuickAdd = {
+                        AppWindowPresenter.openQuickAdd()
+                    }
+                    GlobalHotkeyService.shared.onToggleMainWindow = {
+                        AppWindowPresenter.toggleMainWindow()
+                    }
+                    GlobalHotkeyService.shared.onFailure = { failure in
+                        AppWindowPresenter.showHotkeyFailure(failure)
+                    }
+                    GlobalHotkeyService.shared.start()
                 }
                 // REQ-IMP-001: `veyra://add?title=…` prefills Quick Add and
                 // `veyra://task/<uuid>` opens a task. The scheme has to be registered
@@ -117,8 +134,24 @@ struct VeyraApp: App {
                 .onChange(of: model.tasks.count) { _, _ in
                     DockBadge.update(tasks: model.tasks)
                 }
+                // Completing a task keeps the array count unchanged, so observe the
+                // published array itself as well; the Dock badge must drop immediately.
+                .onReceive(model.$tasks) { tasks in
+                    DockBadge.update(tasks: tasks)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                    DockBadge.update(tasks: model.tasks)
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)
+                ) { _ in
+                    DockBadge.update(tasks: model.tasks)
+                }
                 .onChange(of: badgeSource) { _, _ in
                     DockBadge.update(tasks: model.tasks)
+                }
+                .onChange(of: shortcutRevision) { _, _ in
+                    GlobalHotkeyService.shared.refresh()
                 }
                 // The rail and the sidebar tree are owned by views that cannot be
                 // modified in this workstream; publishing the model change makes
@@ -225,6 +258,17 @@ struct VeyraApp: App {
                 .preferredColorScheme(colorScheme)
                 .environment(\.locale, locale)
         }
+
+        // REQ-UX-001: the menu-bar icon is a peer scene, not a view inside the
+        // WindowGroup. `MenuBarExtra` does not inherit the window environment, so
+        // the model is passed explicitly and the panel degrades gracefully if the
+        // scene is ever instantiated without one.
+        MenuBarExtra("menubar.title", systemImage: "checklist") {
+            MenuBarPanelView(model: model)
+                .preferredColorScheme(colorScheme)
+                .environment(\.locale, locale)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -250,6 +294,7 @@ enum NotificationRouter {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
@@ -260,6 +305,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // system one once the menu is built.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             Self.removeSystemSidebarToggle()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        GlobalHotkeyService.shared.stop()
+    }
+
+    /// REQ-UX-001: Dock right-click menu — New Task / Open Today / Quit.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for entry in DockMenuEntry.allCases {
+            let item = NSMenuItem(
+                title: entry.title,
+                action: #selector(dockMenuAction(_:)),
+                keyEquivalent: entry.keyEquivalent
+            )
+            item.target = self
+            item.representedObject = entry.rawValue
+            item.image = NSImage(
+                systemSymbolName: entry.systemImage,
+                accessibilityDescription: entry.title
+            )
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func dockMenuAction(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let entry = DockMenuEntry(rawValue: raw) else { return }
+        switch entry {
+        case .newTask:
+            AppWindowPresenter.openQuickAdd()
+        case .openToday:
+            AppWindowPresenter.openToday()
+        case .quit:
+            NSApp.terminate(nil)
         }
     }
 

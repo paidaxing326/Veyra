@@ -375,18 +375,35 @@ enum AccentPalette: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 enum DockBadge {
     static func update(tasks: [TaskItem], source: BadgeSource = SettingsStore.badgeSource) {
-        let count: Int
+        NSApp.dockTile.badgeLabel = label(for: count(tasks: tasks, source: source))
+    }
+
+    /// `today` counts active tasks due at or before the end of today, so overdue
+    /// tasks are included (REQ-UX-001 / Sprint M1.6-D §3.5.2).
+    static func count(tasks: [TaskItem], source: BadgeSource = SettingsStore.badgeSource) -> Int {
         switch source {
         case .none:
-            count = 0
+            return 0
         case .today:
-            count = tasks.filter { task in
-                isActive(task) && task.dueDate.map(Calendar.current.isDateInToday) == true
+            let calendar = Calendar.current
+            let endOfToday = calendar.date(
+                byAdding: .day,
+                value: 1,
+                to: calendar.startOfDay(for: .now)
+            ) ?? .now
+            return tasks.filter { task in
+                guard isActive(task), let due = task.dueDate else { return false }
+                return due < endOfToday
             }.count
         case .open:
-            count = tasks.filter(isActive).count
+            return tasks.filter(isActive).count
         }
-        NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+    }
+
+    /// Dock badges stop at `99+`; zero hides the badge entirely.
+    static func label(for count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count > 99 ? "99+" : String(count)
     }
 
     private static func isActive(_ task: TaskItem) -> Bool {

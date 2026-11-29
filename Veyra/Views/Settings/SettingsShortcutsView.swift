@@ -119,9 +119,20 @@ struct SettingsShortcutsView: View {
         let isRecording = recordingID == entry.id
 
         HStack(spacing: 10) {
-            Text(LocalizedStringKey(entry.titleKey))
-                .font(.system(size: 12))
-                .foregroundStyle(isConflict ? .red : .primary)
+            HStack(spacing: 5) {
+                Text(LocalizedStringKey(entry.titleKey))
+                    .font(.system(size: 12))
+                    .foregroundStyle(isConflict ? .red : .primary)
+
+                if entry.isGlobalHotkey {
+                    Text("hotkey.systemLevel")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(VeyraTheme.accent)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(VeyraTheme.accentSoft))
+                }
+            }
 
             Spacer()
 

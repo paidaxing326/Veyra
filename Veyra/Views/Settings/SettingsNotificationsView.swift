@@ -82,7 +82,7 @@ struct SettingsNotificationsView: View {
                     .datePickerStyle(.compact)
                 }
 
-                SettingsRow("settings.notifications.timedLead") {
+                SettingsRow("settings.notifications.timedLead", hintKey: "settings.notifications.timedLead.hint") {
                     Picker("", selection: $timedLead) {
                         Text("settings.notifications.lead.atTime").tag(0)
                         Text("settings.notifications.lead.10min").tag(10)
@@ -97,7 +97,7 @@ struct SettingsNotificationsView: View {
             .disabled(isDenied)
 
             SettingsCard("settings.notifications.behavior") {
-                SettingsRow("settings.notifications.style") {
+                SettingsRow("settings.notifications.style", hintKey: "settings.notifications.style.systemHint") {
                     Picker("", selection: $styleRaw) {
                         ForEach(NotificationStyle.allCases) { style in
                             Text(LocalizedStringKey(style.titleKey)).tag(style.rawValue)
@@ -106,6 +106,11 @@ struct SettingsNotificationsView: View {
                     .labelsHidden()
                     .frame(width: 140)
                 }
+
+                Button("settings.notifications.openSystemSettings") {
+                    openSystemSettings()
+                }
+                .controlSize(.small)
 
                 SettingsRow("settings.notifications.sound") {
                     Toggle("", isOn: $soundEnabled)
@@ -125,13 +130,13 @@ struct SettingsNotificationsView: View {
             }
             .disabled(isDenied)
 
-            SettingsCard {
+            SettingsCard(highlightKey: "settings.notifications.test") {
                 HStack {
                     Button("settings.notifications.test") {
                         sendTest()
                     }
                     .controlSize(.small)
-                    .disabled(isDenied)
+                    .disabled(!NotificationTestAvailability.canSend(model.notificationStatus))
 
                     if testResult == .sent {
                         Label("settings.notifications.test.sent", systemImage: "checkmark.circle")
@@ -146,7 +151,9 @@ struct SettingsNotificationsView: View {
                     Spacer()
                 }
 
-                Text("settings.notifications.test.hint")
+                Text(NotificationTestAvailability.canSend(model.notificationStatus)
+                    ? "settings.notifications.test.hint"
+                    : "settings.notifications.test.needsPermission")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }

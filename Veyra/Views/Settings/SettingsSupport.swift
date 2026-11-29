@@ -226,12 +226,22 @@ enum FontSize: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum NotificationStyle: String, CaseIterable, Identifiable, Sendable {
+    /// macOS decides whether a notification is presented as a banner or an alert in
+    /// System Settings → Notifications; the app can only opt in or out.
     case banner
-    case alert
     case none
 
     var id: String { rawValue }
     var titleKey: String { "settings.notifications.style.\(rawValue)" }
+}
+
+enum NotificationTestAvailability {
+    static func canSend(_ status: UNAuthorizationStatus) -> Bool {
+        switch status {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
 }
 
 enum BadgeSource: String, CaseIterable, Identifiable, Sendable {

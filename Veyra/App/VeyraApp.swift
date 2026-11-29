@@ -11,6 +11,8 @@ struct VeyraApp: App {
     @AppStorage(SettingsKeys.language) private var language = "system"
     @AppStorage(SettingsKeys.notificationBadgeSource) private var badgeSource = "today"
     @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
 
     private var colorScheme: ColorScheme? {
         switch appearance {
@@ -76,6 +78,15 @@ struct VeyraApp: App {
                 }
                 .onChange(of: badgeSource) { _, _ in
                     DockBadge.update(tasks: model.tasks)
+                }
+                // The rail and the sidebar tree are owned by views that cannot be
+                // modified in this workstream; publishing the model change makes
+                // every @EnvironmentObject observer redraw with the new accent/type.
+                .onChange(of: accent) { _, _ in
+                    model.objectWillChange.send()
+                }
+                .onChange(of: fontSize) { _, _ in
+                    model.objectWillChange.send()
                 }
         }
         .defaultSize(width: 1200, height: 780)

@@ -10,6 +10,7 @@ final class M17SettingsLocalizationTests: XCTestCase {
         "settings.tab.shortcuts", "settings.tab.calendar", "settings.tab.focus",
         "settings.tab.habits", "settings.tab.data", "settings.tab.about",
         "settings.autosave.note",
+        "settings.search.placeholder", "settings.search.clear", "settings.search.empty",
         // General
         "settings.section.language", "settings.section.region",
         "settings.timeFormat", "settings.timeFormat.12", "settings.timeFormat.24",
@@ -27,6 +28,8 @@ final class M17SettingsLocalizationTests: XCTestCase {
         "settings.appearance.fontSize.large", "settings.appearance.fontSize.hint",
         // Notifications
         "settings.notifications.permission", "settings.notifications.deniedHint",
+        "settings.notifications.style.systemHint", "settings.notifications.timedLead.hint",
+        "settings.notifications.test.needsPermission",
         "settings.notifications.status.authorized", "settings.notifications.status.denied",
         "settings.notifications.status.notDetermined",
         "settings.notifications.defaults", "settings.notifications.allDayTime",

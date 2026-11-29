@@ -80,7 +80,7 @@ struct SettingsGeneralView: View {
                 }
             }
 
-            SettingsCard {
+            SettingsCard(highlightKey: "settings.reset") {
                 Button(role: .destructive) {
                     showResetConfirmation = true
                 } label: {

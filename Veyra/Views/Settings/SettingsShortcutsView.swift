@@ -25,6 +25,10 @@ struct SettingsShortcutsView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
 
+            Text("settings.shortcuts.globalHint")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+
             ForEach(ShortcutDomain.allCases) { domain in
                 SettingsCard(domain.titleKey) {
                     VStack(spacing: 0) {
@@ -38,7 +42,7 @@ struct SettingsShortcutsView: View {
                 }
             }
 
-            SettingsCard {
+            SettingsCard(highlightKey: "settings.shortcuts.resetAll") {
                 HStack {
                     Button("settings.shortcuts.resetAll", role: .destructive) {
                         showResetAll = true

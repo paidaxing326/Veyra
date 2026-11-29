@@ -3,6 +3,8 @@ import SwiftUI
 struct TaskDetailView: View {
     @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
     @AppStorage(SettingsKeys.accent) private var accent = "indigo"
+    @AppStorage(SettingsKeys.timeFormat) private var timeFormat = "24"
+    @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
     @EnvironmentObject private var model: AppModel
     @Bindable var task: TaskItem
 
@@ -821,7 +823,7 @@ struct TaskDetailView: View {
                     systemImage: "printer"
                 )
             }
-            .keyboardShortcut("p", modifiers: .command)
+            .veyraShortcut("view.print", default: "cmd+p", revision: shortcutRevision)
             .accessibilityLabel(
                 Text(VeyraL10n.text("detail.menu.print", en: "Print…", zh: "打印…"))
             )

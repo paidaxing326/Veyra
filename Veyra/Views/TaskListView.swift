@@ -5,6 +5,7 @@ struct TaskListView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
     @AppStorage(SettingsKeys.accent) private var accent = "indigo"
+    @AppStorage(SettingsKeys.timeFormat) private var timeFormat = "24"
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 

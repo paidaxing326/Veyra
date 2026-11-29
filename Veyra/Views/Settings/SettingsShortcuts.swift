@@ -14,7 +14,10 @@ struct ShortcutCombo: Hashable, Sendable {
 
     init(key: String, modifiers: Set<String>) {
         self.key = key.trimmingCharacters(in: .whitespaces)
-        self.modifiers = Set(modifiers.map { $0.lowercased() })
+        self.modifiers = Set(modifiers.map { token in
+            let lowered = token.lowercased()
+            return lowered == "alt" ? "opt" : lowered
+        })
     }
 
     init?(storage: String) {
@@ -61,6 +64,7 @@ struct ShortcutCombo: Hashable, Sendable {
         "cmd+shift+4",
         "cmd+shift+5",
         "cmd+q",
+        "cmd+shift+q",
         "cmd+h",
         "cmd+m"
     ].compactMap { ShortcutCombo(storage: $0)?.storageString })

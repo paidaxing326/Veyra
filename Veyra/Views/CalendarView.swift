@@ -387,6 +387,9 @@ struct CalendarView: View {
     @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
     @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @AppStorage(SettingsKeys.weekStart) private var weekStart = "monday"
+    @AppStorage(SettingsKeys.timeFormat) private var timeFormat = "24"
+    @AppStorage(SettingsKeys.calendarShowCompleted) private var calendarShowCompleted = false
+    @AppStorage(SettingsKeys.calendarDefaultView) private var calendarDefaultViewRaw = "month"
     @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
 
     @State private var anchor: Date = .now
@@ -427,7 +430,7 @@ struct CalendarView: View {
     private var taskIndex: [Date: [TaskItem]] {
         CalendarLayout.taskIndex(
             model.activeTasks,
-            showCompleted: model.showCompleted || SettingsStore.calendarShowsCompleted,
+            showCompleted: model.showCompleted || calendarShowCompleted,
             hiddenProjectIDs: hiddenProjectIDs,
             hideInbox: hideInbox,
             calendar: calendar
@@ -482,6 +485,11 @@ struct CalendarView: View {
         }
         .onChange(of: anchor) { _, newAnchor in
             miniMonthAnchor = newAnchor
+        }
+        .onChange(of: calendarDefaultViewRaw) { _, newValue in
+            if let view = CalendarDefaultView(rawValue: newValue) {
+                mode = view.calendarMode
+            }
         }
     }
 

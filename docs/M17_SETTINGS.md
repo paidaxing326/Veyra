@@ -8,6 +8,9 @@ six-page sidebar (9 pages total) and an instant-save form on the right.
 - Sidebar rows: 16pt SF Symbol + 13pt label.
 - Cards: 12pt continuous corner radius.
 - Every page has content; there is no “No settings” placeholder.
+- A search field at the top of the sidebar matches both `en` and `zh-Hans` titles
+  plus synonyms, jumps to the page, and highlights the matching card
+  (`SettingsSearchIndex`, REQ-SET-001 P1).
 
 ## Pages
 
@@ -15,7 +18,7 @@ six-page sidebar (9 pages total) and an instant-save form on the right.
 |---:|---|---|
 | 1 | General | Language, 12/24-hour time, week start, default list, Restore Defaults… |
 | 2 | Appearance | System/Light/Dark, 6 accents, Small/Standard/Large text |
-| 3 | Notifications | Permission status, all-day time, timed lead, banner/alert/none, sound, Dock badge source, test notification |
+| 3 | Notifications | Permission status, all-day time, timed lead, banner/none, sound, Dock badge source, test notification |
 | 4 | Shortcuts | 18 shortcuts grouped by Global / Tasks / Navigation / View / Editing; double-click recording, conflict + reserved detection, per-entry and global reset |
 | 5 | Calendar | Default view, week start (shared with General), show completed, read-only time zone |
 | 6 | Focus | Focus / short break / long break durations, auto-start breaks, menu-bar readout |
@@ -39,7 +42,7 @@ key is absent, so “reset” simply removes the key.
 | `veyra.settings.fontSize` | `standard` | `small` (0.9×) / `standard` (1.0×) / `large` (1.1×); applied via `VeyraFont.scaled` in list, detail, board and calendar. |
 | `veyra.settings.notification.allDayMinutes` | `540` (09:00) | Minutes after midnight used by `ReminderService.fireDate` for all-day tasks. |
 | `veyra.settings.notification.timedLeadMinutes` | `10` | Default offset applied to newly created timed tasks with a due date. |
-| `veyra.settings.notification.style` | `banner` | `banner` / `alert` / `none`; `none` suppresses scheduling. |
+| `veyra.settings.notification.style` | `banner` | `banner` / `none`; `none` suppresses scheduling. Banner vs. alert presentation is a System Settings → Notifications decision, not an app-level choice. |
 | `veyra.settings.notification.sound` | `true` | Whether scheduled notifications and the test notification play a sound. |
 | `veyra.settings.notification.badgeSource` | `today` | `today` / `open` / `none`; `DockBadge` updates the Dock tile. |
 | `veyra.settings.calendar.defaultView` | `month` | `month` / `week` / `day` / `agenda`; initial `CalendarView` mode. |
@@ -67,12 +70,15 @@ REQ-SET-005 AC-1: settings only, data untouched.
 
 `ShortcutCatalog` is the single source of truth for the 18 menu-level shortcuts.
 `ShortcutStore` resolves `UserDefaults` overrides, and `View.veyraShortcut` applies
-the resulting `KeyboardShortcut` in `VeyraApp` and `CalendarView`. Conflict
+the resulting `KeyboardShortcut` in `VeyraApp`, `CalendarView`, `TaskDetailView`
+(`view.print`), `FilterEditorView` and `TemplateEditorView` (`edit.save`). Conflict
 detection compares canonical storage strings; system-reserved combinations
-(`⌘⌥Esc`, `⌘Space`, `⌘Tab`, screenshot shortcuts, `⌘Q`, `⌘H`, `⌘M`) are rejected.
+(`⌘⌥Esc`, `⌘Space`, `⌘Tab`, screenshot shortcuts, `⌘Q`, `⌘⇧Q`, `⌘H`, `⌘M`) are
+rejected.
 
 Known gap: view-local sheet shortcuts (`Return` / `Esc`) remain system-standard and
-are intentionally not remappable. The catalog lists the app/menu shortcuts only.
+are intentionally not remappable. The “Global” group contains app-level menu
+shortcuts, not system-wide hotkeys, so no Accessibility permission is required.
 
 ## Diagnostics
 
@@ -83,7 +89,7 @@ tags, attachment names or paths.
 
 ## Tests
 
-`VeyraTests/M17Settings/` (36 tests):
+`VeyraTests/M17Settings/` (51 tests):
 
 - `M17SettingsTabTests` — nine tabs in order, symbols + localized titles, 640×480
   metrics, every page renders non-empty content.
@@ -98,3 +104,8 @@ tags, attachment names or paths.
   default lead offsets, clamping.
 - `M17SettingsFocusTests` — settings write through `FocusTimerCenter` and persist.
 - `M17SettingsDiagnosticsTests` — no task/project content leaks, metadata present.
+- `M17SettingsWiringTests` — time-format observation, print/save shortcut overrides,
+  `⌘⇧Q` reserved, banner/none style, calendar observation, sidebar observation and
+  settings search in both languages.
+- `M17SettingsWindowTests` — 640×480 default frame and `NSWindow` frame autosave
+  writes the changed size.

@@ -40,6 +40,29 @@ enum SettingsWindowMetrics {
     static let defaultWidth: CGFloat = 640
     static let defaultHeight: CGFloat = 480
     static let autosaveName = "veyra.settings.window"
+
+    /// The centered 640×480 content frame inside `visible`.
+    static func defaultFrame(in visible: NSRect) -> NSRect {
+        NSRect(
+            x: visible.midX - defaultWidth / 2,
+            y: visible.midY - defaultHeight / 2,
+            width: defaultWidth,
+            height: defaultHeight
+        )
+    }
+}
+
+// MARK: - Search highlight
+
+struct SettingsHighlightKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    var settingsHighlightKey: String? {
+        get { self[SettingsHighlightKey.self] }
+        set { self[SettingsHighlightKey.self] = newValue }
+    }
 }
 
 // MARK: - Window container
@@ -48,6 +71,9 @@ struct SettingsWindowView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsKeys.selectedTab) private var selectedTabRaw = SettingsTab.general.rawValue
     @AppStorage(SettingsKeys.appearance) private var appearance = "system"
+
+    @State private var searchText = ""
+    @State private var highlightKey: String?
 
     private var selectedTab: SettingsTab {
         SettingsTab(rawValue: selectedTabRaw) ?? .general
@@ -59,6 +85,7 @@ struct SettingsWindowView: View {
                 sidebar
                 Divider()
                 detail
+                    .environment(\.settingsHighlightKey, highlightKey)
             }
             .frame(width: max(SettingsWindowMetrics.defaultWidth, proxy.size.width),
                    height: max(SettingsWindowMetrics.defaultHeight, proxy.size.height))
@@ -76,14 +103,13 @@ struct SettingsWindowView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(SettingsTab.allCases) { tab in
-                SettingsSidebarRow(
-                    tab: tab,
-                    isSelected: tab == selectedTab
-                ) {
-                    selectedTabRaw = tab.rawValue
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            searchField
+
+            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                tabList
+            } else {
+                searchResultsList
             }
 
             Spacer(minLength: 0)
@@ -91,6 +117,101 @@ struct SettingsWindowView: View {
         .padding(12)
         .frame(width: 196)
         .background(Color.primary.opacity(0.025))
+    }
+
+    private var tabList: some View {
+        ForEach(SettingsTab.allCases) { tab in
+            SettingsSidebarRow(
+                tab: tab,
+                isSelected: tab == selectedTab
+            ) {
+                selectedTabRaw = tab.rawValue
+            }
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+            TextField("settings.search.placeholder", text: $searchText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("settings.search.clear"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    private var searchResultsList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                if searchResults.isEmpty {
+                    Text("settings.search.empty")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                } else {
+                    ForEach(searchResults) { entry in
+                        Button {
+                            select(entry)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(LocalizedStringKey(entry.titleKey))
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                                Text(LocalizedStringKey(entry.tab.titleKey))
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.primary.opacity(0.05))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var searchResults: [SettingsSearchEntry] {
+        SettingsSearchIndex.search(searchText)
+    }
+
+    private func select(_ entry: SettingsSearchEntry) {
+        selectedTabRaw = entry.tab.rawValue
+        searchText = ""
+
+        guard let itemKey = entry.itemKey else { return }
+        highlightKey = itemKey
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            if highlightKey == itemKey {
+                highlightKey = nil
+            }
+        }
     }
 
     @ViewBuilder
@@ -174,12 +295,7 @@ private struct SettingsWindowConfigurator: NSViewRepresentable {
                 let screen = window.screen ?? NSScreen.main
                 let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
                 window.setFrame(
-                    NSRect(
-                        x: visible.midX - SettingsWindowMetrics.defaultWidth / 2,
-                        y: visible.midY - SettingsWindowMetrics.defaultHeight / 2,
-                        width: SettingsWindowMetrics.defaultWidth,
-                        height: SettingsWindowMetrics.defaultHeight
-                    ),
+                    SettingsWindowMetrics.defaultFrame(in: visible),
                     display: false
                 )
             }
@@ -190,6 +306,19 @@ private struct SettingsWindowConfigurator: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+extension View {
+    /// Applies a scroll-target id only when a highlight key exists, so cards
+    /// without a key do not all share the same empty id.
+    @ViewBuilder
+    func settingsHighlightID(_ key: String?) -> some View {
+        if let key {
+            id(key)
+        } else {
+            self
+        }
+    }
+}
+
 // MARK: - Shared page chrome
 
 /// Every page uses the same title + card rhythm. Cards are 12pt rounded as
@@ -198,35 +327,53 @@ struct SettingsPageLayout<Content: View>: View {
     let titleKey: String
     @ViewBuilder var content: Content
 
+    @Environment(\.settingsHighlightKey) private var highlightKey
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(LocalizedStringKey(titleKey))
-                    .font(.system(size: 20, weight: .semibold))
-                    .padding(.bottom, 2)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(LocalizedStringKey(titleKey))
+                        .font(.system(size: 20, weight: .semibold))
+                        .padding(.bottom, 2)
 
-                content
+                    content
 
-                Text("settings.autosave.note")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 4)
+                    Text("settings.autosave.note")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 4)
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(VeyraTheme.windowBackground)
+            .onChange(of: highlightKey) { _, newValue in
+                guard let key = newValue else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(key, anchor: .center)
+                }
+            }
         }
-        .background(VeyraTheme.windowBackground)
     }
 }
 
 struct SettingsCard<Content: View>: View {
     var titleKey: String?
+    var highlightKey: String?
     @ViewBuilder var content: Content
 
-    init(_ titleKey: String? = nil, @ViewBuilder content: () -> Content) {
+    @Environment(\.settingsHighlightKey) private var activeHighlight
+
+    init(_ titleKey: String? = nil, highlightKey: String? = nil, @ViewBuilder content: () -> Content) {
         self.titleKey = titleKey
+        self.highlightKey = highlightKey ?? titleKey
         self.content = content()
+    }
+
+    private var isHighlighted: Bool {
+        highlightKey != nil && highlightKey == activeHighlight
     }
 
     var body: some View {
@@ -243,12 +390,13 @@ struct SettingsCard<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: VeyraRadius.settingsCard, style: .continuous)
-                .fill(VeyraTheme.cardBackground)
+                .fill(isHighlighted ? VeyraTheme.accent.opacity(0.14) : VeyraTheme.cardBackground)
         )
         .overlay(
             RoundedRectangle(cornerRadius: VeyraRadius.settingsCard, style: .continuous)
-                .stroke(VeyraTheme.separator, lineWidth: 1)
+                .stroke(isHighlighted ? VeyraTheme.accent : VeyraTheme.separator, lineWidth: isHighlighted ? 2 : 1)
         )
+        .settingsHighlightID(highlightKey)
     }
 }
 

@@ -168,6 +168,8 @@ final class ScreenshotGeneratorTests: XCTestCase {
                 let target = index % 3 == 0 ? todo : (index % 3 == 1 ? doing : done)
                 if let target { model.setSection(target.id, for: task) }
             }
+            // One completed card per column so the `已完成 N` group renders.
+            if let t = workTasks.first(where: { $0.title == "写周报" }) { model.toggleCompletion(t) }
         }
 
         model.moduleStore.addHabit(name: "晨间跑步", emoji: "🏃", frequency: .daily, targetCount: 1)

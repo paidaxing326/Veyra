@@ -119,9 +119,10 @@ struct BoardView: View {
     }
 
     private var projectTasks: [TaskItem] {
-        // Always scope to this board's list: a saved filter (or a direct embedding)
-        // can make `filteredTasks` include tasks from other lists.
-        model.filteredTasks.filter { $0.projectID == projectID }
+        // Always scope to this board's list, and always include completed tasks:
+        // TickTick folds them into a trailing `已完成 N` group per column, which the
+        // global "hide completed" filter would otherwise delete from the board.
+        model.activeTasks.filter { $0.projectID == projectID }
     }
 
     private var columns: [BoardColumn] {
@@ -332,6 +333,21 @@ private struct BoardColumnView: View {
     let onMove: (TaskItem, UUID?) -> Void
 
     @State private var isTargeted = false
+    /// TickTick folds a column's completed tasks into a `⌄ 已完成 N` group at the
+    /// bottom of the column. Verified from the accessibility tree: a row whose value
+    /// is `已完成 17` and whose only secondary action is `Collapse`.
+    @State private var showCompleted = false
+    /// `查看更多` — TickTick paginates long columns instead of dumping every card.
+    @State private var showAll = false
+
+    private static let pageSize = 20
+
+    private var openTasks: [TaskItem] { BoardColumnBuilder.partition(column.tasks).open }
+    private var completedTasks: [TaskItem] { BoardColumnBuilder.partition(column.tasks).completed }
+    private var visibleOpenTasks: [TaskItem] {
+        showAll ? openTasks : Array(openTasks.prefix(Self.pageSize))
+    }
+    private var hasMore: Bool { openTasks.count > Self.pageSize && !showAll }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -340,8 +356,27 @@ private struct BoardColumnView: View {
             // No inner scroll: TickTick's columns are only as tall as their cards,
             // so the canvas scrolls instead of stretching every column.
             VStack(spacing: 8) {
-                ForEach(column.tasks, id: \.id) { task in
+                ForEach(visibleOpenTasks, id: \.id) { task in
                     BoardCard(task: task, onMove: onMove)
+                }
+
+                if hasMore {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) { showAll = true }
+                    } label: {
+                        Text("board.showMore")
+                            .font(VeyraFont.scaled(11, weight: .medium))
+                            .foregroundStyle(VeyraTheme.accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("board.showMore"))
+                }
+
+                if !completedTasks.isEmpty {
+                    completedGroup
                 }
 
                 if column.tasks.isEmpty {
@@ -400,6 +435,40 @@ private struct BoardColumnView: View {
             in: projectID,
             model: model
         )
+    }
+
+    /// `⌄ 已完成 17` — collapsed by default, click to expand.
+    private var completedGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) { showCompleted.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(showCompleted ? 90 : 0))
+                    Text("board.completedGroup")
+                        .font(VeyraFont.scaled(11, weight: .medium))
+                    Text(completedTasks.count, format: .number)
+                        .font(VeyraFont.scaled(11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("board.completedGroup"))
+            .accessibilityValue(Text("\(completedTasks.count)"))
+
+            if showCompleted {
+                ForEach(completedTasks, id: \.id) { task in
+                    BoardCard(task: task, onMove: onMove)
+                }
+            }
+        }
+        .padding(.top, 4)
     }
 
     private var header: some View {
@@ -732,6 +801,17 @@ enum BoardColumnBuilder {
         }
 
         return result
+    }
+
+    /// TickTick renders a column's open cards first and folds the completed ones into
+    /// a trailing `⌄ 已完成 N` group.
+    static func partition(_ tasks: [TaskItem]) -> (open: [TaskItem], completed: [TaskItem]) {
+        (tasks.filter { !$0.isCompleted }, tasks.filter(\.isCompleted))
+    }
+
+    /// Long columns paginate: TickTick shows `查看更多` instead of every card.
+    static func visiblePage(_ tasks: [TaskItem], expanded: Bool, pageSize: Int = 20) -> [TaskItem] {
+        expanded ? tasks : Array(tasks.prefix(pageSize))
     }
 }
 

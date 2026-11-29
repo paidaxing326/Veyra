@@ -83,4 +83,25 @@ final class ParityContractTests: XCTestCase {
 
         XCTAssertEqual(columns.map(\.title), ["待办"])
     }
+
+    // MARK: - Board column internals
+
+    /// TickTick folds a column's completed cards into a trailing `已完成 N` group.
+    func testCompletedCardsArePartitionedToTheEndOfAColumn() {
+        let open = TaskItem(title: "open")
+        let done = TaskItem(title: "done", completedAt: .now)
+
+        let parts = BoardColumnBuilder.partition([done, open])
+
+        XCTAssertEqual(parts.open.map(\.title), ["open"])
+        XCTAssertEqual(parts.completed.map(\.title), ["done"])
+    }
+
+    /// Long columns show `查看更多` rather than every card at once.
+    func testLongColumnsPaginate() {
+        let tasks = (0..<25).map { TaskItem(title: "t\($0)") }
+
+        XCTAssertEqual(BoardColumnBuilder.visiblePage(tasks, expanded: false).count, 20)
+        XCTAssertEqual(BoardColumnBuilder.visiblePage(tasks, expanded: true).count, 25)
+    }
 }

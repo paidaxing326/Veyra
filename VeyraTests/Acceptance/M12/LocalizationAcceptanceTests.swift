@@ -41,10 +41,16 @@ final class LocalizationAcceptanceTests: XCTestCase {
         // Legitimately identical in both languages: the product name, the language
         // picker's native name, and "Markdown" — a proper noun with no Chinese
         // rendering that would read better than the English spelling.
+        // Proper nouns / technical identifiers that are legitimately identical in
+        // both languages (e.g. "UTF-8", "GB18030", "Markdown").
         let allowed: Set<String> = [
             "app.name",
             "settings.language.chinese",
-            "export.format.markdown"
+            "export.format.markdown",
+            "import.encoding.utf8",
+            "import.encoding.utf16",
+            "import.encoding.gb18030",
+            "import.field.id"
         ]
 
         let leaked = zh.compactMap { key, value -> String? in

@@ -18,6 +18,47 @@ No accounts. No cloud sync. No AI. Just your data, on your machine.
 
 ---
 
+## Feature tour
+
+> Every screen below is rendered from the **real app** with sample data — no mockups.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/01-tasks.png" alt="Tasks: four-pane layout"></td>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/02-calendar.png" alt="Calendar: month view"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Tasks</b> — rail · lists · task list · inspector</sub></td>
+    <td align="center"><sub><b>Calendar</b> — month, week, day, agenda, drag to reschedule</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/03-board.png" alt="Kanban board"></td>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/04-matrix.png" alt="Eisenhower matrix"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Board</b> — kanban columns with drag and drop</sub></td>
+    <td align="center"><sub><b>Matrix</b> — Eisenhower quadrants, multiple profiles</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/05-habits.png" alt="Habits"></td>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/06-focus.png" alt="Focus timer"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Habits</b> — streaks, check-ins, heatmap</sub></td>
+    <td align="center"><sub><b>Focus</b> — pomodoro, countdown, stopwatch</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/07-summary.png" alt="Summary and weekly review"></td>
+    <td width="50%" align="center"><img src="docs/assets/screenshots/08-settings.png" alt="Settings"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Summary</b> — weekly review and statistics</sub></td>
+    <td align="center"><sub><b>Settings</b> — nine pages, instant save</sub></td>
+  </tr>
+</table>
+
+---
+
 ## Overview
 
 Veyra is a native macOS task manager built with **Swift**, **SwiftUI** and **AppKit**, persisted with **SwiftData**. It is a clean-room reimagining of the workflow people love in TickTick — the four-pane layout, the list / board / calendar views, the recurrence engine, the habits and focus sessions — rebuilt from scratch for a machine that never needs a network connection.

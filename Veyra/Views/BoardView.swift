@@ -110,7 +110,9 @@ struct BoardView: View {
     }
 
     private var projectTasks: [TaskItem] {
-        model.filteredTasks
+        // Always scope to this board's list: a saved filter (or a direct embedding)
+        // can make `filteredTasks` include tasks from other lists.
+        model.filteredTasks.filter { $0.projectID == projectID }
     }
 
     private var columns: [BoardColumn] {

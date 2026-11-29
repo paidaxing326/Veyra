@@ -100,6 +100,21 @@ make build         # generate + xcodebuild build
 make test          # generate + xcodebuild test
 ```
 
+### Package an installable build
+
+```bash
+tools/package-app.sh                 # DMG + ZIP into ~/Desktop/Veyra-Builds
+tools/package-app.sh ~/Downloads     # or any output directory
+```
+
+The script builds `Release`, writes `Veyra-<version>-<commit>-<date>.dmg` and a `.zip`
+next to it, and prints both paths. The app is **ad-hoc signed** (no Developer ID yet),
+so a build that travelled through the internet needs Gatekeeper's blessing:
+
+```bash
+xattr -cr /Applications/Veyra.app    # or right-click → Open
+```
+
 ### Test a single area
 
 ```bash

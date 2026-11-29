@@ -22,6 +22,9 @@ settings:
   configs:
     Debug:
       ENABLE_TESTABILITY: YES
+    Release:
+      # Distribution builds must not carry the debugging entitlement.
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 targets:
   Veyra:
     type: application

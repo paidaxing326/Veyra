@@ -68,9 +68,16 @@ struct ListCommandMenu: View {
                 Label("print.list.action", systemImage: "printer")
             }
         } label: {
-            Label("list.menu.more", systemImage: "ellipsis")
+            // Icon only, matching the bare `…` in TickTick's list header.
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
         }
+        .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .fixedSize()
         .help("list.menu.more")
         .accessibilityLabel(Text("list.menu.more"))
     }

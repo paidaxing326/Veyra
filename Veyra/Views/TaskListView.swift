@@ -61,6 +61,8 @@ struct TaskListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            columnHeader
+
             if isMultiSelecting {
                 batchBar
                     .padding(.horizontal, 12)
@@ -84,28 +86,11 @@ struct TaskListView: View {
 
             list
         }
-        .navigationTitle(listTitle)
-        .navigationSubtitle(Text(isMultiSelecting ? batchSubtitle : taskCountSubtitle))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                ListSortGroupMenu()
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                ListCommandMenu(
-                    listMode: $listMode,
-                    projectID: currentProjectID,
-                    canUseBoard: currentProjectID != nil,
-                    onAddSection: {
-                        newSectionName = ""
-                        showingAddSection = true
-                    },
-                    onShareList: { showingShareList = true },
-                    onShowActivity: { showingActivity = true },
-                    onPrint: { showingPrintOptions = true }
-                )
-            }
-        }
+        // TickTick's window title is empty; the list name lives in a header row at
+        // the top of the list column, next to sort and `…`. Putting them in the window
+        // toolbar made every surface look the same and hid the commands.
+        .navigationTitle("")
+        .navigationSubtitle(Text(isMultiSelecting ? batchSubtitle : ""))
         .sheet(isPresented: $showingAddSection) {
             addSectionSheet
         }
@@ -590,6 +575,46 @@ struct TaskListView: View {
         .accessibilityLabel(Text(batchSubtitle))
     }
 
+    // MARK: - Column header
+
+    /// `☰ 全部任务 · 9  ↕  …` — TickTick puts the list name, the count and the two
+    /// command menus in the list column, not in the window toolbar.
+    private var columnHeader: some View {
+        HStack(spacing: 8) {
+            Text(listTitle)
+                .font(.system(size: 20, weight: .semibold))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+
+            if !isMultiSelecting {
+                Text(taskCountSubtitle)
+                    .font(VeyraFont.scaled(11))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            ListSortGroupMenu()
+
+            ListCommandMenu(
+                listMode: $listMode,
+                projectID: currentProjectID,
+                canUseBoard: currentProjectID != nil,
+                onAddSection: {
+                    newSectionName = ""
+                    showingAddSection = true
+                },
+                onShareList: { showingShareList = true },
+                onShowActivity: { showingActivity = true },
+                onPrint: { showingPrintOptions = true }
+            )
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+    }
+
     // MARK: - Search & chrome
 
     private func focusSearch() {
@@ -715,11 +740,11 @@ struct TaskListView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .frame(maxWidth: 360, alignment: .leading)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
+                .fill(Color.primary.opacity(0.05))
         )
     }
 
@@ -1104,6 +1129,14 @@ struct TaskRowView: View {
         task.isCompleted || task.status == .wontDo
     }
 
+    /// The second line is only worth its height when it says something.
+    private var hasSecondaryMetadata: Bool {
+        if showPriority, task.priority > 0 { return true }
+        if showProject, task.projectID != nil { return true }
+        if showTags, !task.tags.isEmpty { return true }
+        return false
+    }
+
     private var rowBackground: Color {
         if isSelected { return VeyraTheme.sidebarSelection }
         if isMultiSelected { return VeyraTheme.accentSoft.opacity(0.65) }
@@ -1126,8 +1159,12 @@ struct TaskRowView: View {
             }
             .padding(.top, 1)
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
+            // TickTick's row is title + trailing date on the first line; the
+            // priority / list / tags chips only appear on a second line when there
+            // is something to show. Veyra used to force the date onto line two,
+            // which made every row taller and hid the date.
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(task.title)
                         .font(VeyraFont.scaled(13.5, weight: isTerminal ? .regular : (isMarked ? .semibold : .medium)))
                         .strikethrough(isTerminal)
@@ -1147,14 +1184,19 @@ struct TaskRowView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel(Text("task.repeat"))
                     }
+
+                    if showDate, let dueDate = task.dueDate {
+                        Spacer(minLength: 8)
+                        DueLabel(
+                            dueDate: dueDate,
+                            isAllDay: task.isAllDay,
+                            isCompleted: isTerminal
+                        )
+                    }
                 }
 
-                if !compact {
+                if !compact && hasSecondaryMetadata {
                     HStack(spacing: 5) {
-                        if showDate, let dueDate = task.dueDate {
-                            DueChip(dueDate: dueDate, isAllDay: task.isAllDay, isCompleted: isTerminal)
-                        }
-
                         if showPriority, task.priority > 0 {
                             PriorityChip(priority: task.priority)
                         }
@@ -1164,12 +1206,12 @@ struct TaskRowView: View {
                         }
 
                         if showTags {
-                            ForEach(task.tags.prefix(1), id: \.self) { tag in
+                            ForEach(task.tags.prefix(2), id: \.self) { tag in
                                 TagChip(tag: tag)
                             }
 
-                            if task.tags.count > 1 {
-                                Text("+\(task.tags.count - 1)")
+                            if task.tags.count > 2 {
+                                Text("+\(task.tags.count - 2)")
                                     .font(VeyraFont.scaled(10, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -1178,6 +1220,8 @@ struct TaskRowView: View {
                 }
             }
 
+            // Without a trailing spacer an HStack centres its content, so rows with
+            // no date drift to the middle of the column.
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
@@ -1301,7 +1345,9 @@ struct TaskRowView: View {
 
 // MARK: - Metadata chips
 
-private struct DueChip: View {
+/// TickTick prints the date as quiet grey text at the end of the row, not as a
+/// tinted capsule. The colour still carries overdue / today / tomorrow.
+private struct DueLabel: View {
     let dueDate: Date
     let isAllDay: Bool
     let isCompleted: Bool
@@ -1322,16 +1368,15 @@ private struct DueChip: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: isOverdue ? "exclamationmark.circle.fill" : "clock")
-                .font(VeyraFont.scaled(9))
+            if isOverdue {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(VeyraFont.scaled(9))
+            }
             Text(label)
-                .font(VeyraFont.scaled(11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: isOverdue || isToday ? .medium : .regular))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(tint.opacity(0.12)))
         .foregroundStyle(tint)
     }
 

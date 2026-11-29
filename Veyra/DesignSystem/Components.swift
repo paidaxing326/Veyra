@@ -64,14 +64,17 @@ struct SidebarRow: View {
 
             Spacer(minLength: 4)
 
-            if let count {
-                Text(count, format: .number)
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(isSelected ? tint : Color.secondary)
+            // TickTick's sidebar rows carry no counters — the count lives in the list
+            // header, and a number on every row makes the tree noisy.
+            if isSelected, count != nil {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: VeyraRadius.small, style: .continuous)
                 .fill(
@@ -304,10 +307,10 @@ struct SectionHeader: View {
     let title: String
 
     var body: some View {
+        // TickTick's sidebar group labels are plain grey sentence-case text, not
+        // tracked small-caps — the caps treatment was a Veyra-only affectation.
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
-            .kerning(0.6)
-            .textCase(.uppercase)
+            .font(.system(size: 12, weight: .regular))
             .foregroundStyle(.secondary)
             .lineLimit(1)
     }

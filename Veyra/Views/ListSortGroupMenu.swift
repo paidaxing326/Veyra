@@ -41,9 +41,17 @@ struct ListSortGroupMenu: View {
                 Label("toolbar.direction", systemImage: "arrow.up.and.down.text.horizontal")
             }
         } label: {
-            Label("toolbar.sort", systemImage: "arrow.up.arrow.down")
+            // Icon only: TickTick's sort affordance is a bare glyph in the list
+            // header, not a bordered button with a title.
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
         }
+        .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .fixedSize()
         .help("toolbar.sort.help")
         .accessibilityLabel(Text("toolbar.sort"))
     }

@@ -179,8 +179,8 @@ Key design decisions are recorded as ADRs in [`docs/product/DECISIONS.md`](docs/
 
 - **1,363 tests, 0 failures** across unit, integration and acceptance suites.
 - Every feature branch follows a strict **PM → Coding → Testing** loop: Coding opens a PR, Testing verifies independently against the PRD *and* the TickTick reference, and rejects on any Blocker/Major.
-- UI/UX parity is scored per surface with a fixed rubric: **core ≥ 85 %**, **secondary ≥ 80 %**, any dimension < 60 % or any Blocker/Major is an automatic reject.
-- Current scores: sidebar/rail **87.5 %**, task list **88.5 %**, task detail **88.0 %**, calendar **85.5 %**, board **89.0 %**, settings/import/export **83–85 %**.
+- UI/UX parity is scored per surface with a fixed rubric (**v2**): **core ≥ 90 %**, **secondary ≥ 85 %**, any dimension < 70 %, plus six hard gates (canvas, command completeness, duplicate chrome, density, missing-feature, screenshot evidence). Any gate failure is an automatic reject.
+- **Current status: parity rework in progress.** A 2026-11-29 audit found the matrix view using only **38 %** of the canvas and the list toolbar missing **4 of 7** TickTick commands. All earlier scores were computed under rubric v1 and are void. See [`UIUX_GAP_AUDIT_2026-11-29.md`](docs/acceptance/UIUX_GAP_AUDIT_2026-11-29.md).
 
 | Gate | Tooling |
 |---|---|
@@ -222,6 +222,7 @@ All documentation lives under [`docs/`](docs/README.md) and is organised by audi
 | M1.6-C | Task detail action menu parity | ✅ Merged |
 | M1.6-B2 | Share, print list, URL scheme | 🔜 In review |
 | M1.7-A | Nine-page Settings window | ✅ Merged |
+| M1.7-C | **Layout parity rework** — canvas, command layer, density, grouping | 🚧 In progress |
 | M1.7-B | Accessibility, onboarding, performance polish | ⏳ Planned |
 | V1.0 RC | Signing, notarization, user guide | ⏳ Planned |
 

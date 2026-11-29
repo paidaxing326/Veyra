@@ -1,9 +1,22 @@
 # 验收报告索引
 
-> 每一轮验收都由**独立 Testing 角色**执行，结论只有 `PASS` / `REJECT` 两种。
-> 评分依据：[`UIUX_SIMILARITY_RUBRIC.md`](UIUX_SIMILARITY_RUBRIC.md)（核心面 ≥85%，次级面 ≥80%，任一维度 <60% 或 Blocker/Major 直接 REJECT）。
+> **⚠️ 2026-11-29 起，本目录下所有 v1 分数作废。**
+> 用户实测发现四象限、清单工具栏等面与 TickTick 差异巨大，原 Rubric v1 只衡量「结构是否存在」，未衡量画布占用、命令完整度与信息密度。
+> 现行标准为 [`UIUX_SIMILARITY_RUBRIC.md`](UIUX_SIMILARITY_RUBRIC.md) **v2**（核心 ≥90%、次级 ≥85%、任一维度 ≥70%）。
+> 重审与返工计划见 [`UIUX_GAP_AUDIT_2026-11-29.md`](UIUX_GAP_AUDIT_2026-11-29.md) 与 [`../sprints/SPRINT_M17C_PARITY.md`](../sprints/SPRINT_M17C_PARITY.md)。
 
-## 当前状态
+## 2026-11-29 版式对齐审计（v2 口径）
+
+| 报告 | 内容 | 结论 |
+|---|---|---|
+| [`UIUX_GAP_AUDIT_2026-11-29.md`](UIUX_GAP_AUDIT_2026-11-29.md) | 全量系统性差距 + 复盘 + 返工计划 | **目标未达成** |
+| [`UIUX_AUDIT_MATRIX.md`](UIUX_AUDIT_MATRIX.md) | 四象限 14 条缺陷 | **38.6%** |
+| [`UIUX_AUDIT_LIST_TOOLBAR.md`](UIUX_AUDIT_LIST_TOOLBAR.md) | 清单工具栏命令对照 | **≈55%** |
+
+> 每一轮验收都由**独立 Testing 角色**执行，结论只有 `PASS` / `REJECT` 两种。
+> 评分依据：[`UIUX_SIMILARITY_RUBRIC.md`](UIUX_SIMILARITY_RUBRIC.md) v2（核心面 ≥90%，次级面 ≥85%，任一维度 ≥70%，并需通过 G1–G6 硬门槛）。
+
+## 历史状态（v1，已作废）
 
 | 里程碑 | 报告 | UI/UX 对比 | 结论 |
 |---|---|---|---|

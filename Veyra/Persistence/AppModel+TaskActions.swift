@@ -143,11 +143,12 @@ enum TaskDetailActions {
 
     static func startFocus(on task: TaskItem, timer: FocusTimerCenter = .shared) {
         guard canStartFocus(on: task) else { return }
-        timer.linkedTaskID = task.id
-        // `start()` already resets a finished session before starting a new one.
+        // `start()` resets a finished session (which clears the previous link),
+        // so assign the new link after the state transition.
         if timer.phase == .idle || timer.phase == .finished {
             timer.start()
         }
+        timer.linkedTaskID = task.id
     }
 }
 

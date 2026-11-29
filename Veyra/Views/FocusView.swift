@@ -31,16 +31,35 @@ final class FocusTimerCenter: ObservableObject {
     @Published var mode: FocusMode = .pomodoro
     @Published private(set) var phase: FocusPhase = .idle
     @Published private(set) var isBreak = false
-    @Published var focusMinutes = 25
-    @Published var breakMinutes = 5
+    @Published var focusMinutes = 25 {
+        didSet { UserDefaults.standard.set(focusMinutes, forKey: SettingsKeys.focusPomodoroMinutes) }
+    }
+    @Published var breakMinutes = 5 {
+        didSet { UserDefaults.standard.set(breakMinutes, forKey: SettingsKeys.focusShortBreakMinutes) }
+    }
+    @Published var longBreakMinutes = 15 {
+        didSet { UserDefaults.standard.set(longBreakMinutes, forKey: SettingsKeys.focusLongBreakMinutes) }
+    }
     @Published var customMinutes = 25
     @Published var linkedTaskID: UUID?
-    @Published var autoStartBreak = true
+    @Published var autoStartBreak = true {
+        didSet { UserDefaults.standard.set(autoStartBreak, forKey: SettingsKeys.focusAutoStartBreak) }
+    }
     @Published private(set) var note = ""
     @Published private(set) var now = Date.now
     @Published var menuBarEnabled: Bool {
-        didSet { refreshMenuBar() }
+        didSet {
+            UserDefaults.standard.set(menuBarEnabled, forKey: SettingsKeys.focusMenuBar)
+            refreshMenuBar()
+        }
     }
+
+    /// Every fourth completed focus block earns a long break.
+    private var focusSessionsInCycle = 0
+    private var breakIsLong = false
+
+    /// The break length that applies to the current/next break.
+    var currentBreakMinutes: Int { breakIsLong ? longBreakMinutes : breakMinutes }
 
     private weak var store: ModuleStore?
     private var startedAt: Date?
@@ -51,7 +70,11 @@ final class FocusTimerCenter: ObservableObject {
     private var tickTask: Task<Void, Never>?
 
     private init() {
-        menuBarEnabled = UserDefaults.standard.bool(forKey: "veyra.focus.menuBar")
+        focusMinutes = SettingsStore.focusMinutes
+        breakMinutes = SettingsStore.shortBreakMinutes
+        longBreakMinutes = SettingsStore.longBreakMinutes
+        autoStartBreak = SettingsStore.autoStartBreak
+        menuBarEnabled = SettingsStore.focusMenuBarEnabled
     }
 
     // MARK: - Derived state
@@ -59,7 +82,7 @@ final class FocusTimerCenter: ObservableObject {
     var plannedDuration: TimeInterval {
         switch mode {
         case .pomodoro:
-            (isBreak ? Double(breakMinutes) : Double(focusMinutes)) * 60
+            (isBreak ? Double(currentBreakMinutes) : Double(focusMinutes)) * 60
         case .countdown:
             Double(customMinutes) * 60
         case .stopwatch:
@@ -159,6 +182,8 @@ final class FocusTimerCenter: ObservableObject {
         stopTicking()
         phase = .idle
         isBreak = false
+        breakIsLong = false
+        linkedTaskID = nil
         startedAt = nil
         sessionStartedAt = nil
         accumulated = 0
@@ -219,6 +244,8 @@ final class FocusTimerCenter: ObservableObject {
         let wasBreak = isBreak
 
         if mode == .pomodoro, !wasBreak, autoStartBreak {
+            focusSessionsInCycle += 1
+            breakIsLong = focusSessionsInCycle >= 4
             isBreak = true
             now = .now
             startedAt = now
@@ -229,6 +256,10 @@ final class FocusTimerCenter: ObservableObject {
             note = ""
             phase = .running
         } else {
+            if wasBreak && breakIsLong {
+                focusSessionsInCycle = 0
+            }
+            breakIsLong = false
             reset()
         }
         refreshMenuBar()
@@ -240,7 +271,7 @@ final class FocusTimerCenter: ObservableObject {
         let duration = elapsed
         guard duration >= 1 else { return }
         store.recordSession(
-            type: isBreak ? .shortBreak : .focus,
+            type: isBreak ? (breakIsLong ? .longBreak : .shortBreak) : .focus,
             taskID: linkedTaskID,
             startedAt: start,
             endedAt: now,

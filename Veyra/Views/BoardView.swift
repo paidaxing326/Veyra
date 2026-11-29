@@ -92,6 +92,8 @@ enum BoardColumnActions {
 /// Kanban view for a single list: one column per `SectionItem`, cards that can be
 /// dragged between columns (REQ-VIEW-003).
 struct BoardView: View {
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @EnvironmentObject private var model: AppModel
     let projectID: UUID
 
@@ -247,9 +249,9 @@ struct BoardView: View {
         } label: {
             VStack(spacing: 8) {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(VeyraFont.scaled(15, weight: .semibold))
                 Text("board.addColumn")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(VeyraFont.scaled(12, weight: .medium))
             }
             .foregroundStyle(.secondary)
             .frame(width: 220, height: 96)
@@ -316,7 +318,7 @@ private struct BoardColumnView: View {
 
                     if column.tasks.isEmpty {
                         Text("board.column.empty")
-                            .font(.system(size: 11))
+                            .font(VeyraFont.scaled(11))
                             .foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 18)
@@ -378,21 +380,21 @@ private struct BoardColumnView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text(column.title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(VeyraFont.scaled(12, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { onRename() }
 
             Text(column.tasks.count, format: .number)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .font(VeyraFont.scaled(11, weight: .medium).monospacedDigit())
                 .foregroundStyle(.tertiary)
 
             Spacer(minLength: 2)
 
             Button(action: onAddTask) {
                 Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(VeyraFont.scaled(10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 18, height: 18)
                     .contentShape(Rectangle())
@@ -426,7 +428,7 @@ private struct BoardColumnView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(VeyraFont.scaled(10, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .frame(width: 18, height: 18)
                     .contentShape(Rectangle())
@@ -467,7 +469,7 @@ private struct BoardCard: View {
                 }
 
                 Text(task.title)
-                    .font(.system(size: 12.5, weight: task.isCompleted ? .regular : .medium))
+                    .font(VeyraFont.scaled(12.5, weight: task.isCompleted ? .regular : .medium))
                     .strikethrough(task.isCompleted || task.status == .wontDo)
                     .foregroundStyle(
                         (task.isCompleted || task.status == .wontDo)
@@ -490,7 +492,7 @@ private struct BoardCard: View {
 
                     if task.tags.count > 2 {
                         Text("+\(task.tags.count - 2)")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(VeyraFont.scaled(9, weight: .medium))
                             .foregroundStyle(.tertiary)
                     }
 
@@ -572,9 +574,9 @@ private struct BoardDueLabel: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: isOverdue ? "exclamationmark.circle.fill" : "clock")
-                .font(.system(size: 8))
+                .font(VeyraFont.scaled(8))
             Text(dueDate.formatted(.dateTime.month(.abbreviated).day()))
-                .font(.system(size: 10, weight: .medium))
+                .font(VeyraFont.scaled(10, weight: .medium))
         }
         .foregroundStyle(isOverdue ? VeyraTheme.priorityHigh : Color.secondary)
     }
@@ -585,7 +587,7 @@ private struct BoardTagChip: View {
 
     var body: some View {
         Text("#\(tag)")
-            .font(.system(size: 9, weight: .medium))
+            .font(VeyraFont.scaled(9, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
@@ -626,11 +628,11 @@ private struct ColumnNameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title)
-                .font(.system(size: 18, weight: .semibold))
+                .font(VeyraFont.scaled(18, weight: .semibold))
 
             TextField("board.newColumn.placeholder", text: $name)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 14))
+                .font(VeyraFont.scaled(14))
                 .focused($focused)
                 .onSubmit(commit)
                 .accessibilityLabel(Text("board.newColumn.placeholder"))

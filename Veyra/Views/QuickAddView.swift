@@ -14,6 +14,11 @@ struct QuickAddView: View {
     @State private var projectID: UUID?
     @FocusState private var titleFocused: Bool
 
+    init() {
+        // REQ-SET-005: the default list preference seeds the Quick Add project chip.
+        _projectID = State(initialValue: SettingsStore.defaultListProjectID)
+    }
+
     private var canAdd: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -229,13 +234,19 @@ struct QuickAddView: View {
 
     private func addTask() {
         guard canAdd else { return }
+        let resolvedProjectID = projectID.flatMap { id in
+            model.projects.first(where: { $0.id == id })?.id
+        }
         model.addTask(
             title: title,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: hasDueDate ? dueDate : nil,
             isAllDay: isAllDay,
             priority: priority,
-            projectID: projectID
+            projectID: resolvedProjectID,
+            reminderOffsets: hasDueDate
+                ? SettingsStore.defaultReminderOffsets(isAllDay: isAllDay)
+                : []
         )
         dismiss()
     }

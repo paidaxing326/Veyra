@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TaskDetailView: View {
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @EnvironmentObject private var model: AppModel
     @Bindable var task: TaskItem
 
@@ -70,7 +72,7 @@ struct TaskDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 TextField("detail.title.placeholder", text: $draftTitle, axis: .vertical)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(VeyraFont.scaled(26, weight: .semibold))
                     .lineLimit(1...3)
                     .textFieldStyle(.plain)
                     .focused($titleFocused)
@@ -91,12 +93,12 @@ struct TaskDetailView: View {
                     Text(
                         String(
                             format: String(localized: "detail.completedOn.format"),
-                            task.completedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
+                            task.completedAt.map { VeyraDateFormatting.dateTime($0) } ?? ""
                         )
                     )
                     .foregroundStyle(.secondary)
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.green.opacity(0.12)))
@@ -114,9 +116,9 @@ struct TaskDetailView: View {
                         model.setWontDo(false, for: task)
                     }
                     .buttonStyle(.link)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(VeyraFont.scaled(11, weight: .medium))
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.06)))
@@ -124,7 +126,7 @@ struct TaskDetailView: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $draftNotes)
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
                     .frame(minHeight: 60)
                     .scrollContentBackground(.hidden)
                     .padding(8)
@@ -140,7 +142,7 @@ struct TaskDetailView: View {
 
                 if draftNotes.isEmpty {
                     Text("detail.notes.placeholder")
-                        .font(.system(size: 13))
+                        .font(VeyraFont.scaled(13))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 16)
                         .padding(.leading, 13)
@@ -163,7 +165,7 @@ struct TaskDetailView: View {
 
                     TextField("detail.tags.placeholder", text: $tagInput)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(VeyraFont.scaled(11))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Color.primary.opacity(0.05)))
@@ -203,10 +205,10 @@ struct TaskDetailView: View {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(name)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(VeyraFont.scaled(11, weight: .medium))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(VeyraFont.scaled(8, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 8)
@@ -230,10 +232,10 @@ struct TaskDetailView: View {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(VeyraTheme.priorityTitle(task.priority))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(VeyraFont.scaled(11, weight: .medium))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(VeyraFont.scaled(8, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 8)
@@ -251,14 +253,14 @@ struct TaskDetailView: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: task.isPinned ? "pin.fill" : "pin")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(VeyraFont.scaled(9, weight: .semibold))
                 if task.isPinned {
                     Text("detail.pinned")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(VeyraFont.scaled(11, weight: .medium))
                         .lineLimit(1)
                 } else {
                     Text("detail.pin")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(VeyraFont.scaled(11, weight: .medium))
                         .lineLimit(1)
                 }
             }
@@ -290,7 +292,7 @@ struct TaskDetailView: View {
                 }
             )) {
                 Text("detail.allDay")
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
             }
             .toggleStyle(.switch)
 
@@ -308,7 +310,7 @@ struct TaskDetailView: View {
                 .toggleStyle(.switch)
             } label: {
                 Text("detail.dueDate")
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
             }
 
             if task.dueDate != nil {
@@ -357,7 +359,7 @@ struct TaskDetailView: View {
                 .toggleStyle(.switch)
             } label: {
                 Text("detail.startDate")
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
             }
 
             if task.startDate != nil {
@@ -377,7 +379,7 @@ struct TaskDetailView: View {
 
             if let start = task.startDate, let due = task.dueDate, start > due {
                 Label("detail.warning.startAfterDue", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(VeyraFont.scaled(11, weight: .medium))
                     .foregroundStyle(VeyraTheme.priorityMedium)
             }
         }
@@ -415,7 +417,7 @@ struct TaskDetailView: View {
                     completedSubtasks,
                     subtasks.count
                 ))
-                .font(.system(size: 11).monospacedDigit())
+                .font(VeyraFont.scaled(11).monospacedDigit())
                 .foregroundStyle(.secondary)
             }
 
@@ -432,7 +434,7 @@ struct TaskDetailView: View {
                     }
 
                     Text(item.title)
-                        .font(.system(size: 13))
+                        .font(VeyraFont.scaled(13))
                         .strikethrough(item.isCompleted)
                         .foregroundStyle(item.isCompleted ? Color.secondary : Color.primary)
                         .lineLimit(2)
@@ -443,7 +445,7 @@ struct TaskDetailView: View {
                         model.deleteChecklistItem(item)
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(VeyraFont.scaled(9, weight: .semibold))
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
@@ -455,13 +457,13 @@ struct TaskDetailView: View {
             HStack(spacing: 8) {
                 TextField("detail.subtasks.add", text: $newSubtask)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
                     .focused($subtaskFocused)
                     .onSubmit(addSubtask)
 
                 Button(action: addSubtask) {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 16))
+                        .font(VeyraFont.scaled(16))
                         .foregroundStyle(VeyraTheme.accent)
                 }
                 .buttonStyle(.plain)
@@ -493,7 +495,7 @@ struct TaskDetailView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .semibold))
+                .font(VeyraFont.scaled(13, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -941,13 +943,13 @@ private struct RecurrenceEditor: View {
             if let rule {
                 Stepper(value: intervalBinding(rule), in: 1...365) {
                     Text(intervalLabel(rule))
-                        .font(.system(size: 13))
+                        .font(VeyraFont.scaled(13))
                 }
 
                 if rule.frequency == .weekly {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("recurrence.weekdays")
-                            .font(.system(size: 12))
+                            .font(VeyraFont.scaled(12))
                             .foregroundStyle(.secondary)
                         WeekdayPicker(selection: weekdayBinding)
                     }
@@ -962,7 +964,7 @@ private struct RecurrenceEditor: View {
                         .pickerStyle(.segmented)
 
                         Text("recurrence.monthDays")
-                            .font(.system(size: 12))
+                            .font(VeyraFont.scaled(12))
                             .foregroundStyle(.secondary)
                         MonthDayPicker(selection: monthDayBinding)
                             .disabled(monthlyMode == .weekday)
@@ -991,7 +993,7 @@ private struct RecurrenceEditor: View {
                     }
 
                     Text(rule.repeatFrom.localizedExplanation)
-                        .font(.system(size: 11))
+                        .font(VeyraFont.scaled(11))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1149,7 +1151,7 @@ private struct RecurrenceEditor: View {
                         format: String(localized: "recurrence.count.format"),
                         rule.count ?? 1
                     ))
-                    .font(.system(size: 13))
+                    .font(VeyraFont.scaled(13))
                 }
             }
 

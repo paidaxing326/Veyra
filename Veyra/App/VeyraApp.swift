@@ -7,8 +7,10 @@ struct VeyraApp: App {
     @StateObject private var model = AppModel()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    @AppStorage("veyra.appearance") private var appearance = "system"
-    @AppStorage("veyra.language") private var language = "system"
+    @AppStorage(SettingsKeys.appearance) private var appearance = "system"
+    @AppStorage(SettingsKeys.language) private var language = "system"
+    @AppStorage(SettingsKeys.notificationBadgeSource) private var badgeSource = "today"
+    @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
 
     private var colorScheme: ColorScheme? {
         switch appearance {
@@ -62,11 +64,19 @@ struct VeyraApp: App {
                 .modelContainer(model.container)
                 .preferredColorScheme(colorScheme)
                 .environment(\.locale, locale)
+                .tint(VeyraTheme.accent)
                 .onAppear {
                     NotificationRouter.model = model
                     NotificationRouter.consumePending()
+                    DockBadge.update(tasks: model.tasks)
                 }
                 .task { await model.syncReminders() }
+                .onChange(of: model.tasks.count) { _, _ in
+                    DockBadge.update(tasks: model.tasks)
+                }
+                .onChange(of: badgeSource) { _, _ in
+                    DockBadge.update(tasks: model.tasks)
+                }
         }
         .defaultSize(width: 1200, height: 780)
         .commands {
@@ -76,13 +86,13 @@ struct VeyraApp: App {
                 Button(undoTitle) {
                     model.undo()
                 }
-                .keyboardShortcut("z", modifiers: .command)
+                .veyraShortcut("edit.undo", default: "cmd+z", revision: shortcutRevision)
                 .disabled(!model.canUndo)
 
                 Button(redoTitle) {
                     model.redo()
                 }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .veyraShortcut("edit.redo", default: "cmd+shift+z", revision: shortcutRevision)
                 .disabled(!model.canRedo)
             }
 
@@ -90,17 +100,17 @@ struct VeyraApp: App {
                 Button("action.newTask") {
                     model.showingNewTask = true
                 }
-                .keyboardShortcut("n", modifiers: .command)
+                .veyraShortcut("task.newTask", default: "cmd+n", revision: shortcutRevision)
 
                 Button("toolbar.calendar") {
                     model.showingCalendar.toggle()
                 }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .veyraShortcut("global.toggleCalendar", default: "cmd+shift+c", revision: shortcutRevision)
 
                 Button(wontDoTitle) {
                     toggleSelectedWontDo()
                 }
-                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .veyraShortcut("task.wontDo", default: "cmd+shift+w", revision: shortcutRevision)
                 .disabled(model.selectedTask == nil)
 
                 Divider()
@@ -108,7 +118,7 @@ struct VeyraApp: App {
                 Button("action.delete") {
                     model.deleteSelectedTask()
                 }
-                .keyboardShortcut(.delete, modifiers: .command)
+                .veyraShortcut("task.deleteTask", default: "cmd+delete", revision: shortcutRevision)
                 .disabled(model.selectedTask == nil)
             }
 
@@ -123,18 +133,18 @@ struct VeyraApp: App {
                         forKey: key
                     )
                 }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .veyraShortcut("global.toggleSidebar", default: "cmd+shift+s", revision: shortcutRevision)
             }
 
             CommandGroup(after: .sidebar) {
                 Button("sidebar.inbox") { model.selection = .inbox }
-                    .keyboardShortcut("1", modifiers: .command)
+                    .veyraShortcut("navigation.inbox", default: "cmd+1", revision: shortcutRevision)
                 Button("sidebar.today") { model.selection = .today }
-                    .keyboardShortcut("2", modifiers: .command)
+                    .veyraShortcut("navigation.today", default: "cmd+2", revision: shortcutRevision)
                 Button("sidebar.upcoming") { model.selection = .upcoming }
-                    .keyboardShortcut("3", modifiers: .command)
+                    .veyraShortcut("navigation.upcoming", default: "cmd+3", revision: shortcutRevision)
                 Button("sidebar.all") { model.selection = .all }
-                    .keyboardShortcut("4", modifiers: .command)
+                    .veyraShortcut("navigation.all", default: "cmd+4", revision: shortcutRevision)
             }
 
             CommandGroup(after: .textEditing) {
@@ -142,7 +152,7 @@ struct VeyraApp: App {
                     model.showingCalendar = false
                     model.searchFocusRequest += 1
                 }
-                .keyboardShortcut("f", modifiers: .command)
+                .veyraShortcut("global.search", default: "cmd+f", revision: shortcutRevision)
             }
         }
 

@@ -91,7 +91,7 @@ final class ModuleStore: ObservableObject {
         frequency: HabitFrequency = .daily,
         daysOfWeek: [Int] = [],
         interval: Int = 1,
-        targetCount: Int = 1,
+        targetCount: Int = SettingsStore.habitDailyGoal,
         startDate: Date = .now,
         reminderMinutes: Int? = nil
     ) -> HabitItem {

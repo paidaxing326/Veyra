@@ -14,7 +14,8 @@ import UserNotifications
 final class ReminderService {
     static let shared = ReminderService()
 
-    /// Hour used as the base time for all-day reminders (09:00 local).
+    /// Legacy default hour for all-day reminders (09:00 local). The actual value
+    /// comes from `veyra.settings.notification.allDayMinutes`.
     static let allDayHour = 9
 
     private let center = UNUserNotificationCenter.current()
@@ -65,8 +66,9 @@ final class ReminderService {
         let anchor: Date
         if isAllDay {
             var components = calendar.dateComponents([.year, .month, .day], from: dueDate)
-            components.hour = allDayHour
-            components.minute = 0
+            let configuredMinutes = SettingsStore.allDayReminderMinutes
+            components.hour = configuredMinutes / 60
+            components.minute = configuredMinutes % 60
             components.second = 0
             anchor = calendar.date(from: components) ?? dueDate
         } else {
@@ -130,8 +132,16 @@ final class ReminderService {
         occurrenceIndex: Int,
         legacyIdentifier: Bool
     ) async {
-        let uniqueOffsets = Array(Set(offsets.filter { $0 >= 0 })).sorted()
         let base = baseIdentifier(taskID: taskID, occurrenceIndex: occurrenceIndex)
+
+        // Style "none" is an explicit opt-out: nothing is scheduled and any
+        // previously pending request for this occurrence is cleared.
+        guard SettingsStore.notificationStyle != .none else {
+            await removePending(forBase: base)
+            return
+        }
+
+        let uniqueOffsets = Array(Set(offsets.filter { $0 >= 0 })).sorted()
         await removePending(forBase: base)
 
         guard !uniqueOffsets.isEmpty else { return }
@@ -148,7 +158,7 @@ final class ReminderService {
             content.body = String(
                 localized: "notification.body \(dueDate.formatted(date: .abbreviated, time: .omitted))"
             )
-            content.sound = .default
+            content.sound = SettingsStore.notificationSoundEnabled ? .default : nil
             content.userInfo = [
                 "taskID": taskID.uuidString,
                 "occurrenceIndex": occurrenceIndex,
@@ -166,6 +176,34 @@ final class ReminderService {
             let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
             try? await center.add(request)
             scheduledIdentifiers[base, default: []].insert(identifier)
+        }
+    }
+
+    /// Sends a one-shot notification so the user can verify permission and style.
+    /// Returns `false` when the system rejects it (for example no permission).
+    func scheduleTest() async -> Bool {
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized
+                || settings.authorizationStatus == .provisional else {
+            return false
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "settings.notifications.test.title")
+        content.body = String(localized: "settings.notifications.test.body")
+        content.sound = SettingsStore.notificationSoundEnabled ? .default : nil
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "veyra.test.\(UUID().uuidString)",
+            content: content,
+            trigger: trigger
+        )
+        do {
+            try await center.add(request)
+            return true
+        } catch {
+            return false
         }
     }
 

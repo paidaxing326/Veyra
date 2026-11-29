@@ -3,6 +3,8 @@ import AppKit
 
 struct TaskListView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 
@@ -119,7 +121,7 @@ struct TaskListView: View {
                     // so the big empty-state illustration must not sit on top of them.
                     if showsSectionGroups && displayedTasks.isEmpty {
                         Text(String(localized: "task.empty.title"))
-                            .font(.system(size: 12))
+                            .font(VeyraFont.scaled(12))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 24)
@@ -262,7 +264,10 @@ struct TaskListView: View {
             dueDate: context.dueDate,
             isAllDay: context.isAllDay,
             projectID: context.projectID,
-            tags: context.tags
+            tags: context.tags,
+            reminderOffsets: context.dueDate == nil
+                ? []
+                : SettingsStore.defaultReminderOffsets(isAllDay: context.isAllDay)
         )
     }
 
@@ -351,10 +356,10 @@ struct TaskListView: View {
     private var batchBar: some View {
         HStack(spacing: 10) {
             Text(verbatim: "\(selectedIDs.count)")
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .font(VeyraFont.scaled(12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(VeyraTheme.accent)
             Text(VeyraL10n.text("task.batch.selected", en: "selected", zh: "项已选"))
-                .font(.system(size: 12))
+                .font(VeyraFont.scaled(12))
                 .foregroundStyle(.secondary)
 
             Spacer()
@@ -367,7 +372,7 @@ struct TaskListView: View {
                     VeyraL10n.text("task.batch.complete", en: "Complete", zh: "完成"),
                     systemImage: "checkmark.circle"
                 )
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -389,7 +394,7 @@ struct TaskListView: View {
                     VeyraL10n.text("task.batch.move", en: "Move", zh: "移动"),
                     systemImage: "folder"
                 )
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
             }
             .menuStyle(.borderedButton)
             .controlSize(.small)
@@ -402,7 +407,7 @@ struct TaskListView: View {
                     VeyraL10n.text("action.delete", en: "Delete", zh: "删除"),
                     systemImage: "trash"
                 )
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -411,7 +416,7 @@ struct TaskListView: View {
                 clearSelection()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(VeyraFont.scaled(10, weight: .semibold))
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
@@ -528,12 +533,12 @@ struct TaskListView: View {
     private var searchField: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
+                .font(VeyraFont.scaled(11))
                 .foregroundStyle(.secondary)
 
             TextField("task.search.prompt", text: $model.searchText)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(VeyraFont.scaled(12))
                 .focused($searchFocused)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(Text("toolbar.search"))
@@ -544,7 +549,7 @@ struct TaskListView: View {
                     model.searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
+                        .font(VeyraFont.scaled(11))
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
@@ -670,13 +675,13 @@ private struct InlineAddTaskRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "plus.circle")
-                .font(.system(size: 14, weight: .medium))
+                .font(VeyraFont.scaled(14, weight: .medium))
                 .foregroundStyle(focused ? VeyraTheme.accent : Color.secondary)
                 .frame(width: 18)
 
             TextField("task.inlineAdd.placeholder", text: $title)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(VeyraFont.scaled(13))
                 .layoutPriority(1)
                 .focused($focused)
                 .onSubmit(submit)
@@ -688,7 +693,7 @@ private struct InlineAddTaskRow: View {
                     title = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
+                        .font(VeyraFont.scaled(11))
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
@@ -697,7 +702,7 @@ private struct InlineAddTaskRow: View {
 
             if !context.label.isEmpty {
                 Text(context.label)
-                    .font(.system(size: 10))
+                    .font(VeyraFont.scaled(10))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .padding(.leading, 2)
@@ -945,21 +950,21 @@ struct TaskRowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(task.title)
-                        .font(.system(size: 13.5, weight: isTerminal ? .regular : (isMarked ? .semibold : .medium)))
+                        .font(VeyraFont.scaled(13.5, weight: isTerminal ? .regular : (isMarked ? .semibold : .medium)))
                         .strikethrough(isTerminal)
                         .foregroundStyle(isTerminal ? Color.secondary : Color.primary)
                         .lineLimit(2)
 
                     if task.isPinned {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
+                            .font(VeyraFont.scaled(9))
                             .foregroundStyle(VeyraTheme.accent)
                             .accessibilityLabel(Text("task.pinned"))
                     }
 
                     if task.recurrenceRule != nil {
                         Image(systemName: "repeat")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(VeyraFont.scaled(9, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .accessibilityLabel(Text("task.repeat"))
                     }
@@ -984,7 +989,7 @@ struct TaskRowView: View {
 
                     if task.tags.count > 1 {
                         Text("+\(task.tags.count - 1)")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(VeyraFont.scaled(10, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1076,7 +1081,7 @@ struct TaskRowView: View {
                 }
             } label: {
                 Image(systemName: "folder")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
@@ -1096,7 +1101,7 @@ struct TaskRowView: View {
     private var accessibilityText: String {
         var parts = [task.title]
         if let dueDate = task.dueDate {
-            parts.append(dueDate.formatted(date: .abbreviated, time: .shortened))
+            parts.append(VeyraDateFormatting.dateTime(dueDate))
         }
         if task.priority > 0 {
             parts.append(VeyraTheme.priorityTitle(task.priority))
@@ -1135,9 +1140,9 @@ private struct DueChip: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: isOverdue ? "exclamationmark.circle.fill" : "clock")
-                .font(.system(size: 9))
+                .font(VeyraFont.scaled(9))
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -1165,7 +1170,7 @@ private struct PriorityChip: View {
                 .fill(color)
                 .frame(width: 5, height: 5)
             Text(VeyraTheme.priorityTitle(priority))
-                .font(.system(size: 10, weight: .medium))
+                .font(VeyraFont.scaled(10, weight: .medium))
                 .lineLimit(1)
         }
         .padding(.horizontal, 6)
@@ -1185,7 +1190,7 @@ private struct ProjectChip: View {
                 .fill(color)
                 .frame(width: 6, height: 6)
             Text(project.name)
-                .font(.system(size: 10))
+                .font(VeyraFont.scaled(10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -1201,7 +1206,7 @@ private struct TagChip: View {
     var body: some View {
         let color = VeyraTheme.tagColor(tag)
         Text("#\(tag)")
-            .font(.system(size: 10, weight: .medium))
+            .font(VeyraFont.scaled(10, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
@@ -1340,11 +1345,11 @@ struct TrashView: View {
     private var trashBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "trash")
-                .font(.system(size: 12, weight: .medium))
+                .font(VeyraFont.scaled(12, weight: .medium))
                 .foregroundStyle(.secondary)
 
             Text(VeyraL10n.text("trash.retention", en: "Tasks stay here until you delete them forever.", zh: "任务会保留在这里，直到你永久删除。"))
-                .font(.system(size: 11))
+                .font(VeyraFont.scaled(11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
@@ -1367,14 +1372,14 @@ private struct TrashRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "trash")
-                .font(.system(size: 11))
+                .font(VeyraFont.scaled(11))
                 .foregroundStyle(.secondary)
                 .frame(width: 20, height: 20)
                 .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(VeyraFont.scaled(13.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .strikethrough()
                     .lineLimit(2)
@@ -1383,10 +1388,10 @@ private struct TrashRow: View {
                     Text(
                         String(
                             format: String(localized: "trash.deletedOn.format"),
-                            deleted.formatted(date: .abbreviated, time: .shortened)
+                            VeyraDateFormatting.dateTime(deleted)
                         )
                     )
-                    .font(.system(size: 11))
+                    .font(VeyraFont.scaled(11))
                     .foregroundStyle(.tertiary)
                 }
             }
@@ -1403,7 +1408,7 @@ private struct TrashRow: View {
                 onDeleteForever()
             } label: {
                 Image(systemName: "xmark.bin")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -1586,17 +1591,17 @@ private struct TaskListSectionGroupView: View {
         Button(action: onToggle) {
             HStack(spacing: 6) {
                 Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(VeyraFont.scaled(9, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 12)
 
                 Text(group.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(VeyraFont.scaled(12, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
                 Text("\(group.count)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(VeyraFont.scaled(11, weight: .medium).monospacedDigit())
                     .foregroundStyle(.tertiary)
 
                 Spacer(minLength: 0)

@@ -18,6 +18,8 @@ enum VeyraRadius {
     static let small: CGFloat = 8
     static let control: CGFloat = 10
     static let card: CGFloat = 16
+    /// Settings grouping cards use the flatter 12pt radius (REQ-SET-001).
+    static let settingsCard: CGFloat = 12
     static let large: CGFloat = 20
 }
 
@@ -25,9 +27,14 @@ enum VeyraRadius {
 
 enum VeyraTheme {
     // Accent
-    static let accent = Color.veyraAccent
-    static let accentStrong = Color.veyraAccentStrong
-    static let accentSoft = Color.veyraAccentSoft
+    //
+    // Computed so the six-colour accent preference takes effect everywhere the
+    // design system is used (REQ-SET-002). The values are read from
+    // `UserDefaults` on each access; views that need to redraw immediately when
+    // the preference changes subscribe to the same key through `@AppStorage`.
+    static var accent: Color { SettingsStore.accentPalette.color }
+    static var accentStrong: Color { accent }
+    static var accentSoft: Color { accent.opacity(0.12) }
 
     // Surfaces
     static let windowBackground = Color.veyraWindowBackground
@@ -95,6 +102,20 @@ private func srgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor 
     NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
 }
 
+// MARK: - Type scale
+
+/// All fixed-size text in the list, detail and calendar surfaces goes through
+/// this helper so the Small / Standard / Large preference can rescale it.
+enum VeyraFont {
+    static func scaled(
+        _ size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default
+    ) -> Font {
+        .system(size: size * SettingsStore.fontScale, weight: weight, design: design)
+    }
+}
+
 extension Color {
     /// Indigo `#5B5BD6`, brightened slightly in dark mode for contrast.
     static let veyraAccent = adaptiveColor(
@@ -142,6 +163,14 @@ extension Color {
         light: srgb(0.145, 0.470, 0.780),
         dark: srgb(0.380, 0.720, 0.980)
     )
+
+    /// Builds a light/dark adaptive colour from two hex values.
+    static func veyraAdaptive(lightHex: String, darkHex: String) -> Color {
+        adaptiveColor(
+            light: NSColor(Color(hex: lightHex) ?? .accentColor),
+            dark: NSColor(Color(hex: darkHex) ?? .accentColor)
+        )
+    }
 
     init?(hex: String) {
         var value = hex.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -20,6 +20,10 @@ struct TaskListView: View {
     @State private var selectedIDs: Set<UUID> = []
     @State private var anchorIndex: Int?
     @State private var pendingBatchDeletion = false
+    /// IMP-05/06 "Print Task List" options panel.
+    @State private var showingPrintOptions = false
+    /// IMP-11 "Share Task" panel.
+    @State private var showingShareSheet = false
     /// The synthetic "Ungrouped" bucket has no `SectionItem` row to persist its
     /// collapse state on, so it lives in `UserDefaults` keyed by list.
     @State private var ungroupedCollapsed = false
@@ -56,6 +60,51 @@ struct TaskListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 sortMenu
+            }
+
+            // IMP-05/06: print the list exactly as it is on screen — the current list,
+            // filter and "Show Completed" state included.
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingPrintOptions = true
+                } label: {
+                    Label(
+                        VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"),
+                        systemImage: "printer"
+                    )
+                }
+                .help(VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"))
+                .disabled(displayedTasks.isEmpty)
+                .accessibilityLabel(
+                    Text(VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"))
+                )
+            }
+
+            // IMP-11: share the selected task as text or as a rendered image.
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingShareSheet = true
+                } label: {
+                    Label(
+                        VeyraL10n.text("share.title", en: "Share Task", zh: "分享任务"),
+                        systemImage: "square.and.arrow.up"
+                    )
+                }
+                .help(VeyraL10n.text("share.title", en: "Share Task", zh: "分享任务"))
+                .disabled(model.selectedTask == nil)
+                .accessibilityLabel(
+                    Text(VeyraL10n.text("share.title", en: "Share Task", zh: "分享任务"))
+                )
+            }
+        }
+        .sheet(isPresented: $showingPrintOptions) {
+            TaskListPrintOptionSheet()
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $showingShareSheet) {
+            if let task = model.selectedTask {
+                TaskShareSheet(task: task, checklist: model.subtasks(of: task))
+                    .environmentObject(model)
             }
         }
         .onAppear {
@@ -884,6 +933,45 @@ private struct TaskRowMenu: View {
                     ? VeyraL10n.text("task.unpin", en: "Unpin", zh: "取消置顶")
                     : VeyraL10n.text("detail.pin", en: "Pin", zh: "置顶"),
                 systemImage: task.isPinned ? "pin.slash" : "pin"
+            )
+        }
+
+        // IMP-11: share straight from the row. A submenu keeps the system share
+        // picker one step away without presenting a sheet from a context menu, which
+        // SwiftUI does not keep alive long enough to present anything.
+        Menu {
+            Button {
+                model.share(task: task, as: .text, format: .markdown)
+            } label: {
+                Label(
+                    VeyraL10n.text("share.menu.text.markdown", en: "Markdown", zh: "Markdown"),
+                    systemImage: "doc.text"
+                )
+            }
+
+            Button {
+                model.share(task: task, as: .text, format: .plainText)
+            } label: {
+                Label(
+                    VeyraL10n.text("share.menu.text.plain", en: "Plain Text", zh: "纯文本"),
+                    systemImage: "doc.plaintext"
+                )
+            }
+
+            Divider()
+
+            Button {
+                model.share(task: task, as: .image)
+            } label: {
+                Label(
+                    VeyraL10n.text("share.menu.image", en: "Image", zh: "图片"),
+                    systemImage: "photo"
+                )
+            }
+        } label: {
+            Label(
+                VeyraL10n.text("share.menu", en: "Share…", zh: "分享…"),
+                systemImage: "square.and.arrow.up"
             )
         }
 

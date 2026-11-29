@@ -327,7 +327,9 @@ enum TaskPrintDocument {
                 string: meta + "\n",
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11),
-                    .foregroundColor: NSColor.secondaryLabelColor,
+                    // Fixed, not `secondaryLabelColor`: that resolves to white in dark
+                    // mode, and a printed page always has a white background.
+                    .foregroundColor: NSColor.gray,
                     .paragraphStyle: metaParagraph
                 ]
             ))
@@ -661,5 +663,62 @@ extension AppModel {
 
         addTag(trimmed, to: task)
         return true
+    }
+}
+
+// MARK: - Share (IMP-11)
+
+extension AppModel {
+    /// The task's subtasks in display order.
+    func subtasks(of task: TaskItem) -> [ChecklistItem] {
+        checklistItems
+            .filter { $0.taskID == task.id }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    /// IMP-11 entry point: builds the share payload and shows the system share sheet.
+    ///
+    /// Returns `false` when nothing could be shared — no window to anchor the popover
+    /// to, or a PNG that failed to render. Callers surface that instead of silently
+    /// doing nothing.
+    @discardableResult
+    func share(
+        task: TaskItem,
+        as kind: TaskShareKind,
+        format: TaskExportFormat = .markdown,
+        from view: NSView? = nil
+    ) -> Bool {
+        let items = subtasks(of: task)
+
+        switch kind {
+        case .text:
+            let text = TaskShareService.text(for: task, checklist: items, format: format)
+            let payload = TaskSharePayload.text(
+                text,
+                filename: TaskShareService.filename(for: task, format: format)
+            )
+            return TaskShareService.share(payload: payload, from: view)
+
+        case .image:
+            guard let data = TaskShareService.pngData(for: task, checklist: items) else {
+                return false
+            }
+            let payload = TaskSharePayload.image(
+                data,
+                filename: TaskShareService.imageFilename(for: task)
+            )
+            return TaskShareService.share(payload: payload, from: view)
+        }
+    }
+
+    /// Shares the task the user is looking at, if there is one.
+    @discardableResult
+    func shareSelectedTask(
+        as kind: TaskShareKind,
+        format: TaskExportFormat = .markdown,
+        from view: NSView? = nil
+    ) -> Bool {
+        guard let task = selectedTask else { return false }
+        return share(task: task, as: kind, format: format, from: view)
     }
 }

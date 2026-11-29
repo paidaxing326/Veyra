@@ -66,6 +66,12 @@ struct VeyraApp: App {
                     NotificationRouter.model = model
                     NotificationRouter.consumePending()
                 }
+                // REQ-IMP-001: `veyra://add?title=…` prefills Quick Add and
+                // `veyra://task/<uuid>` opens a task. The scheme has to be registered
+                // in the app's Info.plist for macOS to route a link here at all.
+                .onOpenURL { url in
+                    model.handle(url: url)
+                }
                 .task { await model.syncReminders() }
         }
         .defaultSize(width: 1200, height: 780)

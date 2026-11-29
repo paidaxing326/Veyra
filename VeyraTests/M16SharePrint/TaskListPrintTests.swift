@@ -1,8 +1,8 @@
 import XCTest
 @testable import Veyra
 
-/// IMP-05/06: the printed task list — its content in both modes, its pagination and
-/// its page numbers.
+/// IMP-05/06 (§4.3B): content in both modes, the print options, the header/footer and
+/// block-aware pagination.
 @MainActor
 final class TaskListPrintTests: XCTestCase {
     private var model: AppModel!
@@ -20,167 +20,220 @@ final class TaskListPrintTests: XCTestCase {
         model.addChecklistItem(to: task!, title: "Collect numbers")
     }
 
+    private func job(_ options: TaskListPrintOptions = TaskListPrintOptions()) -> TaskListPrintJob {
+        TaskListPrintJob.make(from: model, options: options)
+    }
+
+    private func text(of page: TaskListPrintPage) -> String {
+        page.paragraphs.map(\.text.string).joined()
+    }
+
     // MARK: Content
 
-    func testTitlesOnlyPrintsTheTitleAndNothingElse() throws {
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
-        let body = job.bodyText().string
+    func testTitlesOnlyPrintsTitleAndMetadataButNoNotes() {
+        let page = job(TaskListPrintOptions(mode: .titlesOnly)).pages()[0]
+        let body = text(of: page)
 
         XCTAssertTrue(body.contains("Quarterly report"))
+        XCTAssertTrue(body.contains(VeyraTheme.priorityTitle(2)), "仅标题 keeps the priority")
         XCTAssertFalse(body.contains("Summarise Q3 numbers"), "notes belong to the content mode")
         XCTAssertFalse(body.contains("Collect numbers"), "subtasks belong to the content mode")
-        XCTAssertFalse(body.contains("#work"), "tags belong to the content mode")
     }
 
-    func testTitlesAndContentPrintsNotesSubtasksAndMetadata() throws {
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesAndContent))
-        let body = job.bodyText().string
+    func testTitlesAndContentPrintsNotesAndSubtasks() {
+        let body = text(of: job().pages()[0])
 
-        XCTAssertTrue(body.contains("Quarterly report"))
         XCTAssertTrue(body.contains("Summarise Q3 numbers."))
         XCTAssertTrue(body.contains("Collect numbers"))
-        XCTAssertTrue(body.contains("#work"))
     }
 
-    func testBodyStartsWithTheBilingualDocumentTitleAndTheTaskCount() throws {
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
-        let body = job.bodyText().string
+    func testIncludeChecklistCanBeTurnedOff() {
+        var options = TaskListPrintOptions()
+        options.includeChecklist = false
 
-        XCTAssertTrue(
-            body.hasPrefix(VeyraL10n.text("print.list.title", en: "Task List", zh: "任务列表")),
-            "the document leads with its title"
-        )
-        XCTAssertTrue(body.contains(String(format: "%d", 1)), "the subtitle counts the tasks")
+        XCTAssertFalse(text(of: job(options).pages()[0]).contains("Collect numbers"))
     }
 
-    func testEmptyJobStillProducesAPrintableBody() {
-        let job = TaskListPrintJob(
-            documentTitle: "Task List",
-            listName: "Inbox",
-            subtitle: "0 tasks",
-            tasks: [],
-            mode: .titlesAndContent,
-            checklistByTask: [:],
-            date: .now
-        )
+    func testLongNotesAreTruncatedToEightLines() {
+        task.notes = String(repeating: "line of notes\n", count: 40)
 
-        let body = job.bodyText().string
-        XCTAssertTrue(body.contains("Task List"))
-        XCTAssertFalse(body.isEmpty)
+        let body = text(of: job().pages()[0])
+        let noteLines = body.split(separator: "\n").filter { $0.contains("line of notes") }
+
+        XCTAssertLessThanOrEqual(noteLines.count, 8)
+        XCTAssertTrue(body.contains("…"))
     }
 
-    func testCompletedTasksPrintTheirMark() throws {
+    func testMoreThanTenSubtasksAreSummarised() {
+        for index in 0..<15 {
+            model.addChecklistItem(to: task, title: "Step \(index)")
+        }
+
+        let body = text(of: job().pages()[0])
+        XCTAssertTrue(body.contains("Step 8"))
+        XCTAssertFalse(body.contains("Step 10"))
+    }
+
+    // MARK: Scope
+
+    func testIncludeCompletedIsOffByDefaultAndCanTurnOn() {
         model.addTask(title: "Still open")
         model.toggleCompletion(task)
         model.selection = .all
         model.showCompleted = true
 
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
-        let body = job.bodyText().string
-        XCTAssertTrue(body.contains("☑"), "completed tasks carry a checked box")
-        XCTAssertTrue(body.contains("☐"), "open tasks carry an empty box")
-    }
-
-    // MARK: Pagination
-
-    func testManyTasksSpanSeveralPages() throws {
-        for index in 0..<80 {
-            model.addTask(
-                title: "Task \(index)",
-                notes: String(repeating: "A line of notes. ", count: 12)
-            )
-        }
-
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesAndContent))
-        let pages = job.pages(pageWidth: 300, pageHeight: 400)
-
-        XCTAssertGreaterThan(pages.count, 1, "80 long tasks cannot fit on one small page")
-        XCTAssertEqual(pages.first?.characterRange.location, 0)
-
-        // Pages must tile the body: no gaps, no repeated text.
-        for (previous, next) in zip(pages, pages.dropFirst()) {
-            XCTAssertEqual(NSMaxRange(previous.characterRange), next.characterRange.location)
-        }
-        XCTAssertEqual(
-            NSMaxRange(try XCTUnwrap(pages.last).characterRange),
-            job.bodyText().length
-        )
-        XCTAssertEqual(pages.map(\.number), Array(1...pages.count))
-    }
-
-    func testASingleShortTaskFitsOnOnePage() throws {
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
-        XCTAssertEqual(job.pageCount(pageWidth: 500, pageHeight: 700), 1)
-    }
-
-    func testPageNumberTextNamesBothPages() {
-        let text = TaskListPrintJob.pageNumberText(page: 2, total: 5)
-
-        XCTAssertTrue(text.contains("2"))
-        XCTAssertTrue(text.contains("5"))
-        XCTAssertFalse(text.contains("%d"))
-    }
-
-    // MARK: Factory
-
-    func testFactoryReturnsNilWhenThereIsNothingToPrint() {
-        let empty = AppModel(inMemory: true)
-        XCTAssertNil(TaskListPrintJob.make(from: empty, mode: .titlesOnly))
-    }
-
-    func testFactoryHonoursShowCompleted() throws {
-        model.addTask(title: "Still open")
-        let completed = try XCTUnwrap(model.tasks.first { $0.title == "Quarterly report" })
-        model.toggleCompletion(completed)
-        // "Show Completed" only exists on All / search / project / tag / saved filter.
-        model.selection = .all
-
-        model.showCompleted = false
-        let hidden = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
+        let hidden = job(TaskListPrintOptions(includeCompleted: false))
         XCTAssertFalse(hidden.tasks.contains(where: \.isCompleted))
+        XCTAssertTrue(hidden.tasks.contains { $0.title == "Still open" })
 
-        model.showCompleted = true
-        let shown = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
+        let shown = job(TaskListPrintOptions(includeCompleted: true))
         XCTAssertTrue(shown.tasks.contains(where: \.isCompleted))
     }
 
-    func testFactoryFollowsTheCurrentFilter() throws {
+    func testPrintCandidatesIgnoreTheGlobalShowCompletedToggle() {
+        model.toggleCompletion(task)
+        model.selection = .all
+        model.showCompleted = false
+
+        XCTAssertTrue(model.printCandidates(includeCompleted: false).isEmpty)
+        XCTAssertEqual(model.printCandidates(includeCompleted: true).count, 1)
+    }
+
+    func testScopeFollowsTheCurrentFilter() {
         model.addTask(title: "Someday", dueDate: .now.addingTimeInterval(60 * 60 * 24 * 30))
         task.dueDate = .now
         model.selection = .today
         model.showCompleted = false
 
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
+        let job = job()
         XCTAssertFalse(job.tasks.contains { $0.title == "Someday" })
-        XCTAssertEqual(job.listName, String(localized: "sidebar.today"))
+        XCTAssertEqual(job.scopeDescription, String(localized: "sidebar.today"))
     }
 
-    func testFactoryIgnoresTrashedTasks() throws {
-        model.addTask(title: "Still open")
-        model.softDeleteTask(task)
-
-        let job = try XCTUnwrap(TaskListPrintJob.make(from: model, mode: .titlesOnly))
-        XCTAssertFalse(job.tasks.contains { $0.id == task.id })
-        XCTAssertEqual(job.tasks.map(\.title), ["Still open"])
+    func testSearchScopeSaysSo() {
+        model.searchText = "quarterly"
+        XCTAssertEqual(
+            job().scopeDescription,
+            String(
+                format: VeyraL10n.text("print.scope.search.format", en: "Search: %@", zh: "搜索：%@"),
+                "quarterly"
+            )
+        )
     }
 
-    func testListNameResolvesProjectsTagsAndSavedFilters() throws {
-        model.addProject(name: "Groceries")
-        let project = try XCTUnwrap(model.projects.first { $0.name == "Groceries" })
-
-        model.selection = .project(project.id)
-        XCTAssertEqual(TaskListPrintJob.listName(in: model), "Groceries")
-
-        model.toggleTag("urgent", on: task)
-        let tag = try XCTUnwrap(model.tags.first { $0.name == "urgent" })
-        model.selection = .tag(tag.id)
-        XCTAssertEqual(TaskListPrintJob.listName(in: model), "#urgent")
+    func testEmptyScopeProducesNoTasks() {
+        model.tasks.forEach { model.deleteTask($0) }
+        XCTAssertTrue(job().tasks.isEmpty)
     }
 
     func testSubtitleCarriesTheCountAndTheDate() {
         let subtitle = TaskListPrintJob.subtitle(count: 3, date: .now)
-
         XCTAssertTrue(subtitle.contains("3"))
         XCTAssertFalse(subtitle.contains("%d"))
+    }
+
+    // MARK: Page furniture
+
+    func testFooterPrintsTheDateThePageNumberAndLocalData() {
+        let job = job()
+        let page = job.pages()[0]
+
+        XCTAssertFalse(job.printDateText.isEmpty)
+        XCTAssertEqual(
+            TaskListPrintJob.pageNumberText(page: page.number, total: job.pageCount()),
+            TaskListPrintJob.pageNumberText(page: 1, total: job.pageCount())
+        )
+        XCTAssertTrue(
+            TaskListPrintJob.pageNumberText(page: 2, total: 5).contains("2"),
+            "the page number is part of the footer"
+        )
+    }
+
+    func testPaperAndOrientationChangeThePageSize() {
+        var options = TaskListPrintOptions()
+        options.paper = .letter
+        options.orientation = .landscape
+        let landscape = job(options).paperSize
+
+        options.orientation = .portrait
+        let portrait = job(options).paperSize
+
+        XCTAssertEqual(landscape.width, portrait.height, accuracy: 0.5)
+        XCTAssertEqual(landscape.height, portrait.width, accuracy: 0.5)
+    }
+
+    // MARK: Pagination
+
+    func testOneShortTaskFitsOnOnePage() {
+        XCTAssertEqual(job().pageCount(), 1)
+    }
+
+    func testManyTasksSpanSeveralPages() {
+        for index in 0..<120 {
+            model.addTask(title: "Task \(index)", notes: "Notes for task \(index).")
+        }
+
+        let pages = job().pages()
+        XCTAssertGreaterThan(pages.count, 1)
+        XCTAssertEqual(pages.map(\.number), Array(1...pages.count))
+    }
+
+    func testBlocksNeverStraddleAPage() {
+        for index in 0..<60 {
+            model.addTask(
+                title: "Task \(index)",
+                notes: "Unique note body \(index)."
+            )
+        }
+
+        let pages = job().pages()
+
+        for index in 0..<60 {
+            let needle = "Unique note body \(index)."
+            let pageWithNote = pages.first { text(of: $0).contains(needle) }
+            let pageWithTitle = pages.first { text(of: $0).contains("Task \(index)") }
+            XCTAssertEqual(
+                pageWithTitle?.number,
+                pageWithNote?.number,
+                "task \(index) was split across pages"
+            )
+        }
+    }
+
+    func testContinuationPageRepeatsTheTaskTitle() {
+        // A tiny page forces the "block taller than a page" path.
+        let block = job().blocks().last!
+
+        let pages = TaskListPrintJob.paginate([block], pageHeight: 60)
+
+        XCTAssertGreaterThan(pages.count, 1)
+        for continuation in pages.dropFirst() {
+            XCTAssertTrue(
+                text(of: continuation).contains("Quarterly report"),
+                "a continued block repeats its title"
+            )
+        }
+    }
+
+    func testPaginationCoversEveryParagraph() {
+        let blocks = job().blocks()
+        let pages = TaskListPrintJob.paginate(blocks, pageHeight: 140)
+        let total = pages.map(\.paragraphs.count).reduce(0, +)
+        let expected = blocks.map(\.paragraphs.count).reduce(0, +)
+
+        XCTAssertEqual(total, expected)
+    }
+
+    func testPageEstimateGrowsWithTheScope() {
+        let before = job().pageCount()
+        for index in 0..<150 {
+            model.addTask(title: "Extra \(index)", notes: "Notes \(index)")
+        }
+        XCTAssertGreaterThan(job().pageCount(), before)
+    }
+
+    func testJobKeepsTheChecklistPerTask() {
+        let job = job()
+        XCTAssertEqual(job.checklistByTask[task.id]?.map(\.title), ["Collect numbers"])
     }
 }

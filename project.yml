@@ -39,7 +39,7 @@ targets:
         NSHumanReadableCopyright: "Copyright © 2026 Veyra"
         CFBundleURLTypes:
           - CFBundleURLName: com.veyra.app
-            CFBundleTypeRole: Editor
+            CFBundleTypeRole: Viewer
             CFBundleURLSchemes:
               - veyra
     settings:

@@ -50,7 +50,11 @@ final class LocalizationAcceptanceTests: XCTestCase {
             "import.encoding.utf8",
             "import.encoding.utf16",
             "import.encoding.gb18030",
-            "import.field.id"
+            "import.field.id",
+            "share.menu.text.markdown",
+            // "+%d" is a bare format string: the "d" is a conversion specifier, not an
+            // untranslated word.
+            "share.moreTags"
         ]
 
         let leaked = zh.compactMap { key, value -> String? in

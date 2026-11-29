@@ -46,8 +46,13 @@ struct TaskDetailView: View {
             .background(VeyraTheme.windowBackground)
             .navigationTitle(task.title.isEmpty ? String(localized: "detail.untitled") : task.title)
             .onAppear {
+                // ⌘P prints this task while the inspector is the surface being used.
+                PrintRouting.shared.scope = .task(task.id)
                 draftTitle = task.title
                 draftNotes = task.notes
+            }
+            .onDisappear {
+                PrintRouting.shared.scope = .list
             }
             .onChange(of: task.id) { _, _ in
                 draftTitle = task.title
@@ -532,8 +537,12 @@ struct TaskDetailView: View {
                 .environmentObject(model)
         }
         .sheet(isPresented: $showingShareSheet) {
-            TaskShareSheet(task: task, checklist: subtasks)
-                .environmentObject(model)
+            TaskShareSheet(
+                task: task,
+                checklist: subtasks,
+                listName: model.listName(of: task)
+            )
+            .environmentObject(model)
         }
         .alert(
             String(localized: "error.general"),

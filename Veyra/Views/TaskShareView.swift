@@ -3,24 +3,38 @@ import AppKit
 
 // MARK: - Card
 
-/// The shareable card: a light-background tile with the task's title, date, priority,
-/// tags, notes and checklist.
+/// The shareable card, 540×675 pt, laid out to §4.3A.2.
 ///
-/// Everything is drawn with fixed light colors (not `VeyraTheme`) because a shared image
-/// must look the same whether it is rendered from a dark or a light window. Layout is
-/// driven by `width`, so the same view renders the 1200pt share image and the small
-/// preview inside `TaskShareSheet` without a second implementation.
+/// Everything is drawn with explicit light/dark colours (resolved from the
+/// `colorScheme` the caller passes) rather than dynamic ones, because the image is
+/// rendered offscreen: a dynamic colour would resolve against the renderer's
+/// appearance and the card would not match the window it was shared from.
 struct TaskShareCard: View {
     let task: TaskItem
     let checklist: [ChecklistItem]
-    var width: CGFloat = TaskShareMetrics.imageWidth
+    var listName: String?
+    var colorScheme: ColorScheme = .light
 
-    private var scale: CGFloat { width / TaskShareMetrics.imageWidth }
+    private var isDark: Bool { colorScheme == .dark }
 
-    private let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
-    private let muted = Color(red: 0.45, green: 0.47, blue: 0.54)
-    private let line = Color(red: 0.88, green: 0.90, blue: 0.94)
-    private let paper = Color.white
+    private var paper: Color {
+        isDark ? Color(hex: "#1C1C1E")! : Color(hex: "#F7F7FA")!
+    }
+    private var ink: Color {
+        isDark ? Color(hex: "#F2F2F7")! : Color(hex: "#14141A")!
+    }
+    private var secondary: Color {
+        isDark ? Color(hex: "#A0A0A8")! : Color(hex: "#6E6E73")!
+    }
+    private var tertiary: Color {
+        isDark ? Color(hex: "#6C6C72")! : Color(hex: "#8E8E93")!
+    }
+    private var accent: Color {
+        isDark ? Color(hex: "#8B8BF0")! : Color(hex: "#5B5BD6")!
+    }
+    private var separator: Color {
+        isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+    }
 
     private var displayTitle: String {
         let trimmed = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -30,57 +44,91 @@ struct TaskShareCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14 * scale) {
+        VStack(alignment: .leading, spacing: 0) {
             header
+                .padding(.bottom, 18)
 
             Text(displayTitle)
-                .font(.system(size: 28 * scale, weight: .bold))
+                .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(ink)
-                .lineLimit(4)
+                .lineLimit(2)
+                .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 16)
+
+            Rectangle()
+                .fill(separator)
+                .frame(height: 1)
+                .padding(.bottom, 16)
 
             meta
 
             notesBlock
+                .padding(.top, 14)
 
             checklistBlock
-        }
-        .padding(36 * scale)
-        .frame(width: width, alignment: .topLeading)
-        .frame(minHeight: TaskShareMetrics.imageHeight * scale, alignment: .topLeading)
-        .background(background)
-    }
+                .padding(.top, 14)
 
-    private var background: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.949, green: 0.957, blue: 0.988),
-                    Color(red: 0.988, green: 0.973, blue: 0.949)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+            Spacer(minLength: 0)
+
+            footer
+        }
+        .padding(TaskShareMetrics.padding)
+        .frame(
+            width: TaskShareMetrics.imageWidth,
+            height: TaskShareMetrics.imageHeight,
+            alignment: .topLeading
+        )
+        .background(
+            RoundedRectangle(
+                cornerRadius: TaskShareMetrics.cornerRadius,
+                style: .continuous
             )
-
-            RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
-                .fill(paper)
-                .padding(16 * scale)
-                .shadow(color: Color.black.opacity(0.10), radius: 12 * scale, y: 6 * scale)
-        }
+            .fill(paper)
+        )
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaskShareMetrics.cornerRadius,
+                style: .continuous
+            )
+        )
     }
+
+    // MARK: Header / footer
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Veyra")
-                .font(.system(size: 11 * scale, weight: .semibold))
-                .tracking(1.8 * scale)
-                .foregroundStyle(muted)
+            HStack(spacing: 6) {
+                Text("Veyra")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(secondary)
+                if let listName, !listName.isEmpty {
+                    Text("· \(listName)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(secondary)
+                        .lineLimit(1)
+                }
+            }
 
             Spacer()
 
             Text(Date.now.formatted(date: .abbreviated, time: .omitted))
-                .font(.system(size: 10 * scale, weight: .medium))
-                .foregroundStyle(muted)
+                .font(.system(size: 11))
+                .foregroundStyle(tertiary)
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Veyra")
+                .font(.system(size: 10))
+                .foregroundStyle(tertiary)
+            Spacer()
+            Text(
+                VeyraL10n.text("share.footer.local", en: "Local data", zh: "本地数据")
+            )
+            .font(.system(size: 10))
+            .foregroundStyle(tertiary)
         }
     }
 
@@ -92,13 +140,16 @@ struct TaskShareCard: View {
         let color: Color
     }
 
+    /// Due date + priority + the first three tags; the rest collapse into `+N`
+    /// (§4.3A.2: 最多 3 个标签，超出 `+N`).
     private var chips: [Chip] {
         var result: [Chip] = []
 
         if let due = task.dueDate {
+            // Compact on purpose: the chip is one line, and the long form truncates.
             let text = task.isAllDay
-                ? due.formatted(date: .abbreviated, time: .omitted)
-                : due.formatted(date: .abbreviated, time: .shortened)
+                ? due.formatted(.dateTime.month(.abbreviated).day())
+                : due.formatted(.dateTime.month(.abbreviated).day().hour().minute())
             result.append(Chip(id: "due", title: text, color: accent))
         }
 
@@ -112,30 +163,39 @@ struct TaskShareCard: View {
             )
         }
 
-        for tag in task.tags {
-            result.append(Chip(id: "tag-\(tag)", title: "#\(tag)", color: VeyraTheme.tagColor(tag)))
+        for tag in task.tags.prefix(3) {
+            result.append(Chip(id: "tag-\(tag)", title: "#\(tag)", color: accent))
+        }
+
+        if task.tags.count > 3 {
+            result.append(
+                Chip(
+                    id: "more-tags",
+                    title: String(
+                        format: VeyraL10n.text("share.moreTags", en: "+%d", zh: "+%d"),
+                        task.tags.count - 3
+                    ),
+                    color: secondary
+                )
+            )
         }
 
         return result
     }
 
-    private var accent: Color { Color(red: 0.36, green: 0.36, blue: 0.86) }
-
     @ViewBuilder
     private var meta: some View {
         let items = chips
         if !items.isEmpty {
-            HStack(spacing: 6 * scale) {
+            HStack(spacing: 6) {
                 ForEach(items) { chip in
                     Text(chip.title)
-                        .font(.system(size: 10.5 * scale, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(chip.color)
                         .lineLimit(1)
-                        .padding(.horizontal, 9 * scale)
-                        .padding(.vertical, 4.5 * scale)
-                        .background(
-                            Capsule().fill(chip.color.opacity(0.12))
-                        )
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(chip.color.opacity(0.12)))
                 }
             }
         }
@@ -148,34 +208,37 @@ struct TaskShareCard: View {
         let notes = task.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !notes.isEmpty {
             Text(notes)
-                .font(.system(size: 12.5 * scale))
-                .foregroundStyle(muted)
-                .lineSpacing(3 * scale)
-                .lineLimit(5)
+                .font(.system(size: 20))
+                .foregroundStyle(secondary)
+                .lineSpacing(4)
+                .lineLimit(6)
+                .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: Checklist
 
+    /// At most six subtasks; the rest are summarised (§4.3A.2).
     private var visibleChecklist: [ChecklistItem] {
-        Array(checklist.sorted { $0.sortOrder < $1.sortOrder }.prefix(8))
+        Array(checklist.sorted { $0.sortOrder < $1.sortOrder }.prefix(6))
     }
 
     @ViewBuilder
     private var checklistBlock: some View {
         let items = visibleChecklist
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6 * scale) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(items, id: \.id) { item in
-                    HStack(alignment: .firstTextBaseline, spacing: 6 * scale) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(item.isCompleted ? "☑" : "☐")
-                            .font(.system(size: 11 * scale, weight: .medium))
-                            .foregroundStyle(item.isCompleted ? muted : accent)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(item.isCompleted ? tertiary : accent)
                         Text(item.title)
-                            .font(.system(size: 11.5 * scale))
-                            .foregroundStyle(item.isCompleted ? muted : ink)
-                            .strikethrough(item.isCompleted, color: muted)
+                            .font(.system(size: 13))
+                            .foregroundStyle(item.isCompleted ? secondary : ink)
+                            .strikethrough(item.isCompleted, color: secondary)
+                            .lineLimit(1)
                     }
                 }
 
@@ -183,69 +246,111 @@ struct TaskShareCard: View {
                     Text(
                         String(
                             format: VeyraL10n.text(
-                                "share.card.more.format",
+                                "share.moreChecklist",
                                 en: "%d more",
                                 zh: "还有 %d 项"
                             ),
                             checklist.count - items.count
                         )
                     )
-                    .font(.system(size: 10.5 * scale, weight: .medium))
-                    .foregroundStyle(muted)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(tertiary)
                 }
             }
-            .padding(.top, 1 * scale)
         }
     }
 }
 
 // MARK: - Sheet
 
-/// "Share…" — pick a text format, then hand the task to the system share sheet as text
-/// or as a rendered image.
+/// "分享任务" — pick text or image, preview it, and hand it to the system share sheet.
 struct TaskShareSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     let task: TaskItem
     let checklist: [ChecklistItem]
+    var listName: String?
 
+    @State private var kind: TaskShareKind = .text
     @State private var format: TaskExportFormat = .markdown
+    @State private var includeLink = false
     @State private var errorText: String?
 
-    /// The preview is the real 540×675 card scaled down, so what the user sees is
-    /// exactly what gets shared (a second layout at a smaller width would re-wrap).
-    private let previewScale: CGFloat = 0.35
+    /// The thumbnail is the real 540×675 card scaled down, so what the user sees is
+    /// exactly what gets shared (a second layout at another width would re-wrap).
+    private let thumbnailScale: CGFloat = 0.44
+
+    private var previewText: String {
+        TaskShareService.text(
+            for: task,
+            checklist: checklist,
+            format: format,
+            listName: listName,
+            includeLink: includeLink
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             header
 
             Picker(
-                VeyraL10n.text("export.format", en: "Format", zh: "格式"),
-                selection: $format
+                VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务"),
+                selection: $kind
             ) {
-                ForEach(TaskExportFormat.allCases) { format in
-                    Text(format.localizedTitle).tag(format)
+                ForEach(TaskShareKind.allCases) { kind in
+                    Text(kind.localizedTitle).tag(kind)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .accessibilityLabel(Text(VeyraL10n.text("export.format", en: "Format", zh: "格式")))
+            .frame(width: 200)
+            .accessibilityLabel(Text(VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务")))
 
-            preview
+            if kind == .text {
+                Picker(
+                    VeyraL10n.text("export.format", en: "Format", zh: "格式"),
+                    selection: $format
+                ) {
+                    ForEach(TaskExportFormat.allCases) { format in
+                        Text(format.localizedTitle).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 200)
+                .accessibilityLabel(Text(VeyraL10n.text("export.format", en: "Format", zh: "格式")))
+
+                textPreview
+
+                Toggle(
+                    VeyraL10n.text("share.includeLink", en: "Include local link", zh: "包含本地链接"),
+                    isOn: $includeLink
+                )
+                .toggleStyle(.checkbox)
+                .font(.system(size: 11))
+                .disabled(task.modelContext == nil)
+            } else {
+                imagePreview
+            }
 
             errorLabel
 
             actions
         }
         .padding(20)
-        .frame(width: 540)
+        .frame(width: 480)
         .background(VeyraTheme.windowBackground)
+        .onDisappear {
+            // The picker is closed by now, so nothing can still be reading the file.
+            TaskShareService.purgeTemporaryFiles()
+        }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(VeyraL10n.text("share.title", en: "Share Task", zh: "分享任务"))
+            Text(VeyraL10n.text("share.task", en: "Share Task", zh: "分享任务"))
                 .font(.system(size: 15, weight: .semibold))
 
             Text(
@@ -266,24 +371,54 @@ struct TaskShareSheet: View {
         }
     }
 
-    private var preview: some View {
-        TaskShareCard(task: task, checklist: checklist)
-            .scaleEffect(previewScale)
-            // Centre the scaled card in a container of exactly its scaled size; the
-            // scale anchor is the card's centre, so any other alignment slides it out.
-            .frame(
-                width: TaskShareMetrics.imageWidth * previewScale,
-                height: TaskShareMetrics.imageHeight * previewScale
+    // MARK: Previews
+
+    /// Monospace, at most twelve lines, scrollable (§4.3A.3).
+    private var textPreview: some View {
+        ScrollView {
+            Text(previewText)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+        }
+        .frame(height: 140)
+        .background(
+            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                .fill(Color.primary.opacity(0.045))
+        )
+        .accessibilityLabel(
+            Text(VeyraL10n.text("share.preview", en: "Preview", zh: "预览"))
+        )
+    }
+
+    private var imagePreview: some View {
+        let width = TaskShareMetrics.imageWidth * thumbnailScale
+        let height = TaskShareMetrics.imageHeight * thumbnailScale
+
+        return ZStack {
+            // A hairline so the card reads as a card even when the sheet and the card
+            // share the same light background.
+            RoundedRectangle(
+                cornerRadius: TaskShareMetrics.cornerRadius * thumbnailScale,
+                style: .continuous
             )
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                    .fill(Color.primary.opacity(0.045))
+            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+
+            TaskShareCard(
+                task: task,
+                checklist: checklist,
+                listName: listName,
+                colorScheme: colorScheme
             )
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel(
-                Text(VeyraL10n.text("share.image.preview", en: "Image preview", zh: "图片预览"))
-            )
+            .scaleEffect(thumbnailScale)
+        }
+        .frame(width: width, height: height)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(
+            Text(VeyraL10n.text("share.preview", en: "Preview", zh: "预览"))
+        )
     }
 
     @ViewBuilder
@@ -305,61 +440,65 @@ struct TaskShareSheet: View {
             Spacer()
 
             Button {
-                shareText()
+                share()
             } label: {
                 Label(
-                    VeyraL10n.text("share.text", en: "Share Text…", zh: "分享文本…"),
-                    systemImage: "doc.text"
-                )
-            }
-            .help(VeyraL10n.text("share.text", en: "Share Text…", zh: "分享文本…"))
-
-            Button {
-                shareImage()
-            } label: {
-                Label(
-                    VeyraL10n.text("share.image", en: "Share Image…", zh: "分享图片…"),
-                    systemImage: "photo"
+                    VeyraL10n.text("share.action", en: "Share…", zh: "分享…"),
+                    systemImage: "square.and.arrow.up"
                 )
             }
             .buttonStyle(.borderedProminent)
             .tint(VeyraTheme.accent)
-            .help(VeyraL10n.text("share.image", en: "Share Image…", zh: "分享图片…"))
         }
     }
 
     // MARK: Actions
 
-    private func shareText() {
-        let text = TaskShareService.text(for: task, checklist: checklist, format: format)
-        let filename = TaskShareService.filename(for: task, format: format)
-        present(.text(text, filename: filename))
-    }
-
-    private func shareImage() {
-        guard let data = TaskShareService.pngData(for: task, checklist: checklist) else {
+    private func share() {
+        // The sheet can outlive its task (the task was deleted while the panel was open).
+        guard task.modelContext != nil else {
             errorText = VeyraL10n.text(
-                "share.error.render",
-                en: "The image couldn’t be created. Try again.",
-                zh: "图片生成失败，请重试。"
+                "share.taskMissing",
+                en: "This task no longer exists.",
+                zh: "任务已不存在。"
             )
             return
         }
-        present(.image(data, filename: TaskShareService.imageFilename(for: task)))
-    }
 
-    private func present(_ payload: TaskSharePayload) {
+        let payload: TaskSharePayload
+        switch kind {
+        case .text:
+            payload = .text(
+                previewText,
+                filename: TaskShareService.filename(for: task, format: format)
+            )
+        case .image:
+            guard let data = TaskShareService.pngData(
+                for: task,
+                checklist: checklist,
+                listName: listName,
+                colorScheme: colorScheme
+            ) else {
+                errorText = VeyraL10n.text(
+                    "share.image.error",
+                    en: "Unable to generate the image.",
+                    zh: "无法生成图片。"
+                )
+                return
+            }
+            payload = .image(data, filename: TaskShareService.imageFilename(for: task))
+        }
+
         // Anchor to the window *behind* the sheet: a popover attached to the sheet's own
-        // window would close the moment the sheet is dismissed below.
+        // window would close the moment the sheet is dismissed.
         let anchor = (NSApp.keyWindow?.sheetParent ?? NSApp.keyWindow ?? NSApp.mainWindow)?.contentView
         guard TaskShareService.share(payload: payload, from: anchor) else {
             errorText = VeyraL10n.text(
-                "share.error.unavailable",
-                en: "Sharing isn’t available right now.",
-                zh: "当前无法使用分享。"
+                "share.temp.error",
+                en: "Unable to create a temporary image file.",
+                zh: "无法创建临时图片文件。"
             )
             return
         }
-        dismiss()
     }
 }

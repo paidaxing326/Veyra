@@ -37,16 +37,18 @@ struct VeyraApp: App {
         return String(localized: "task.wontDo")
     }
 
-    /// File → Print… is context-sensitive: with a task selected it prints that task
-    /// (the same thing the detail `…` menu's ⌘P does), otherwise it prints the list.
+    /// File → Print… follows the surface the user is working in, not the selection: the
+    /// detail pane prints its task, the list prints the current scope. The menu title
+    /// says which one it will be before the user presses anything.
     private var printTitle: String {
-        model.selectedTask == nil
+        PrintRouting.shared.taskID == nil
             ? VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…")
             : VeyraL10n.text("print.task", en: "Print Task…", zh: "打印任务…")
     }
 
     private func printFromMenu() {
-        if let task = model.selectedTask {
+        if let id = PrintRouting.shared.taskID,
+           let task = model.tasks.first(where: { $0.id == id && !$0.isTrashed }) {
             TaskPrintJob.print(task: task, checklist: model.subtasks(of: task))
         } else {
             showingListPrintOptions = true

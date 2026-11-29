@@ -20,7 +20,7 @@ enum TaskSharePayload: Equatable {
     }
 }
 
-/// The two things a task can be shared as.
+/// The two things a task can be shared as (§4.3A.2: 文本 / 图片).
 enum TaskShareKind: String, CaseIterable, Identifiable {
     case text
     case image
@@ -29,20 +29,21 @@ enum TaskShareKind: String, CaseIterable, Identifiable {
 
     var localizedTitle: String {
         switch self {
-        case .text: VeyraL10n.text("share.kind.text", en: "Text", zh: "文本")
-        case .image: VeyraL10n.text("share.kind.image", en: "Image", zh: "图片")
+        case .text: VeyraL10n.text("share.text", en: "Text", zh: "文本")
+        case .image: VeyraL10n.text("share.image", en: "Image", zh: "图片")
         }
     }
 }
 
-/// Fixed geometry for the shared card, kept outside the `@MainActor` service so a
-/// `View` default argument can read it.
+/// Fixed geometry for the shared card (§4.3A.2), kept outside the `@MainActor`
+/// service so a `View` default argument can read it.
 enum TaskShareMetrics {
-    /// PM spec: 540×675 pt, i.e. 1080×1350 px at 2x.
+    /// 540×675 pt — the 4:5 card the spec asks for.
     static let imageWidth: CGFloat = 540
-    /// The card is 675 pt tall unless the content needs more, so a shared image is
-    /// always the same shape regardless of how long the task is.
     static let imageHeight: CGFloat = 675
+    /// Corner radius and padding, also from the spec.
+    static let cornerRadius: CGFloat = 24
+    static let padding: CGFloat = 48
 }
 
 // MARK: - Service
@@ -50,46 +51,79 @@ enum TaskShareMetrics {
 /// IMP-11: turns one task into text or an image and hands it to `NSSharingServicePicker`.
 ///
 /// Content generation is split from presentation so both halves stay testable: the
-/// text and the PNG can be produced on a machine with no window server interaction,
-/// while `share` only wraps the picker.
+/// text and the PNG can be produced without a window, while `share` only wraps the
+/// picker.
 @MainActor
 enum TaskShareService {
     // MARK: Content
 
-    /// Markdown or plain text, identical to what "Export as Text…" writes.
+    /// Markdown or plain text in the fixed §4.3A.2 shape.
+    ///
+    /// `includeLink` appends a blank line and `veyra://task/<uuid>`; it is ignored for
+    /// a task that is not in the store yet (no UUID can be resolved then).
     static func text(
         for task: TaskItem,
         checklist: [ChecklistItem],
-        format: TaskExportFormat
+        format: TaskExportFormat,
+        listName: String? = nil,
+        includeLink: Bool = false
     ) -> String {
-        TaskTextExporter.text(for: task, checklist: checklist, format: format)
+        var result = TaskTextExporter.text(
+            for: task,
+            checklist: checklist,
+            format: format,
+            listName: listName,
+            includesNonePriority: false
+        )
+
+        if includeLink, let link = TaskDetailActions.linkURL(for: task) {
+            result += "\n" + link.absoluteString + "\n"
+        }
+
+        return result
     }
 
-    /// The task rendered as a light-background card.
+    /// The task rendered as a 540×675 card in the given appearance.
     ///
-    /// The card is laid out at `width` points and is at least
-    /// `TaskShareMetrics.imageHeight` tall, so every shared image has the same shape;
-    /// content that does not fit makes it taller instead of being clipped.
+    /// The card is a fixed size: long titles, notes, tag lists and checklists are
+    /// truncated with an ellipsis instead of growing the image, so every share has the
+    /// same shape (§4.3A.2).
     static func image(
         for task: TaskItem,
         checklist: [ChecklistItem],
-        width: CGFloat = TaskShareMetrics.imageWidth,
+        listName: String? = nil,
+        colorScheme: ColorScheme = .light,
         scale: CGFloat = 2
     ) -> NSImage? {
-        let card = TaskShareCard(task: task, checklist: checklist, width: width)
+        let card = TaskShareCard(
+            task: task,
+            checklist: checklist,
+            listName: listName,
+            colorScheme: colorScheme
+        )
         let renderer = ImageRenderer(content: card)
         renderer.scale = scale
-        renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+        renderer.proposedSize = ProposedViewSize(
+            width: TaskShareMetrics.imageWidth,
+            height: TaskShareMetrics.imageHeight
+        )
         return renderer.nsImage
     }
 
     static func pngData(
         for task: TaskItem,
         checklist: [ChecklistItem],
-        width: CGFloat = TaskShareMetrics.imageWidth,
+        listName: String? = nil,
+        colorScheme: ColorScheme = .light,
         scale: CGFloat = 2
     ) -> Data? {
-        guard let image = image(for: task, checklist: checklist, width: width, scale: scale),
+        guard let image = image(
+            for: task,
+            checklist: checklist,
+            listName: listName,
+            colorScheme: colorScheme,
+            scale: scale
+        ),
               let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff) else {
             return nil
@@ -102,8 +136,11 @@ enum TaskShareService {
         "\(baseFilename(for: task)).\(format.fileExtension)"
     }
 
+    /// `Veyra-Task-<short title>.png`, as the spec names the shared item.
     static func imageFilename(for task: TaskItem) -> String {
-        "\(baseFilename(for: task)).png"
+        let base = baseFilename(for: task)
+        let shortened = base.count > 40 ? String(base.prefix(40)) : base
+        return "Veyra-Task-\(shortened).png"
     }
 
     private static func baseFilename(for task: TaskItem) -> String {
@@ -150,9 +187,14 @@ enum TaskShareService {
         }
     }
 
-    private static func temporaryFile(data: Data, filename: String) -> URL? {
+    /// `<NSTemporaryDirectory>/Veyra-Share/<uuid>/Veyra-Task-<title>.png`
+    ///
+    /// One directory per share, so two shares of the same task can never overwrite each
+    /// other while a share extension is still reading the file.
+    static func temporaryFile(data: Data, filename: String) -> URL? {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("veyra-share", isDirectory: true)
+            .appendingPathComponent("Veyra-Share", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(
                 at: directory,
@@ -164,5 +206,16 @@ enum TaskShareService {
         } catch {
             return nil
         }
+    }
+
+    /// Removes every share image left behind by earlier sheets.
+    ///
+    /// Called when the share sheet goes away: by then the system picker is closed, so
+    /// nothing else can still be reading the file. Deleting at the *start* of a share
+    /// would race with the extension that is about to read it.
+    static func purgeTemporaryFiles() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Veyra-Share", isDirectory: true)
+        try? FileManager.default.removeItem(at: directory)
     }
 }

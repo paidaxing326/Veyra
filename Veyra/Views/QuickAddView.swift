@@ -20,6 +20,8 @@ struct QuickAddView: View {
     @State private var priority = 0
     @State private var projectID: UUID?
     @State private var tags: [String] = []
+    /// Non-fatal problems from a `veyra://add` link, e.g. a list that doesn't exist.
+    @State private var prefillWarnings: [String] = []
     @FocusState private var titleFocused: Bool
 
     init(prefill: QuickAddDraft? = nil) {
@@ -79,6 +81,14 @@ struct QuickAddView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
+                if !prefillWarnings.isEmpty {
+                    ForEach(prefillWarnings, id: \.self) { warning in
+                        Text(warning)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                    }
+                }
+
                 HStack(spacing: 6) {
                     dueChip
                     priorityChip
@@ -141,6 +151,7 @@ struct QuickAddView: View {
         notes = draft.notes
         priority = draft.priority
         tags = draft.tags
+        prefillWarnings = draft.warnings
 
         if let due = draft.dueDate {
             dueDate = due

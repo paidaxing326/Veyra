@@ -1,18 +1,17 @@
 import Foundation
 
 /// A prefilled Quick Add form, produced by a `veyra://add` link.
-///
-/// The draft only carries what the link asked for; list names are resolved against the
-/// store when the form opens, because a link cannot know a project's UUID.
 struct QuickAddDraft: Equatable {
     var title: String = ""
     var notes: String = ""
-    /// List (project) name from `&list=`. `nil` means Inbox.
+    /// List (project) name from `&project=` / `&list=`. `nil` means Inbox.
     var listName: String?
     var dueDate: Date?
     var isAllDay: Bool = false
     var priority: Int = 0
     var tags: [String] = []
+    /// Non-fatal problems the caller should surface after the form opens.
+    var warnings: [String] = []
 }
 
 /// Holds the draft a `veyra://add` link produced until Quick Add opens.
@@ -38,36 +37,57 @@ enum QuickAddPrefill {
 
 /// One `veyra://` route, parsed and validated.
 enum VeyraURLRoute: Equatable {
-    /// `veyra://add?title=…&list=…&due=…` → open Quick Add, prefilled.
+    /// `veyra://add?title=…&project=…&due=…` → open Quick Add, prefilled.
     case add(QuickAddDraft)
     /// `veyra://task/<uuid>` → select the task and show its detail.
     case task(UUID)
 }
 
+/// Every way a link can be rejected. A rejected link never creates a task.
 enum VeyraURLSchemeError: Error, Equatable {
-    /// The link does not use the `veyra` scheme at all.
     case notVeyra
-    /// A `veyra://` link whose host is neither `add` nor `task`.
     case unsupported
-    /// `veyra://add` without a usable `title`.
     case missingTitle
-    /// `veyra://task/<something>` where `<something>` is not a UUID.
     case invalidTaskID
+    case urlTooLong
+    case tooManyParameters
+    case duplicateParameter(String)
+    case invalidCharacters
+    case titleTooLong
+    case notesTooLong
+    case listTooLong
+    case tooManyTags
+    case invalidDue
+    case invalidAllDay
+    case invalidPriority
 }
 
-/// Parses and builds `veyra://` links.
+/// Parses and builds `veyra://` links (§4.3C).
 ///
 /// `URLComponents` does the percent-decoding, so a title may contain spaces, `&`, `=`
-/// and non-ASCII text without the caller escaping anything by hand.
+/// and non-ASCII text without the caller escaping anything by hand. Anything the spec
+/// calls invalid — a duplicate parameter, an unknown date, a control character — is
+/// rejected instead of silently dropped, so a link can never create half a task.
 enum VeyraURLScheme {
     static let scheme = "veyra"
     static let addHost = "add"
     static let taskHost = "task"
 
+    /// §4.3C.6 limits.
+    static let maximumURLLength = 8 * 1024
+    static let maximumParameters = 20
+    static let maximumTitleLength = 500
+    static let maximumNotesLength = 4_000
+    static let maximumListNameLength = 200
+    static let maximumTags = 10
+
     // MARK: Parsing
 
     static func parse(_ url: URL) -> Result<VeyraURLRoute, VeyraURLSchemeError> {
         guard url.scheme?.lowercased() == scheme else { return .failure(.notVeyra) }
+        guard url.absoluteString.utf8.count <= maximumURLLength else {
+            return .failure(.urlTooLong)
+        }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return .failure(.unsupported)
         }
@@ -83,41 +103,80 @@ enum VeyraURLScheme {
     }
 
     private static func parseAdd(_ components: URLComponents) -> Result<VeyraURLRoute, VeyraURLSchemeError> {
-        // First occurrence wins, so `?title=a&title=b` cannot silently rewrite a title.
-        var query: [String: String] = [:]
-        for item in components.queryItems ?? [] where query[item.name] == nil {
-            query[item.name] = item.value ?? ""
+        let query: [(name: String, value: String)]
+        do {
+            query = try validatedQuery(components)
+        } catch let error as VeyraURLSchemeError {
+            return .failure(error)
+        } catch {
+            return .failure(.unsupported)
         }
 
-        let title = (query["title"] ?? query["name"] ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return .failure(.missingTitle) }
+        var draft = QuickAddDraft()
+        var listName: String?
+        var allDay: Bool?
+        var dueIsDateOnly = false
 
-        var draft = QuickAddDraft(title: title)
-        draft.notes = (query["notes"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        for (name, value) in query {
+            switch name {
+            case "title", "name":
+                let title = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty else { return .failure(.missingTitle) }
+                guard title.count <= maximumTitleLength else { return .failure(.titleTooLong) }
+                draft.title = title
 
-        if let list = query["list"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !list.isEmpty,
-           list.lowercased() != "inbox" {
-            draft.listName = list
+            case "notes":
+                guard value.count <= maximumNotesLength else { return .failure(.notesTooLong) }
+                draft.notes = value.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            case "project", "list":
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count <= maximumListNameLength else { return .failure(.listTooLong) }
+                if trimmed.isEmpty || trimmed.lowercased() == "inbox" {
+                    listName = nil
+                } else {
+                    listName = trimmed
+                }
+
+            case "due":
+                guard let due = parseDue(value) else { return .failure(.invalidDue) }
+                draft.dueDate = due.date
+                dueIsDateOnly = due.isAllDay
+
+            case "allday":
+                let lowered = value.trimmingCharacters(in: .whitespaces).lowercased()
+                switch lowered {
+                case "true", "1", "yes":
+                    allDay = true
+                case "false", "0", "no":
+                    allDay = false
+                default:
+                    return .failure(.invalidAllDay)
+                }
+
+            case "priority":
+                guard let priority = parsePriority(value) else { return .failure(.invalidPriority) }
+                draft.priority = priority
+
+            case "tags":
+                let tags = value
+                    .split(separator: ",")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                guard tags.count <= maximumTags else { return .failure(.tooManyTags) }
+                draft.tags = tags
+
+            default:
+                // Unknown parameters are ignored: they are how a newer caller stays
+                // compatible with an older build.
+                continue
+            }
         }
 
-        if let rawDue = query["due"], !rawDue.isEmpty,
-           let due = parseDue(rawDue) {
-            draft.dueDate = due.date
-            draft.isAllDay = due.isAllDay
-        }
-
-        if let rawPriority = query["priority"], let value = Int(rawPriority) {
-            draft.priority = min(max(value, 0), 3)
-        }
-
-        if let rawTags = query["tags"] {
-            draft.tags = rawTags
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-        }
+        guard !draft.title.isEmpty else { return .failure(.missingTitle) }
+        draft.listName = listName
+        // An explicit allDay wins; otherwise a date-only due date implies all-day.
+        draft.isAllDay = allDay ?? (draft.dueDate == nil ? false : dueIsDateOnly)
 
         return .success(.add(draft))
     }
@@ -130,7 +189,7 @@ enum VeyraURLScheme {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let queryID = components.queryItems?
-            .first(where: { $0.name == "id" })?
+            .first(where: { $0.name.lowercased() == "id" })?
             .value?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -142,6 +201,45 @@ enum VeyraURLScheme {
         }
 
         return .success(.task(id))
+    }
+
+    /// Validates the query as a whole before any field is read: length, parameter count,
+    /// duplicates and control characters are all rejection reasons.
+    private static func validatedQuery(
+        _ components: URLComponents
+    ) throws -> [(name: String, value: String)] {
+        let items = components.queryItems ?? []
+        guard items.count <= maximumParameters else { throw VeyraURLSchemeError.tooManyParameters }
+
+        var seen = Set<String>()
+        var result: [(String, String)] = []
+
+        for item in items {
+            // Parameter names are case-insensitive on purpose: `Project`, `project` and
+            // `LIST` all mean the same thing, and a link built by hand should work.
+            let name = item.name.trimmingCharacters(in: .whitespaces).lowercased()
+            guard !name.isEmpty else { continue }
+            guard seen.insert(name).inserted else {
+                throw VeyraURLSchemeError.duplicateParameter(name)
+            }
+
+            let value = item.value ?? ""
+            guard !containsControlCharacters(value) else {
+                throw VeyraURLSchemeError.invalidCharacters
+            }
+
+            result.append((name, value))
+        }
+
+        return result
+    }
+
+    /// NUL and other C0 controls are rejected; newlines, tabs and returns are allowed
+    /// because `notes` keeps its line breaks.
+    private static func containsControlCharacters(_ value: String) -> Bool {
+        value.unicodeScalars.contains { scalar in
+            scalar.value == 0 || (scalar.value < 0x20 && scalar != "\n" && scalar != "\r" && scalar != "\t")
+        }
     }
 
     /// `today`, `tomorrow`, `yyyy-MM-dd` (all-day) or ISO-8601 with a time.
@@ -183,6 +281,18 @@ enum VeyraURLScheme {
         return nil
     }
 
+    /// `0…3`, or the word form (`none` / `low` / `medium` / `high`).
+    static func parsePriority(_ raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        switch trimmed {
+        case "none", "0": return 0
+        case "low", "1": return 1
+        case "medium", "2": return 2
+        case "high", "3": return 3
+        default: return nil
+        }
+    }
+
     // MARK: Building
 
     static func taskURL(for id: UUID) -> URL {
@@ -201,7 +311,7 @@ enum VeyraURLScheme {
         components.host = addHost
 
         var items = [URLQueryItem(name: "title", value: draft.title)]
-        if let list = draft.listName { items.append(URLQueryItem(name: "list", value: list)) }
+        if let list = draft.listName { items.append(URLQueryItem(name: "project", value: list)) }
         if let due = draft.dueDate {
             items.append(URLQueryItem(name: "due", value: dueParameter(due, isAllDay: draft.isAllDay)))
         }

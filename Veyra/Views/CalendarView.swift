@@ -384,9 +384,16 @@ private struct CalendarDragModifier: ViewModifier {
 
 struct CalendarView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
+    @AppStorage(SettingsKeys.weekStart) private var weekStart = "monday"
+    @AppStorage(SettingsKeys.timeFormat) private var timeFormat = "24"
+    @AppStorage(SettingsKeys.calendarShowCompleted) private var calendarShowCompleted = false
+    @AppStorage(SettingsKeys.calendarDefaultView) private var calendarDefaultViewRaw = "month"
+    @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
 
     @State private var anchor: Date = .now
-    @State private var mode: CalendarMode = .month
+    @State private var mode: CalendarMode = SettingsStore.calendarDefaultView.calendarMode
     @State private var multiWeekCount = 2
     @State private var newTaskDraft: CalendarNewTaskDraft?
     @State private var overflowDay: Date?
@@ -397,7 +404,7 @@ struct CalendarView: View {
     @State private var hiddenProjectIDs: Set<UUID> = []
     @State private var hideInbox = false
 
-    private let calendar = Calendar.current
+    private var calendar: Calendar { Calendar.veyraCurrent }
     private let hourHeight: CGFloat = 48
     private let gutterWidth: CGFloat = 48
 
@@ -423,7 +430,7 @@ struct CalendarView: View {
     private var taskIndex: [Date: [TaskItem]] {
         CalendarLayout.taskIndex(
             model.activeTasks,
-            showCompleted: model.showCompleted,
+            showCompleted: model.showCompleted || calendarShowCompleted,
             hiddenProjectIDs: hiddenProjectIDs,
             hideInbox: hideInbox,
             calendar: calendar
@@ -479,6 +486,11 @@ struct CalendarView: View {
         .onChange(of: anchor) { _, newAnchor in
             miniMonthAnchor = newAnchor
         }
+        .onChange(of: calendarDefaultViewRaw) { _, newValue in
+            if let view = CalendarDefaultView(rawValue: newValue) {
+                mode = view.calendarMode
+            }
+        }
     }
 
     /// The schedule pane: mode header plus the active mode's grid.
@@ -515,17 +527,17 @@ struct CalendarView: View {
                 shift(-1)
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Color.primary.opacity(0.05)))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.leftArrow, modifiers: .command)
+            .veyraShortcut("navigation.calendarPrevious", default: "cmd+leftArrow", revision: shortcutRevision)
             .accessibilityLabel(Text("calendar.previousMonth"))
 
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(VeyraFont.scaled(14, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .layoutPriority(1)
@@ -536,13 +548,13 @@ struct CalendarView: View {
                 shift(1)
             } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Color.primary.opacity(0.05)))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.rightArrow, modifiers: .command)
+            .veyraShortcut("navigation.calendarNext", default: "cmd+rightArrow", revision: shortcutRevision)
             .accessibilityLabel(Text("calendar.nextMonth"))
 
             Spacer(minLength: 8)
@@ -552,7 +564,7 @@ struct CalendarView: View {
             }
             .controlSize(.small)
             .buttonStyle(.bordered)
-            .keyboardShortcut("t", modifiers: .command)
+            .veyraShortcut("navigation.calendarToday", default: "cmd+t", revision: shortcutRevision)
             .disabled(todayIsVisible)
 
             if mode == .multiWeek {
@@ -576,13 +588,13 @@ struct CalendarView: View {
                 )
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .foregroundStyle(VeyraTheme.accent)
                     .frame(width: 24, height: 24)
                     .background(Circle().fill(VeyraTheme.accentSoft))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .veyraShortcut("navigation.calendarNewTask", default: "cmd+shift+n", revision: shortcutRevision)
             .help(VeyraL10n.text("calendar.newTask", en: "New task on this date", zh: "在此日期新建任务"))
             .accessibilityLabel(Text(VeyraL10n.text("calendar.newTask", en: "New task", zh: "新建任务")))
         }
@@ -744,7 +756,7 @@ struct CalendarView: View {
                 HStack(spacing: 6) {
                     ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                         Text(symbol)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(VeyraFont.scaled(10, weight: .semibold))
                             .kerning(0.5)
                             .foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity)
@@ -803,7 +815,7 @@ struct CalendarView: View {
             if allDayRows > 0 {
                 HStack(spacing: 0) {
                     Text(VeyraL10n.text("calendar.allDay", en: "All-day", zh: "全天"))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(VeyraFont.scaled(9, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .padding(.trailing, 4)
                         .frame(width: gutterWidth, alignment: .trailing)
@@ -885,13 +897,13 @@ struct CalendarView: View {
         let isToday = calendar.isDateInToday(day)
         return VStack(spacing: 2) {
             Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                .font(.system(size: 9, weight: .semibold))
+                .font(VeyraFont.scaled(9, weight: .semibold))
                 .foregroundStyle(isToday ? VeyraTheme.accent : .secondary)
                 .lineLimit(1)
                 .fixedSize()
 
             Text(day.formatted(.dateTime.day()))
-                .font(.system(size: 12, weight: isToday ? .bold : .medium).monospacedDigit())
+                .font(VeyraFont.scaled(12, weight: isToday ? .bold : .medium).monospacedDigit())
                 .foregroundStyle(isToday ? Color.white : Color.primary)
                 .lineLimit(1)
                 .fixedSize()
@@ -916,7 +928,7 @@ struct CalendarView: View {
             HStack(spacing: 0) {
                 ForEach(weekdaySymbols, id: \.self) { symbol in
                     Text(symbol)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(VeyraFont.scaled(9, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
                 }
@@ -962,7 +974,7 @@ private struct CalendarSidebar: View {
     @Binding var hideInbox: Bool
     let index: [Date: [TaskItem]]
 
-    private var calendar: Calendar { Calendar.current }
+    private var calendar: Calendar { Calendar.veyraCurrent }
 
     private var miniDays: [Date] {
         CalendarLayout.monthGrid(containing: miniMonthAnchor, calendar: calendar)
@@ -1000,7 +1012,7 @@ private struct CalendarSidebar: View {
                     shiftMiniMonth(-1)
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(VeyraFont.scaled(9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
@@ -1011,7 +1023,7 @@ private struct CalendarSidebar: View {
                 Spacer(minLength: 0)
 
                 Text(miniMonthAnchor.formatted(.dateTime.month(.abbreviated).year()))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(VeyraFont.scaled(11, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
@@ -1022,7 +1034,7 @@ private struct CalendarSidebar: View {
                     shiftMiniMonth(1)
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(VeyraFont.scaled(9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
@@ -1038,7 +1050,7 @@ private struct CalendarSidebar: View {
                 }
                 .controlSize(.small)
                 .buttonStyle(.bordered)
-                .font(.system(size: 10))
+                .font(VeyraFont.scaled(10))
             }
         }
         .padding(.horizontal, 10)
@@ -1053,7 +1065,7 @@ private struct CalendarSidebar: View {
             HStack(spacing: 2) {
                 ForEach(weekdaySymbols, id: \.self) { symbol in
                     Text(symbol)
-                        .font(.system(size: 8, weight: .medium))
+                        .font(VeyraFont.scaled(8, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
                 }
@@ -1104,7 +1116,7 @@ private struct CalendarSidebar: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 Text("sidebar.projects")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(VeyraFont.scaled(9, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
@@ -1113,7 +1125,7 @@ private struct CalendarSidebar: View {
 
                 Toggle(isOn: allListsBinding) {
                     Text("filter.match.all")
-                        .font(.system(size: 11))
+                        .font(VeyraFont.scaled(11))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .toggleStyle(.checkbox)
@@ -1127,11 +1139,11 @@ private struct CalendarSidebar: View {
                             .fill(VeyraTheme.accent)
                             .frame(width: 7, height: 7)
                         Text("sidebar.inbox")
-                            .font(.system(size: 11))
+                            .font(VeyraFont.scaled(11))
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         Text("\(counts[nil] ?? 0)")
-                            .font(.system(size: 9).monospacedDigit())
+                            .font(VeyraFont.scaled(9).monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1146,11 +1158,11 @@ private struct CalendarSidebar: View {
                                 .fill(VeyraTheme.projectColor(project.colorHex))
                                 .frame(width: 7, height: 7)
                             Text(project.name)
-                                .font(.system(size: 11))
+                                .font(VeyraFont.scaled(11))
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                             Text("\(counts[project.id] ?? 0)")
-                                .font(.system(size: 9).monospacedDigit())
+                                .font(VeyraFont.scaled(9).monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1225,7 +1237,7 @@ private struct MiniMonthDayCell: View {
     var body: some View {
         VStack(spacing: 1) {
             Text(String(Calendar.current.component(.day, from: date)))
-                .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .regular).monospacedDigit())
+                .font(VeyraFont.scaled(9.5, weight: isToday || isSelected ? .bold : .regular).monospacedDigit())
                 .foregroundStyle(
                     isToday
                         ? Color.white
@@ -1273,7 +1285,7 @@ private struct YearMonthView: View {
     let onSelectMonth: (Date) -> Void
     let onDropTask: (TaskItem, Date) -> Void
 
-    private var calendar: Calendar { Calendar.current }
+    private var calendar: Calendar { Calendar.veyraCurrent }
     private var isCurrentMonth: Bool {
         calendar.isDate(month, equalTo: .now, toGranularity: .month)
     }
@@ -1293,7 +1305,7 @@ private struct YearMonthView: View {
                 onSelectMonth(month)
             } label: {
                 Text(month.formatted(.dateTime.month(.wide)))
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(VeyraFont.scaled(11.5, weight: .semibold))
                     .foregroundStyle(isCurrentMonth ? VeyraTheme.accent : Color.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -1304,7 +1316,7 @@ private struct YearMonthView: View {
             HStack(spacing: 0) {
                 ForEach(weekdaySymbols, id: \.self) { symbol in
                     Text(symbol)
-                        .font(.system(size: 7.5, weight: .medium))
+                        .font(VeyraFont.scaled(7.5, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
                 }
@@ -1361,7 +1373,7 @@ private struct YearDayCell: View {
     var body: some View {
         VStack(spacing: 1) {
             Text(String(Calendar.current.component(.day, from: date)))
-                .font(.system(size: 8, weight: isToday ? .bold : .regular).monospacedDigit())
+                .font(VeyraFont.scaled(8, weight: isToday ? .bold : .regular).monospacedDigit())
                 .foregroundStyle(
                     isToday
                         ? Color.white
@@ -1380,7 +1392,7 @@ private struct YearDayCell: View {
             .frame(height: 3)
 
             Text(tasks.count > 3 ? "+\(tasks.count - 3)" : " ")
-                .font(.system(size: 6.5, weight: .medium))
+                .font(VeyraFont.scaled(6.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(height: 7)
@@ -1462,7 +1474,7 @@ private struct MonthDayCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(String(Calendar.current.component(.day, from: date)))
-                .font(.system(size: 11.5, weight: isToday ? .bold : .medium).monospacedDigit())
+                .font(VeyraFont.scaled(11.5, weight: isToday ? .bold : .medium).monospacedDigit())
                 .foregroundStyle(isToday ? Color.white : (isCurrentMonth ? Color.primary : Color.secondary))
                 .frame(width: 20, height: 20)
                 .background(Circle().fill(isToday ? VeyraTheme.accent : Color.clear))
@@ -1481,7 +1493,7 @@ private struct MonthDayCell: View {
                         overflowDay = date
                     } label: {
                         Text("+\(tasks.count - 3)")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(VeyraFont.scaled(9, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
@@ -1500,7 +1512,7 @@ private struct MonthDayCell: View {
                 if isHovering && tasks.isEmpty {
                     Button(action: onCreate) {
                         Text(VeyraL10n.text("calendar.addCell", en: "Add", zh: "添加"))
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(VeyraFont.scaled(9, weight: .semibold))
                             .foregroundStyle(VeyraTheme.accent)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .contentShape(Rectangle())
@@ -1577,7 +1589,7 @@ private struct AllDayCell: View {
             }
             if tasks.count > 3 {
                 Text("+\(tasks.count - 3)")
-                    .font(.system(size: 8.5, weight: .medium))
+                    .font(VeyraFont.scaled(8.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
         }
@@ -1654,7 +1666,7 @@ private struct MultiWeekDayCell: View {
     @State private var isHovering = false
     @State private var isDropTargeted = false
 
-    private var calendar: Calendar { Calendar.current }
+    private var calendar: Calendar { Calendar.veyraCurrent }
     private var isToday: Bool { calendar.isDateInToday(day) }
     private var isWeekend: Bool {
         [1, 7].contains(calendar.component(.weekday, from: day))
@@ -1670,13 +1682,13 @@ private struct MultiWeekDayCell: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(String(calendar.component(.day, from: day)))
-                    .font(.system(size: 10.5, weight: isToday ? .bold : .medium).monospacedDigit())
+                    .font(VeyraFont.scaled(10.5, weight: isToday ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(isToday ? Color.white : Color.primary)
                     .frame(width: 17, height: 17)
                     .background(Circle().fill(isToday ? VeyraTheme.accent : Color.clear))
 
                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                    .font(.system(size: 8.5, weight: .medium))
+                    .font(VeyraFont.scaled(8.5, weight: .medium))
                     .foregroundStyle(isToday ? VeyraTheme.accent : Color.secondary)
                     .lineLimit(1)
 
@@ -1691,7 +1703,7 @@ private struct MultiWeekDayCell: View {
 
             if tasks.count > 4 {
                 Text("+\(tasks.count - 4)")
-                    .font(.system(size: 8.5, weight: .medium))
+                    .font(VeyraFont.scaled(8.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
 
@@ -1761,7 +1773,7 @@ private struct CalendarDayPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(date.formatted(date: .complete, time: .omitted))
-                .font(.system(size: 12, weight: .semibold))
+                .font(VeyraFont.scaled(12, weight: .semibold))
 
             Divider()
 
@@ -1778,7 +1790,7 @@ private struct CalendarDayPopover: View {
                     VeyraL10n.text("calendar.newTask", en: "New task", zh: "新建任务"),
                     systemImage: "plus"
                 )
-                .font(.system(size: 11, weight: .medium))
+                .font(VeyraFont.scaled(11, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -1978,7 +1990,7 @@ struct CalendarChip: View {
                     .frame(width: 3.5, height: 3.5)
 
                 Text(task.title)
-                    .font(.system(size: compact ? 9 : 9.5, weight: .medium))
+                    .font(VeyraFont.scaled(compact ? 9 : 9.5, weight: .medium))
                     .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
                     .strikethrough(task.isCompleted)
                     .lineLimit(1)
@@ -1987,7 +1999,7 @@ struct CalendarChip: View {
 
                 if showsTime, let due = task.dueDate {
                     Text(due.formatted(.dateTime.hour().minute()))
-                        .font(.system(size: 8))
+                        .font(VeyraFont.scaled(8))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -2014,7 +2026,7 @@ struct CalendarChip: View {
     private var accessibilityText: String {
         var parts = [task.title]
         if let due = task.dueDate {
-            parts.append(due.formatted(date: .omitted, time: .shortened))
+            parts.append(VeyraDateFormatting.time(due))
         }
         return parts.joined(separator: ", ")
     }
@@ -2046,7 +2058,7 @@ private struct CalendarHourRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(hourLabel)
-                .font(.system(size: 9))
+                .font(VeyraFont.scaled(9))
                 .monospacedDigit()
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -2134,7 +2146,7 @@ private struct CalendarHourCell: View {
 
                 if items.count > 2 {
                     Text("+\(items.count - 2)")
-                        .font(.system(size: 8.5, weight: .medium))
+                        .font(VeyraFont.scaled(8.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 2)
                 }
@@ -2204,7 +2216,7 @@ private struct CalendarHourCell: View {
     }
 
     private var accessibilityText: String {
-        let time = slotDate.formatted(date: .omitted, time: .shortened)
+        let time = VeyraDateFormatting.time(slotDate)
         let count = ownedEvents.count
         return "\(time), \(count)"
     }
@@ -2261,10 +2273,10 @@ private struct AgendaListView: View {
 
         HStack(spacing: 8) {
             Text(isToday ? String(localized: "task.due.today") : day.formatted(.dateTime.weekday(.wide)))
-                .font(.system(size: 12, weight: .semibold))
+                .font(VeyraFont.scaled(12, weight: .semibold))
                 .foregroundStyle(isToday ? VeyraTheme.accent : Color.primary)
             Text(isTomorrow ? String(localized: "task.due.tomorrow") : day.formatted(.dateTime.month(.abbreviated).day()))
-                .font(.system(size: 12))
+                .font(VeyraFont.scaled(12))
                 .foregroundStyle(.secondary)
 
             Spacer()
@@ -2273,7 +2285,7 @@ private struct AgendaListView: View {
                 onCreate(day)
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(VeyraFont.scaled(10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 20, height: 20)
             }
@@ -2286,7 +2298,7 @@ private struct AgendaListView: View {
 
         if tasks.isEmpty {
             Text(VeyraL10n.text("calendar.agenda.empty", en: "No tasks", zh: "暂无任务"))
-                .font(.system(size: 11))
+                .font(VeyraFont.scaled(11))
                 .foregroundStyle(.tertiary)
                 .padding(.bottom, 6)
                 .padding(.leading, 2)
@@ -2325,7 +2337,7 @@ private struct AgendaRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(VeyraFont.scaled(12.5, weight: .medium))
                         .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
                         .strikethrough(task.isCompleted)
                         .lineLimit(1)
@@ -2345,7 +2357,7 @@ private struct AgendaRow: View {
                             Text(project.name)
                         }
                     }
-                    .font(.system(size: 10))
+                    .font(VeyraFont.scaled(10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 }
@@ -2398,13 +2410,13 @@ private struct CalendarNewTaskSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(VeyraL10n.text("calendar.newTask.title", en: "New Task", zh: "新建任务"))
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(VeyraFont.scaled(18, weight: .semibold))
                 Spacer()
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                        .font(VeyraFont.scaled(16))
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
@@ -2412,7 +2424,7 @@ private struct CalendarNewTaskSheet: View {
             }
 
             TextField("quickadd.placeholder", text: $title, axis: .vertical)
-                .font(.system(size: 20, weight: .semibold))
+                .font(VeyraFont.scaled(20, weight: .semibold))
                 .lineLimit(1...2)
                 .textFieldStyle(.plain)
                 .focused($titleFocused)
@@ -2421,7 +2433,7 @@ private struct CalendarNewTaskSheet: View {
 
             Toggle("detail.allDay", isOn: $isAllDay)
                 .toggleStyle(.checkbox)
-                .font(.system(size: 12))
+                .font(VeyraFont.scaled(12))
 
             DatePicker(
                 "detail.dueDate",
@@ -2429,11 +2441,11 @@ private struct CalendarNewTaskSheet: View {
                 displayedComponents: isAllDay ? [.date] : [.date, .hourAndMinute]
             )
             .datePickerStyle(.compact)
-            .font(.system(size: 12))
+            .font(VeyraFont.scaled(12))
 
             HStack(spacing: 6) {
                 Text("detail.project")
-                    .font(.system(size: 12))
+                    .font(VeyraFont.scaled(12))
                     .foregroundStyle(.secondary)
 
                 Menu {
@@ -2453,9 +2465,9 @@ private struct CalendarNewTaskSheet: View {
                             Text("detail.project.inbox")
                         }
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(VeyraFont.scaled(8, weight: .semibold))
                     }
-                    .font(.system(size: 11))
+                    .font(VeyraFont.scaled(11))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
@@ -2488,7 +2500,8 @@ private struct CalendarNewTaskSheet: View {
             title: trimmed,
             dueDate: dueDate,
             isAllDay: isAllDay,
-            projectID: projectID
+            projectID: projectID,
+            reminderOffsets: SettingsStore.defaultReminderOffsets(isAllDay: isAllDay)
         )
         dismiss()
     }

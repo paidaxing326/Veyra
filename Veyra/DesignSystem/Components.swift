@@ -29,6 +29,9 @@ extension View {
 // MARK: - Sidebar row
 
 struct SidebarRow: View {
+    @AppStorage(SettingsKeys.accent) private var accent = "indigo"
+    @AppStorage(SettingsKeys.fontSize) private var fontSize = "standard"
+
     let title: String
     var systemImage: String = "circle"
     var tint: Color = VeyraTheme.accent

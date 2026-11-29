@@ -26,6 +26,9 @@ struct QuickAddView: View {
 
     init(prefill: QuickAddDraft? = nil) {
         self.prefill = prefill
+        // REQ-SET-005: the default list preference seeds the Quick Add project chip.
+        // A `veyra://add` draft overrides it when the link names a list.
+        _projectID = State(initialValue: prefill?.projectID ?? SettingsStore.defaultListProjectID)
     }
 
     private var canAdd: Bool {
@@ -282,14 +285,20 @@ struct QuickAddView: View {
 
     private func addTask() {
         guard canAdd else { return }
+        let resolvedProjectID = projectID.flatMap { id in
+            model.projects.first(where: { $0.id == id })?.id
+        }
         model.addTask(
             title: title,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: hasDueDate ? dueDate : nil,
             isAllDay: isAllDay,
             priority: priority,
-            projectID: projectID,
-            tags: tags
+            projectID: resolvedProjectID,
+            tags: tags,
+            reminderOffsets: hasDueDate
+                ? SettingsStore.defaultReminderOffsets(isAllDay: isAllDay)
+                : []
         )
         // `addTask` selects the new task, so a link that opened Quick Add lands on the
         // task it created ("创建后可跳转").

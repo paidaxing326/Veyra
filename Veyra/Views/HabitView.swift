@@ -644,9 +644,12 @@ struct HabitEditorView: View {
         self.habit = habit
 
         let calendar = Calendar.current
+        let defaultReminderMinutes = habit == nil
+            ? SettingsStore.habitReminderMinutes
+            : 9 * 60
         var reminder = calendar.date(
-            bySettingHour: 9,
-            minute: 0,
+            bySettingHour: defaultReminderMinutes / 60,
+            minute: defaultReminderMinutes % 60,
             second: 0,
             of: .now
         ) ?? .now
@@ -665,7 +668,7 @@ struct HabitEditorView: View {
         _frequency = State(initialValue: habit?.frequency ?? .daily)
         _daysOfWeek = State(initialValue: Set(habit?.daysOfWeek ?? []))
         _interval = State(initialValue: habit?.interval ?? 1)
-        _targetCount = State(initialValue: habit?.targetCount ?? 1)
+        _targetCount = State(initialValue: habit?.targetCount ?? SettingsStore.habitDailyGoal)
         _startDate = State(initialValue: calendar.startOfDay(for: habit?.startDate ?? .now))
         _reminderEnabled = State(initialValue: habit?.reminderMinutes != nil)
         _reminderTime = State(initialValue: reminder)

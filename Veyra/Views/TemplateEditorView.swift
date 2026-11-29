@@ -123,6 +123,7 @@ private enum EditorL10n {
 /// Same sheet chrome as the filter editor: fixed frame, custom header, destructive
 /// action bottom-left, `⌘S` to save and `Esc` to cancel.
 struct TemplateEditorView: View {
+    @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
     @ObservedObject var store: ContentStore
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -465,7 +466,7 @@ struct TemplateEditorView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(VeyraTheme.accent)
                 .disabled(!canSave)
-                .keyboardShortcut("s", modifiers: .command)
+                .veyraShortcut("edit.save", default: "cmd+s", revision: shortcutRevision)
                 .accessibilityIdentifier("template.editor.save")
         }
         .padding(.horizontal, 20)

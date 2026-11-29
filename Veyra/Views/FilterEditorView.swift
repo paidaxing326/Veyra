@@ -7,6 +7,7 @@ import SwiftUI
 struct FilterEditorView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SettingsKeys.shortcutRevision) private var shortcutRevision = 0
 
     /// `nil` while creating.
     private let filter: FilterItem?
@@ -421,7 +422,7 @@ struct FilterEditorView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(VeyraTheme.accent)
                 .disabled(!state.canSave || isNameTaken)
-                .keyboardShortcut("s", modifiers: .command)
+                .veyraShortcut("edit.save", default: "cmd+s", revision: shortcutRevision)
                 .accessibilityIdentifier("filter.save")
         }
         .padding(.horizontal, 20)

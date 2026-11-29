@@ -106,7 +106,7 @@ The Swift zero is an REA limitation, not an absence of Swift: modern Swift gener
 | Collaboration / sync (drop) | `ZTTTEAM`, `ZTTTEAMMATE`, `ZTTCOMMENT`, `ZTTCALSUBSCRIPTION*`, `ZTTUSER`, `ZTTUSERDOCUMENT`, `ZTTPUBLICUSERPROFILE` |
 | AI / matrix (drop) | `ZTTTASKAIRECORD`, `tt_ai_conversation_summary`, `tt_matrix_profile*` |
 
-The full key-table column list is in [`schema.md`](reverse-engineering/schema.md). `ZTTTASK` alone has 51 columns; a local-only Veyra schema can drop the sync/team columns (`ZSYNCSTATUS`, `ZETAG`, `ZACCOUNTID`, `ZSERVERSTARTDATE`, `ZSERVERENDDATE`, `ZASSIGNEE`, `ZCLOSEDUSERID`, `ZCOMMENTCOUNT`, `ZTEAM*`) and keep the behavior fields.
+The full key-table column list is in [`schema.md`](../reverse-engineering/schema.md). `ZTTTASK` alone has 51 columns; a local-only Veyra schema can drop the sync/team columns (`ZSYNCSTATUS`, `ZETAG`, `ZACCOUNTID`, `ZSERVERSTARTDATE`, `ZSERVERENDDATE`, `ZASSIGNEE`, `ZCLOSEDUSERID`, `ZCOMMENTCOUNT`, `ZTEAM*`) and keep the behavior fields.
 
 ### 5. Swift API surface
 
@@ -122,7 +122,7 @@ The frameworks export 53,792 Swift symbols. Key modules for a local-first clone:
 | `TTGRDBPod` | Local SQLite schema and migrations |
 | `TTCoreDataPod` | Legacy CoreData schema |
 
-A curated API list is in [`symbols.md`](reverse-engineering/symbols.md).
+A curated API list is in [`symbols.md`](../reverse-engineering/symbols.md).
 
 ### 6. UI and resources
 
@@ -178,7 +178,7 @@ To enable decompilation later, use Hopper, IDA, or a Ghidra build with the macOS
 | `docs/reverse-engineering/schema.md` | Key table and column extract |
 | `docs/reverse-engineering/symbols.md` | Demangled Swift API surface |
 | `docs/reverse-engineering/raw/` | Raw REA JSON (git-ignored) |
-| `docs/REVERSE_ENGINEERING.md` | This document |
+| `docs/design/REVERSE_ENGINEERING.md` | This document |
 
 ## Responsible use
 

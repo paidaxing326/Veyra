@@ -19,7 +19,7 @@
 **负责**：
 
 - 产品愿景、范围、优先级、里程碑。
-- `docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/TESTING.md`、`docs/AGENT_WORKFLOW.md`。
+- `docs/product/PRD.md`、`docs/design/ARCHITECTURE.md`、`docs/engineering/TESTING.md`、`docs/engineering/AGENT_WORKFLOW.md`。
 - 用户故事与验收标准（AC）。
 - 需求变更评估、范围仲裁、缺陷优先级。
 - PR 的范围复核；在 Testing 通过后批准合并。
@@ -55,8 +55,8 @@
 
 **不负责**：
 
-- 不修改 `docs/PRD.md` 的 AC；有异议走变更请求。
-- 不修改 `docs/test-reports/`。
+- 不修改 `docs/product/PRD.md` 的 AC；有异议走变更请求。
+- 不修改 `docs/acceptance/`。
 - 不自己批准自己的 PR。
 - 不把 TickTick 的代码/资产/字符串带入仓库。
 - 不在 main 上直接开发。
@@ -74,7 +74,7 @@
 
 - `VeyraTests/Acceptance/` 下的验收测试。
 - `VeyraUITests/` 下的 UI 测试。
-- `docs/TEST_REPORT.md`（当前轮次）与 `docs/test-reports/`（按 PR 归档）下的测试报告。
+- `docs/acceptance/TEST_REPORT.md`（当前轮次）与 `docs/acceptance/`（按 PR 归档）下的测试报告。
 - 独立构建、测试、逐条验证 AC。
 - 探索性测试、性能测试、回归测试。
 - 判定 PASS / PASS WITH NOTES / REJECT。
@@ -478,7 +478,7 @@ PASS / FAIL（说明）
 | `docs/reverse-engineering/raw/*.json` | 否 | git-ignored；本地保留 |
 | `docs/reverse-engineering/schema.md` | 是 | 高层字段表；不含代码 |
 | `docs/reverse-engineering/symbols.md` | 是 | 高层 API 索引；不含实现 |
-| `docs/REVERSE_ENGINEERING.md` | 是 | 分析笔记；明确 clean-room |
+| `docs/design/REVERSE_ENGINEERING.md` | 是 | 分析笔记；明确 clean-room |
 | 反编译代码/伪代码 | 否 | 不进入仓库 |
 | TickTick 资产 | 否 | 不进入仓库 |
 
@@ -509,7 +509,7 @@ find Veyra/Resources -type f | sort
 # 检查 project.yml / Package.resolved 的第三方依赖
 ```
 
-- 结果写入 `docs/CLEAN_ROOM_AUDIT.md`（建议新增）。
+- 结果写入 `docs/engineering/CLEAN_ROOM_AUDIT.md`（建议新增）。
 - 任何不确定的相似性，默认删除/重写。
 - 公开发布前咨询律师；本文档不构成法律意见。
 
@@ -593,16 +593,16 @@ find Veyra/Resources -type f | sort
 
 | 文档 | Owner | 内容 |
 |---|---|---|
-| `docs/PRD.md` | PM | 愿景、范围、故事、AC、里程碑、指标 |
-| `docs/ARCHITECTURE.md` | PM + Coding | 分层、数据模型、重复、UI、持久化 |
-| `docs/TESTING.md` | PM + Testing | 测试分层、门禁、DoD、拒绝标准 |
-| `docs/AGENT_WORKFLOW.md` | PM | 角色、流程、失败处理、clean-room |
-| `docs/REVERSE_ENGINEERING.md` | PM/Coding | REA 分析笔记 |
-| `docs/DECISIONS.md`（建议） | PM | ADR |
-| `docs/test-reports/` | Testing | 每个 PR 的验收报告 |
-| `docs/TEST_REPORT.md` | Testing | 当前轮次的验收报告（REJECT 基线） |
+| `docs/product/PRD.md` | PM | 愿景、范围、故事、AC、里程碑、指标 |
+| `docs/design/ARCHITECTURE.md` | PM + Coding | 分层、数据模型、重复、UI、持久化 |
+| `docs/engineering/TESTING.md` | PM + Testing | 测试分层、门禁、DoD、拒绝标准 |
+| `docs/engineering/AGENT_WORKFLOW.md` | PM | 角色、流程、失败处理、clean-room |
+| `docs/design/REVERSE_ENGINEERING.md` | PM/Coding | REA 分析笔记 |
+| `docs/product/DECISIONS.md`（建议） | PM | ADR |
+| `docs/acceptance/` | Testing | 每个 PR 的验收报告 |
+| `docs/acceptance/TEST_REPORT.md` | Testing | 当前轮次的验收报告（REJECT 基线） |
 | `tools/rea-analysis.sh` | PM/Coding | REA 静态分析脚本（只产出证据，不产出代码） |
-| `docs/CLEAN_ROOM_AUDIT.md`（建议） | PM + Testing | 发布前审计 |
+| `docs/engineering/CLEAN_ROOM_AUDIT.md`（建议） | PM + Testing | 发布前审计 |
 
 ### 9.2 决策记录
 
@@ -677,13 +677,13 @@ PM 决策有异议
 1. 确认假设 A1–A15（特别是 UI 语言、分发；License 已采用 MIT，待确认）。
 2. 冻结 M1 P0 范围。
 3. 为每个 P0 故事补测试要点。
-4. 建立 `docs/DECISIONS.md` 和 `docs/test-reports/` 目录。
+4. 建立 `docs/product/DECISIONS.md` 和 `docs/acceptance/` 目录。
 5. 确认 clean-room 审计清单。
-6. 审阅 `docs/TEST_REPORT.md` 的 REJECT 结论，确认修复优先级。
+6. 审阅 `docs/acceptance/TEST_REPORT.md` 的 REJECT 结论，确认修复优先级。
 
 ### Coding
 
-1. 按 `docs/TEST_REPORT.md` 修复 BUG-01~09（优先 P0：01、02、03、04、06）。
+1. 按 `docs/acceptance/TEST_REPORT.md` 修复 BUG-01~09（优先 P0：01、02、03、04、06）。
 2. 修 `TaskSort.compare` 严格弱序/空值/createdAt 兜底。
 3. 修 `RecurrenceEngine` 的 `count`/`until`/`repeatFrom`/DST/周间隔语义。
 4. 实现重复完成生成新实例（`seriesID`/`occurrenceIndex`）。
@@ -695,7 +695,7 @@ PM 决策有异议
 
 ### Testing
 
-1. **已完成**：第 1 轮 57 个验收用例 + `docs/TEST_REPORT.md`（79 tests，11 fail，REJECT）。
+1. **已完成**：第 1 轮 57 个验收用例 + `docs/acceptance/TEST_REPORT.md`（79 tests，11 fail，REJECT）。
 2. 保留现有验收用例；修复后按 `TEST_REPORT.md` 第 9 节复测。
 3. 建 `VeyraUITests` target 和启动参数。
 4. 写 P0 用户流 UI 测试。

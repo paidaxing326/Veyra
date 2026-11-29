@@ -12,4 +12,4 @@ Regenerate the static evidence with:
 tools/rea-analysis.sh
 ```
 
-Provider note: the public Ghidra 12.2 zip used here does not include `support/analyzeHeadless` or a `darwin/arm64` native decompiler, and REA requires JDK 25+ for that release. Static inspection works; decompilation requires Hopper, IDA, or a complete Ghidra build. See `docs/REVERSE_ENGINEERING.md`.
+Provider note: the public Ghidra 12.2 zip used here does not include `support/analyzeHeadless` or a `darwin/arm64` native decompiler, and REA requires JDK 25+ for that release. Static inspection works; decompilation requires Hopper, IDA, or a complete Ghidra build. See `docs/design/REVERSE_ENGINEERING.md`.

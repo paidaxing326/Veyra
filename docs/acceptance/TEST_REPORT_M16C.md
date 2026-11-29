@@ -104,7 +104,7 @@ PRODUCT_NAME = Veyra；FULL_PRODUCT_NAME = Veyra.app
 打回原因（按严重度）：
 
 1. **全量不是 1048/0**：全局本地化验收用例失败（`export.format.markdown` 在 en/zh 同值，未在 `LocalizationAcceptanceTests` 的 `allowed` 集合里）。失败断言在本环境会卡死测试宿主，但独立探针已稳定复现 `leaked = ["export.format.markdown"]`。
-2. **缺「复制链接」**：`docs/UIUX_COMPARISON_M14.md` §6 P1 明确列出「复制链接」；本轮菜单模型与视图均未实现（代码注释也承认 "copy link ... intentionally absent"）。
+2. **缺「复制链接」**：`docs/acceptance/UIUX_COMPARISON_M14.md` §6 P1 明确列出「复制链接」；本轮菜单模型与视图均未实现（代码注释也承认 "copy link ... intentionally absent"）。
 3. **菜单顺序与 TickTick 不一致**：用户给的 TickTick 顺序是「上传附件、保存为模板、转换为笔记、创建副本、复制链接、导出、打印、删除」；实现是「保存为模板、**创建副本、转换为笔记**、管理模板、移动到、导出、打印、删除」——转换/副本顺序相反，且复制链接缺失。
 4. **工程文件不可再生**：`make generate` 覆盖手工 pbxproj 后 `PRODUCT_NAME` 为空，`TEST_HOST` 指向 `.../Veyra.app/Contents/MacOS/Veyra` 变成 `.../.app/Contents/MacOS/Veyra`，测试宿主找不到。
 
@@ -138,7 +138,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ### 2.1 菜单顺序与条目（验收项 1）
 
-TickTick 基准（`docs/UIUX_COMPARISON_M14.md` §2/§6）：**上传附件、保存为模板、转换为笔记、创建副本、复制链接、导出、打印、删除**。
+TickTick 基准（`docs/acceptance/UIUX_COMPARISON_M14.md` §2/§6）：**上传附件、保存为模板、转换为笔记、创建副本、复制链接、导出、打印、删除**。
 
 | TickTick 条目 | Veyra 菜单 | 结果 |
 |---|---|---|

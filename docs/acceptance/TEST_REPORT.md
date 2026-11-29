@@ -27,7 +27,7 @@
 - **新增 57 个用例中 11 个失败**，集中在两个模块：**重复规则推进**（7 个）与**排序**（3 个），另有 1 个是「完成重复任务不生成下一次」。
 - 失败项中有 **5 个直接违反 PRD 的 P0 验收标准**，因此判定 **REJECT**。
 
-> 说明：PRD（`docs/PRD.md`）在本轮测试期间由 PM 产出，本报告的判定基准取 PRD 第 6 章 AC 与 `docs/00_PROJECT_BRIEF.md` 的验收条。
+> 说明：PRD（`docs/product/PRD.md`）在本轮测试期间由 PM 产出，本报告的判定基准取 PRD 第 6 章 AC 与 `docs/product/00_PROJECT_BRIEF.md` 的验收条。
 
 ---
 
@@ -172,7 +172,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ### BUG-09　周重复按「天数/7」而非日历周计算　【P1】
 
-- **违反**：`docs/ARCHITECTURE.md` R-4（周间隔应按日历周，从 anchor 所在周起算）
+- **违反**：`docs/design/ARCHITECTURE.md` R-4（周间隔应按日历周，从 anchor 所在周起算）
 - **复现**：`-only-testing:VeyraTests/RecurrenceAcceptanceTests/testWeeklyIntervalCountsCalendarWeeks`
 - **期望**：锚点为 2026-01-05（周一，所在周为 1/4–1/10），每 2 周的周日 → 首个命中 **1/18**，其次 **2/1**
 - **实际**：**1/11**、**1/25**（把 1/11 算进了第 0 周）
@@ -216,7 +216,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | P2 | `AppModel.filteredTasks` 每次渲染重建全部 snapshot，并用 `Dictionary(uniqueKeysWithValues:)`（重复 id 会崩溃） | `AppModel.swift:59-71` |
 | P2 | `deleteProject` 修改 `task.projectID` 未更新 `modifiedAt` | `AppModel.swift:205-212` |
 | P2 | 无 UI 测试 / 性能测试；PRD `P0-10` AC9 要求 10k 任务 200ms | — |
-| P2 | README 引用的 `docs/TESTING.md` 不存在（`ARCHITECTURE.md` 已在测试期间补上） | `README.md` |
+| P2 | README 引用的 `docs/engineering/TESTING.md` 不存在（`ARCHITECTURE.md` 已在测试期间补上） | `README.md` |
 | P2 | 搜索不匹配项目名（PRD 未要求，仅记录） | `TaskFilter.swift:67-71` |
 
 ---
@@ -258,7 +258,7 @@ VeyraTests/Acceptance/SortAcceptanceTests.swift            # 8 例（6 断言失
 VeyraTests/Acceptance/FilterAcceptanceTests.swift          # 8 例（全通过）
 VeyraTests/Acceptance/FilterIntegrationAcceptanceTests.swift # 5 例（全通过）
 VeyraTests/Acceptance/AppModelSmokeAcceptanceTests.swift   # 5 例（全通过）
-docs/TEST_REPORT.md                                       # 本报告
+docs/acceptance/TEST_REPORT.md                                       # 本报告
 ```
 
 未修改：`Veyra/` 下任何源码、`VeyraTests/*.swift` 原有 4 个测试文件、`project.yml`。
@@ -339,7 +339,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 角色 | 改动 |
 |---|---|
 | Coding | `Veyra/Domain/Recurrence.swift`、`Veyra/Domain/TaskSort.swift`、`Veyra/Persistence/AppModel.swift`（+245/−51，含 `project.pbxproj` 的 40 行） |
-| Testing | **仅** `docs/TEST_REPORT.md`（本轮）；`Veyra/` 与 `VeyraTests/` 零改动（测试文件 mtime 均早于源码修改时间 15:26） |
+| Testing | **仅** `docs/acceptance/TEST_REPORT.md`（本轮）；`Veyra/` 与 `VeyraTests/` 零改动（测试文件 mtime 均早于源码修改时间 15:26） |
 
 未提交任何 commit。
 
@@ -489,7 +489,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 角色 | 改动 |
 |---|---|
 | Coding | `Veyra/DesignSystem/`、`Veyra/Services/ReminderService.swift`、`Veyra/Resources/Localizable.xcstrings`、6 个 View、`TaskItem` / `TaskFilter` / `TaskSnapshot` / `AppModel`、图标资源 |
-| Testing | **仅** `VeyraTests/Acceptance/M12/`（5 个文件）与 `docs/TEST_REPORT.md`；`Veyra/` 零改动 |
+| Testing | **仅** `VeyraTests/Acceptance/M12/`（5 个文件）与 `docs/acceptance/TEST_REPORT.md`；`Veyra/` 零改动 |
 
 ### 13.8 Coding 合并前必须完成
 
@@ -568,7 +568,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 | 角色 | 改动 |
 |---|---|
 | Coding | `Veyra/Views/TaskListView.swift`（搜索框移出 toolbar + `@FocusState` + 延迟置焦 + accessibilityIdentifier） |
-| Testing | **仅** `docs/TEST_REPORT.md`（本轮）；`Veyra/` 与 `VeyraTests/` 零改动 |
+| Testing | **仅** `docs/acceptance/TEST_REPORT.md`（本轮）；`Veyra/` 与 `VeyraTests/` 零改动 |
 
 ### 14.7 放行条件
 
@@ -630,5 +630,5 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 ### 14.4 变更核对
 
 - Coding：`Veyra/Views/TaskListView.swift` 搜索框移出 toolbar；`Veyra/` 其余 M1.2 实现保持不变。
-- Testing：仅更新 `docs/TEST_REPORT.md`；未修改 `Veyra/` 与测试文件。
+- Testing：仅更新 `docs/acceptance/TEST_REPORT.md`；未修改 `Veyra/` 与测试文件。
 

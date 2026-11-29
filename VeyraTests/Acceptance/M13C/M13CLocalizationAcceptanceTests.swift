@@ -3,8 +3,8 @@ import XCTest
 
 /// M1.3-C acceptance — bilingual coverage for every surface added in this sprint.
 ///
-/// `docs/TESTING.md` L-01 makes `en` + `zh-Hans` String Catalog coverage a **P0**
-/// gate, and `docs/DESIGN.md` L1 forbids user-visible strings that do not come from
+/// `docs/engineering/TESTING.md` L-01 makes `en` + `zh-Hans` String Catalog coverage a **P0**
+/// gate, and `docs/design/DESIGN.md` L1 forbids user-visible strings that do not come from
 /// the catalog. These tests therefore assert catalog membership, not just "the text
 /// happens to be readable".
 final class M13CLocalizationAcceptanceTests: XCTestCase {

@@ -1,6 +1,6 @@
 # Veyra M1.4 × TickTick UI/UX 相似度对比（第 2 轮复测）
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 对比对象：本机 `/Applications/TickTick.app`（8.2.50，中文，1200×780）× Veyra（commit `b360af0`，1200×780）
 > 结论：**PASS（允许合并）**。第 2 轮所有核心面 ≥85%、所有次级面 ≥80%，无 Blocker/Major。第 1 轮的 7 项 Major 已全部修复或有明确产品决策。
 

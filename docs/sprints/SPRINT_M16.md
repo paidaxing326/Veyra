@@ -4,7 +4,7 @@
 > 日期：2026-11-29
 > 基线：`main` `da8ef57`（M1.5 全部 + M1.6-A/C 已合并，1129 tests / 0 failures）
 > 角色：PM（产品规格）/ Coding（实现）/ Testing（验收）
-> 唯一依据：本文件 + `docs/REQUIREMENTS_V1.md`（REQ-DAT-004、REQ-DAT-005、REQ-IMP-001）+ `docs/UIUX_SIMILARITY_RUBRIC.md`
+> 唯一依据：本文件 + `docs/product/REQUIREMENTS_V1.md`（REQ-DAT-004、REQ-DAT-005、REQ-IMP-001）+ `docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`
 > **已合并 = M1.6-A**：DAT-16/17 单文件 JSON 备份/恢复 + IMP-01/02/03/04/10 四种导出。
 > **进行中 = M1.6-B**：B1 CSV/iCal 导入；B2 IMP-11 分享 + IMP-05/06 打印 + URL Scheme。
 
@@ -189,7 +189,7 @@ Veyra 是本地优先（local-first）应用：没有账号、没有云同步，
 
 ## 3. ImportExport 13 项当前状态表
 
-> 依据 `docs/GAP_ANALYSIS_FULL.md` §ImportExport（13 项，全部 Missing）。本表是 M1.6 的范围裁决，Testing 以本表为准。
+> 依据 `docs/product/GAP_ANALYSIS_FULL.md` §ImportExport（13 项，全部 Missing）。本表是 M1.6 的范围裁决，Testing 以本表为准。
 
 | 编号 | 能力 | 交付 | 优先级 | 理由 / 备注 |
 |---|---|---|---|---|
@@ -1566,7 +1566,7 @@ veyra://task/<uuid>
 ### 6.4 M1.6-A 性能
 
 - 10k 任务夹具；`measure` 备份/恢复/导出。
-- 基准记录到 `docs/TEST_REPORT_M16.md`。
+- 基准记录到 `docs/acceptance/README.md`。
 
 ### 6.5 M1.6-B1 测试（导入）
 
@@ -1672,7 +1672,7 @@ veyra://task/<uuid>
 - [x] 备份/恢复往返计数 100%；损坏文件 100% 拒绝；失败 0 数据丢失；**无需重启**。
 - [x] 四种导出在 Numbers/Calendar/TextEdit/Markdown 编辑器中打开正常。
 - [x] 设置 → 数据 双语 100%；深色模式；VoiceOver 标签完整。
-- [x] 性能基准达标并记录在 `docs/TEST_REPORT_M16.md`。
+- [x] 性能基准达标并记录在 `docs/acceptance/README.md`。
 - [x] UI/UX 对比 TickTick「关联与导入」相似度 ≥80%，无 Blocker/Major。
 
 ### 10.2 M1.6-B1（导入）
@@ -1694,9 +1694,9 @@ veyra://task/<uuid>
 
 ### 10.4 文档
 
-- [ ] `docs/TEST_REPORT_M16.md` 更新 B1/B2 结果。
-- [ ] `docs/UIUX_COMPARISON_M16.md` 更新分享/打印对比。
-- [ ] `docs/NEXT_STEPS.md` 更新为 M1.6-B 进行中 / 完成后进入 M1.7。
+- [ ] `docs/acceptance/README.md` 更新 B1/B2 结果。
+- [ ] `docs/acceptance/README.md` 更新分享/打印对比。
+- [ ] `docs/product/NEXT_STEPS.md` 更新为 M1.6-B 进行中 / 完成后进入 M1.7。
 
 ---
 

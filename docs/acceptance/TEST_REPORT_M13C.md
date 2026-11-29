@@ -105,7 +105,7 @@ cd /tmp/veyra-pr-2e73acd && make generate && xcodebuild … test
 
 ## 4. UI/UX 相似度（对照本机 TickTick）
 
-完整逐面对比见 `docs/UIUX_COMPARISON_M13C.md`。
+完整逐面对比见 `docs/acceptance/UIUX_COMPARISON_M13C.md`。
 
 | 面 | 阈值 | 实测 | 结果 |
 |---|---:|---:|---|
@@ -156,7 +156,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra -configuration Debug \
 | task | 1 | `task.moveTo` |
 | action | 1 | `action.close` |
 
-- **影响**：界面文字通过 `VeyraL10n.text(key, en:, zh:)` 内联兜底，当前看是中文；但违反 `docs/TESTING.md` L-01（P0）与 `docs/DESIGN.md` L1「所有用户可见字符串必须来自 String Catalog」，且无法导出/审校翻译。
+- **影响**：界面文字通过 `VeyraL10n.text(key, en:, zh:)` 内联兜底，当前看是中文；但违反 `docs/engineering/TESTING.md` L-01（P0）与 `docs/design/DESIGN.md` L1「所有用户可见字符串必须来自 String Catalog」，且无法导出/审校翻译。
 - **修复**：把上述 key 写入 `Localizable.xcstrings` 的 `en` + `zh-Hans`，删除 `VeyraL10n` 兜底。
 
 ### F-02（P0）过滤器根级条件组的 NOT / AND-OR API 失效
@@ -460,7 +460,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 - `Veyra/Resources/Localizable.xcstrings`
 - `VeyraTests/Acceptance/M13C/M13CLocalizationAcceptanceTests.swift`
 - `VeyraTests/M13CModules/FocusModuleTests.swift`
-- `docs/TEST_REPORT_M13C.md`、`docs/UIUX_COMPARISON_M13C.md`
+- `docs/acceptance/TEST_REPORT_M13C.md`、`docs/acceptance/UIUX_COMPARISON_M13C.md`
 
 **`Veyra/Views`、`Veyra/DesignSystem`、`Veyra/App`、`Veyra/Models`、`Veyra/Persistence` 零改动**（`git diff --name-only 6d14338 7d686c8 -- Veyra/Views Veyra/DesignSystem Veyra/App Veyra/Models Veyra/Persistence` 输出为空）。
 

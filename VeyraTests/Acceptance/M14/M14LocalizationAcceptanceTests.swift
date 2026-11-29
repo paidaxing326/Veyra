@@ -3,7 +3,7 @@ import XCTest
 
 /// M1.4 acceptance — bilingual coverage for every surface added in this sprint.
 ///
-/// `docs/TESTING.md` L-01 makes `en` + `zh-Hans` String Catalog coverage a P0 gate:
+/// `docs/engineering/TESTING.md` L-01 makes `en` + `zh-Hans` String Catalog coverage a P0 gate:
 /// a key that only exists in a `VeyraL10n` fallback is still a leak the moment a
 /// SwiftUI `Text("key")` renders it.
 final class M14LocalizationAcceptanceTests: XCTestCase {

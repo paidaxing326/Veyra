@@ -1,6 +1,6 @@
 # Veyra M1.5 UI Polish × TickTick UI/UX 对比
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 第 1 轮：`101f93a`；第 2 轮：`1c2df37`；第 3 轮：`d1a8178`；第 4 轮：`e2992d9`；第 5 轮：`01d7dbf`（1200×780，独立预览构建 `com.veyra.preview`）
 > TickTick：`/Applications/TickTick.app`（8.2.50，简体中文，1200×810）
 > 第 1 轮结论：**REJECT**

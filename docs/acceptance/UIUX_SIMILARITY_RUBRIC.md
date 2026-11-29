@@ -51,7 +51,7 @@ Testing 验收时必须把 Veyra 与本机 `/Applications/TickTick.app` 做只�
 
 ## 4. Testing 必须产出
 
-`docs/UIUX_COMPARISON_M13C.md`：
+`docs/acceptance/UIUX_COMPARISON_M13C.md`：
 
 | 页面/流程 | TickTick 行为 | Veyra 行为 | 差异 | 维度分数 | 加权分 | 严重度 |
 |---|---|---|---|---:|---:|---|

@@ -61,7 +61,7 @@ final class ScreenshotGeneratorTests: XCTestCase {
         // 1e. Minimal board: a list with no sections must be one column named after
         // the list, not "未分组".
         if let list = minimal.projects.first {
-            try render(BoardView(projectID: list.id).environmentObject(minimal).modelContainer(minimal.container),
+            try render(BoardView(projectID: list.id, listMode: .constant(.board)).environmentObject(minimal).modelContainer(minimal.container),
                        name: "13-minimal-board", size: NSSize(width: 1200, height: 780))
         }
 
@@ -71,7 +71,7 @@ final class ScreenshotGeneratorTests: XCTestCase {
 
         // 3. Board
         if let project = model.projects.first(where: { $0.name == "工作" }) {
-            try render(BoardView(projectID: project.id).environmentObject(model).modelContainer(model.container),
+            try render(BoardView(projectID: project.id, listMode: .constant(.board)).environmentObject(model).modelContainer(model.container),
                        name: "03-board", size: NSSize(width: 1440, height: 900))
         }
 

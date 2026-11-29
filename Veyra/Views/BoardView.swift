@@ -100,10 +100,15 @@ struct BoardView: View {
     @AppStorage(SettingsKeys.accent) private var accent = "indigo"
     @EnvironmentObject private var model: AppModel
     let projectID: UUID
+    /// Owned by `ContentView`; the header's `…` menu switches list / board / timeline.
+    @Binding var listMode: TaskListMode
 
     @State private var renaming: SectionItem?
     @State private var pendingDeletion: SectionItem?
     @State private var addingColumn = false
+    @State private var showingShareList = false
+    @State private var showingActivity = false
+    @State private var showingPrintOptions = false
 
     private var project: ProjectItem? {
         model.projects.first { $0.id == projectID }
@@ -129,28 +134,44 @@ struct BoardView: View {
     }
 
     var body: some View {
-        Group {
-            if columns.isEmpty {
-                EmptyStateView(
-                    title: String(localized: "board.empty.title"),
-                    subtitle: String(localized: "board.empty.subtitle"),
-                    systemImage: "rectangle.split.3x1",
-                    actionTitle: String(localized: "board.addColumn")
-                ) {
-                    addingColumn = true
+        VStack(spacing: 0) {
+            // TickTick's board keeps the same column header as the list view:
+            // `☰ name ↕ …`. Without it the board opened straight onto the cards.
+            ListColumnHeader(title: projectName, subtitle: subtitle) {
+                ListSortGroupMenu()
+                ListCommandMenu(
+                    listMode: $listMode,
+                    projectID: projectID,
+                    canUseBoard: true,
+                    onAddSection: { addingColumn = true },
+                    onShareList: { showingShareList = true },
+                    onShowActivity: { showingActivity = true },
+                    onPrint: { showingPrintOptions = true }
+                )
+            }
+
+            Group {
+                if columns.isEmpty {
+                    EmptyStateView(
+                        title: String(localized: "board.empty.title"),
+                        subtitle: String(localized: "board.empty.subtitle"),
+                        systemImage: "rectangle.split.3x1",
+                        actionTitle: String(localized: "board.addColumn")
+                    ) {
+                        addingColumn = true
+                    }
+                } else {
+                    board
                 }
-            } else {
-                board
             }
         }
-        .navigationTitle(projectName)
+        .navigationTitle("")
         // TickTick opens a floating card over the board instead of an inspector
         // column; the surface is full-bleed (SY-9).
         .floatingTaskDetail(floatingDetailTask)
         // The selection that opened the inspector in list view must not follow the
         // user into the board and pin a card over the canvas.
         .onAppear { model.selectedTaskID = nil }
-        .navigationSubtitle(Text(subtitle))
         .sheet(isPresented: $addingColumn) {
             ColumnNameSheet(
                 title: String(localized: "board.newColumn.title"),
@@ -158,6 +179,15 @@ struct BoardView: View {
             ) { name in
                 model.addSection(name: name, to: projectID, kind: .kanbanColumn)
             }
+        }
+        .sheet(isPresented: $showingShareList) {
+            ShareListSheet(projectID: projectID).environmentObject(model)
+        }
+        .sheet(isPresented: $showingActivity) {
+            ListActivityView(projectID: projectID).environmentObject(model)
+        }
+        .sheet(isPresented: $showingPrintOptions) {
+            TaskListPrintOptionSheet().environmentObject(model)
         }
         .sheet(item: $renaming) { section in
             ColumnNameSheet(
@@ -236,32 +266,31 @@ struct BoardView: View {
                 addColumnCard
             }
             .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Pin to the top: a ScrollView centres content that is shorter than the
+            // viewport, which floated a one-row board into the middle of the window.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(VeyraTheme.windowBackground)
     }
 
+    /// TickTick renders this as a plain blue `+ 添加分组` at the end of the column
+    /// header row, not as a dashed drop card.
     private var addColumnCard: some View {
         Button {
             addingColumn = true
         } label: {
-            VStack(spacing: 8) {
+            HStack(spacing: 5) {
                 Image(systemName: "plus")
-                    .font(VeyraFont.scaled(15, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                 Text("board.addColumn")
                     .font(VeyraFont.scaled(12, weight: .medium))
             }
-            .foregroundStyle(.secondary)
-            .frame(width: 220, height: 96)
-            .background(
-                RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
-                    .strokeBorder(
-                        Color.secondary.opacity(0.35),
-                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
-                    )
-            )
+            .foregroundStyle(VeyraTheme.accent)
+            .frame(height: 28)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.top, 8)
         .accessibilityLabel(Text("board.addColumn"))
     }
 
@@ -308,27 +337,25 @@ private struct BoardColumnView: View {
         VStack(alignment: .leading, spacing: 8) {
             header
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 8) {
-                    ForEach(column.tasks, id: \.id) { task in
-                        BoardCard(task: task, onMove: onMove)
-                    }
+            // No inner scroll: TickTick's columns are only as tall as their cards,
+            // so the canvas scrolls instead of stretching every column.
+            VStack(spacing: 8) {
+                ForEach(column.tasks, id: \.id) { task in
+                    BoardCard(task: task, onMove: onMove)
+                }
 
-                    if column.tasks.isEmpty {
-                        Text("board.column.empty")
-                            .font(VeyraFont.scaled(11))
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 18)
-                    }
+                if column.tasks.isEmpty {
+                    Text("board.column.empty")
+                        .font(VeyraFont.scaled(11))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
                 }
             }
-            .frame(maxHeight: .infinity)
         }
         .padding(10)
-        .frame(width: 264, alignment: .topLeading)
-        .frame(minHeight: 340)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(width: 300, alignment: .topLeading)
+        .frame(minHeight: 96, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: VeyraRadius.card, style: .continuous)
                 .fill(isTargeted ? VeyraTheme.accentSoft.opacity(0.75) : Color.primary.opacity(0.035))
@@ -454,11 +481,7 @@ private struct BoardCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                CheckboxButton(
-                    isCompleted: task.isCompleted,
-                    isWontDo: task.status == .wontDo,
-                    size: 16
-                ) {
+                BoardCheckbox(task: task) {
                     if task.status == .wontDo {
                         model.setWontDo(false, for: task)
                     } else {
@@ -467,7 +490,7 @@ private struct BoardCard: View {
                 }
 
                 Text(task.title)
-                    .font(VeyraFont.scaled(12.5, weight: task.isCompleted ? .regular : .medium))
+                    .font(VeyraFont.scaled(13, weight: task.isCompleted ? .regular : .medium))
                     .strikethrough(task.isCompleted || task.status == .wontDo)
                     .foregroundStyle(
                         (task.isCompleted || task.status == .wontDo)
@@ -498,26 +521,16 @@ private struct BoardCard: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
+        // TickTick cards are flat white with a hairline border — no shadow, no tint.
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(VeyraTheme.cardBackground)
-                .shadow(color: VeyraTheme.shadow, radius: 3, y: 1)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
         )
-        .overlay(alignment: .leading) {
-            // Priority reads as a coloured edge, the way TickTick cards do.
-            if task.priority > 0 {
-                Capsule()
-                    .fill(VeyraTheme.priorityColor(task.priority))
-                    .frame(width: 3)
-                    .padding(.vertical, 8)
-                    .padding(.leading, 1)
-            }
-        }
         .draggable(BoardDragPayload.task(task.id))
         .contextMenu {
             Button {
@@ -719,5 +732,46 @@ enum BoardColumnBuilder {
         }
 
         return result
+    }
+}
+
+// MARK: - Board checkbox
+
+/// TickTick's kanban cards use a rounded **square** checkbox whose border carries the
+/// priority colour (red / orange / blue / grey). The list view keeps a circle.
+private struct BoardCheckbox: View {
+    let task: TaskItem
+    let action: () -> Void
+
+    private var isDone: Bool { task.isCompleted }
+    private var isWontDo: Bool { task.status == .wontDo }
+
+    private var tint: Color {
+        if isDone { return VeyraTheme.accent }
+        if isWontDo { return Color.secondary.opacity(0.5) }
+        return VeyraTheme.priorityColor(task.priority)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(isDone ? VeyraTheme.accent : Color.clear)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(tint, lineWidth: isDone ? 0 : 1.5)
+                if isDone {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                } else if isWontDo {
+                    Image(systemName: "nosign")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 18, height: 18)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(isDone ? "task.row.incomplete" : "task.row.complete"))
     }
 }

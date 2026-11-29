@@ -5,6 +5,7 @@ import SwiftUI
 struct TimelineView: View {
     @EnvironmentObject private var model: AppModel
     let projectID: UUID
+    @Binding var listMode: TaskListMode
 
     private var tasks: [TaskItem] {
         model.filteredTasks.filter { $0.projectID == projectID && !$0.isCompleted }
@@ -31,7 +32,9 @@ struct TimelineView: View {
     }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {
+            timelineHeader
+            ScrollView {
             if days.isEmpty {
                 Text("timeline.empty")
                     .font(.system(size: 12))
@@ -69,7 +72,8 @@ struct TimelineView: View {
             }
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(model.projects.first { $0.id == projectID }?.name ?? "")
+        }
+        .navigationTitle("")
     }
 
     private func dayTitle(_ day: Date) -> String {
@@ -116,5 +120,28 @@ private struct TimelineCard: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+private extension TimelineView {
+    var timelineHeader: some View {
+        ListColumnHeader(
+            title: model.projects.first { $0.id == projectID }?.name ?? "",
+            subtitle: String(
+                format: String(localized: "board.subtitle.format"),
+                model.filteredTasks.filter { $0.projectID == projectID }.count
+            )
+        ) {
+            ListSortGroupMenu()
+            ListCommandMenu(
+                listMode: $listMode,
+                projectID: projectID,
+                canUseBoard: true,
+                onAddSection: {},
+                onShareList: {},
+                onShowActivity: {},
+                onPrint: {}
+            )
+        }
     }
 }

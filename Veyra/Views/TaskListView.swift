@@ -582,39 +582,8 @@ struct TaskListView: View {
     /// `☰ 全部任务 · 9  ↕  …` — TickTick puts the list name, the count and the two
     /// command menus in the list column, not in the window toolbar.
     private var columnHeader: some View {
-        HStack(spacing: 8) {
-            // TickTick puts the sidebar toggle at the leading edge of the list name,
-            // not in the window toolbar. It also collapses to the rail only.
-            Button {
-                withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
-            } label: {
-                Image(systemName: "sidebar.leading")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("sidebar.toggleList.help")
-            .accessibilityLabel(Text("sidebar.toggleList"))
-            .accessibilityIdentifier("list.toggleSidebar")
-
-            Text(listTitle)
-                .font(.system(size: 20, weight: .semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-
-            if !isMultiSelecting {
-                Text(taskCountSubtitle)
-                    .font(VeyraFont.scaled(11))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
+        ListColumnHeader(title: listTitle, subtitle: taskCountSubtitle) {
             ListSortGroupMenu()
-
             ListCommandMenu(
                 listMode: $listMode,
                 projectID: currentProjectID,
@@ -628,9 +597,6 @@ struct TaskListView: View {
                 onPrint: { showingPrintOptions = true }
             )
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
     }
 
     // MARK: - Search & chrome

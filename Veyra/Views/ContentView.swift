@@ -221,9 +221,9 @@ struct ContentView: View {
             case .templates:
                 TemplatesView()
             case .project(let id) where listMode == .board:
-                BoardView(projectID: id)
+                BoardView(projectID: id, listMode: $listMode)
             case .project(let id) where listMode == .timeline:
-                TimelineView(projectID: id)
+                TimelineView(projectID: id, listMode: $listMode)
             default:
                 TaskListView(listMode: $listMode)
             }

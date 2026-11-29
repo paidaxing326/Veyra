@@ -38,6 +38,8 @@ struct TaskListView: View {
     @State private var ungroupedCollapsed = false
     /// `分组` dimension (TickTick's sibling to `排序`).
     @AppStorage(ListDisplaySettings.groupingKey) private var groupingRaw = TaskGrouping.none.rawValue
+    /// Same key as `ContentView`, so the header toggle and the keyboard command agree.
+    @AppStorage("sidebar.listCollapsed") private var listCollapsed = false
     @State private var collapsedBuckets: Set<String> = []
     @State private var showingAddSection = false
     @State private var showingShareList = false
@@ -581,6 +583,22 @@ struct TaskListView: View {
     /// command menus in the list column, not in the window toolbar.
     private var columnHeader: some View {
         HStack(spacing: 8) {
+            // TickTick puts the sidebar toggle at the leading edge of the list name,
+            // not in the window toolbar. It also collapses to the rail only.
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
+            } label: {
+                Image(systemName: "sidebar.leading")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("sidebar.toggleList.help")
+            .accessibilityLabel(Text("sidebar.toggleList"))
+            .accessibilityIdentifier("list.toggleSidebar")
+
             Text(listTitle)
                 .font(.system(size: 20, weight: .semibold))
                 .lineLimit(1)
@@ -1132,9 +1150,17 @@ struct TaskRowView: View {
     /// The second line is only worth its height when it says something.
     private var hasSecondaryMetadata: Bool {
         if showPriority, task.priority > 0 { return true }
-        if showProject, task.projectID != nil { return true }
+        if showProject, task.projectID != nil, !isInsideOwnList { return true }
         if showTags, !task.tags.isEmpty { return true }
         return false
+    }
+
+    /// TickTick never repeats the list name on a row while you are inside that list —
+    /// the column header already says it. Veyra used to render a `● 工作` chip on
+    /// every row, which read as a second task.
+    private var isInsideOwnList: Bool {
+        guard case .project(let id) = model.selection else { return false }
+        return id == task.projectID
     }
 
     private var rowBackground: Color {
@@ -1201,7 +1227,8 @@ struct TaskRowView: View {
                             PriorityChip(priority: task.priority)
                         }
 
-                        if showProject, let project = model.projects.first(where: { $0.id == task.projectID }) {
+                        if showProject, !isInsideOwnList,
+                           let project = model.projects.first(where: { $0.id == task.projectID }) {
                             ProjectChip(project: project)
                         }
 

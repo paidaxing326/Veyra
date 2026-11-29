@@ -47,6 +47,24 @@ final class ScreenshotGeneratorTests: XCTestCase {
         }
         model.selection = .all
 
+        // 1d. Minimal library: one list, one task — the shape a brand-new user sees,
+        // and the shape the "this is hard to use" report came from.
+        let minimal = Self.makeMinimalModel()
+        try render(ContentView().environmentObject(minimal).modelContainer(minimal.container),
+                   name: "11-minimal-list", size: NSSize(width: 1200, height: 780))
+        if let list = minimal.projects.first {
+            minimal.selection = .project(list.id)
+        }
+        try render(ContentView().environmentObject(minimal).modelContainer(minimal.container),
+                   name: "12-minimal-list-selected", size: NSSize(width: 1200, height: 780))
+
+        // 1e. Minimal board: a list with no sections must be one column named after
+        // the list, not "未分组".
+        if let list = minimal.projects.first {
+            try render(BoardView(projectID: list.id).environmentObject(minimal).modelContainer(minimal.container),
+                       name: "13-minimal-board", size: NSSize(width: 1200, height: 780))
+        }
+
         // 2. Calendar
         try render(CalendarView().environmentObject(model).modelContainer(model.container),
                    name: "02-calendar", size: NSSize(width: 1440, height: 900))
@@ -103,6 +121,15 @@ final class ScreenshotGeneratorTests: XCTestCase {
             XCTFail("no png data for \(name)"); return
         }
         try data.write(to: outDir.appendingPathComponent("\(name).png"))
+    }
+
+    /// A brand-new library: one list, one task, nothing else.
+    private static func makeMinimalModel() -> AppModel {
+        let model = AppModel(inMemory: true)
+        model.addProject(name: "1", colorHex: "#5B5BD6")
+        let list = model.projects.first?.id
+        model.addTask(title: "1", projectID: list)
+        return model
     }
 
     private static func makeModel() -> AppModel {

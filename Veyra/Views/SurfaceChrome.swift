@@ -68,3 +68,27 @@ struct ChromeComposition: Equatable {
         )
     }
 }
+
+// MARK: - Sidebar structure
+
+/// The sidebar's row set, declared once so it can be asserted.
+///
+/// TickTick's sidebar is a *navigation* surface, not a feature catalogue: three smart
+/// rows above 清单, then the list tree, then filters and tags, then two terminal rows.
+/// Veyra used to append a row for every capability it had (全部任务 / 明天 / 摘要 /
+/// 笔记 / 已归档 / 已放弃), which at a one-task library turned the sidebar into
+/// fifteen rows of chrome around a single item. The rows below are the contract.
+enum SidebarStructure {
+    /// The smart rows above 清单 — exactly TickTick's three, in order.
+    static let smartRows: [SidebarSelection] = [.today, .upcoming, .inbox]
+
+    /// The terminal rows pinned to the bottom, in order.
+    static let terminalRows: [SidebarSelection] = [.completed, .wontDo]
+
+    /// Capabilities TickTick does not surface as sidebar rows. They stay reachable
+    /// (rail, ⌘-shortcuts, command palette) but must not add chrome to the tree.
+    static let notInSidebar: [SidebarSelection] = [.all, .tomorrow, .summary]
+
+    /// Rows the 清单 group owns below the folders and lists.
+    static let listTreeTail: [SidebarSelection] = [.notes, .archivedProjects]
+}

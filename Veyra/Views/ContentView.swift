@@ -55,19 +55,6 @@ struct ContentView: View {
                 ideal: chrome.showsSidebar ? sidebarMetrics.ideal : SidebarRailView.width,
                 max: chrome.showsSidebar ? sidebarMetrics.max : SidebarRailView.width
             )
-            .toolbar {
-                if chrome.showsSidebar || listCollapsed {
-                    ToolbarItem(placement: .navigation) {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
-                        } label: {
-                            Label("sidebar.toggleList", systemImage: "sidebar.leading")
-                        }
-                        .help("sidebar.toggleList.help")
-                        .accessibilityLabel(Text("sidebar.toggleList"))
-                    }
-                }
-            }
         } detail: {
             HStack(spacing: 0) {
                 detailContent
@@ -87,20 +74,11 @@ struct ContentView: View {
                     }
                 }
             }
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if !isContentModule && chrome.showsInspector {
-                        Button {
-                            model.showingNewTask = true
-                        } label: {
-                            Label("action.newTask", systemImage: "plus")
-                        }
-                        .help("action.newTask.help")
-                        .accessibilityIdentifier("toolbar.newTask")
-                    }
-                }
-            }
         }
+        // TickTick has no window toolbar: the list header owns sort / `…`, the inline
+        // row owns "add task", and the rail owns navigation. Keeping the toolbar only
+        // produced SwiftUI's split-view separator pill and a second sidebar toggle.
+        .toolbar(.hidden, for: .windowToolbar)
         .background(ToolbarChromeCleaner())
         .coordinateSpace(name: "content")
         .onPreferenceChange(RailHoverKey.self) { railHover = $0 }

@@ -42,58 +42,15 @@ struct SidebarView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 1) {
-                sectionHeader(String(localized: "sidebar.smartLists"))
+                // TickTick's sidebar opens with three ungrouped smart rows — 今天 /
+                // 最近 7 天 / 收件箱 — and no section header above them. Veyra used to
+                // put seven rows under a 智能清单 heading, which read as a different
+                // product.
+                ForEach(SidebarStructure.smartRows, id: \.self) { row in
+                    smartRow(row)
+                }
 
-                sidebarButton(
-                    .all,
-                    title: String(localized: "sidebar.all"),
-                    systemImage: "checklist",
-                    tint: .blue,
-                    count: model.allCount
-                )
-                sidebarButton(
-                    .today,
-                    title: String(localized: "sidebar.today"),
-                    systemImage: "sun.max",
-                    tint: .orange,
-                    count: model.todayCount
-                )
-                sidebarButton(
-                    .tomorrow,
-                    title: String(localized: "sidebar.tomorrow"),
-                    systemImage: "arrow.right.circle",
-                    tint: .teal,
-                    count: model.tomorrowCount
-                )
-                sidebarButton(
-                    .upcoming,
-                    title: String(localized: "sidebar.upcoming"),
-                    systemImage: "calendar",
-                    tint: .teal,
-                    count: model.upcomingCount
-                )
-                sidebarButton(
-                    .inbox,
-                    title: String(localized: "sidebar.inbox"),
-                    systemImage: "tray",
-                    count: model.inboxCount
-                )
-                sidebarButton(
-                    .summary,
-                    title: String(localized: "sidebar.summary"),
-                    systemImage: "chart.bar.doc.horizontal",
-                    tint: VeyraTheme.accent
-                )
-                // TickTick keeps notes inside the list tree (they are a list type),
-                // so Notes is a sidebar row rather than a rail module (UI/UX gate
-                // M1.4 §2.1). No count: the notes store is a separate observable and a
-                // stale number would be worse than none.
-                sidebarButton(
-                    .notes,
-                    title: String(localized: "sidebar.notes"),
-                    systemImage: "note.text",
-                    tint: .yellow
-                )
+                sectionDivider
 
                 listsSectionHeader
 
@@ -111,6 +68,15 @@ struct SidebarView: View {
                     emptyHint("sidebar.noProjects")
                 }
 
+                // TickTick keeps notes inside the list tree (they are a list type),
+                // so Notes is a row under 清单 rather than a rail module.
+                sidebarButton(
+                    .notes,
+                    title: String(localized: "sidebar.notes"),
+                    systemImage: "note.text",
+                    tint: .yellow
+                )
+
                 // Always visible: archiving has to be discoverable before the first
                 // list is archived, and the empty state explains what the row is for.
                 sidebarButton(
@@ -120,6 +86,8 @@ struct SidebarView: View {
                     tint: .secondary,
                     count: model.archivedProjects.isEmpty ? nil : model.archivedProjects.count
                 )
+
+                sectionDivider
 
                 sectionHeader(
                     String(localized: "sidebar.filters"),
@@ -134,6 +102,8 @@ struct SidebarView: View {
                 if model.filters.isEmpty {
                     emptyHint("sidebar.noFilters")
                 }
+
+                sectionDivider
 
                 sectionHeader(
                     String(localized: "sidebar.tags"),
@@ -745,6 +715,42 @@ struct SidebarView: View {
         )
     }
 
+    /// Icon / tint / count for one smart row, keyed off the declared structure.
+    @ViewBuilder
+    private func smartRow(_ row: SidebarSelection) -> some View {
+        switch row {
+        case .today:
+            sidebarButton(
+                .today,
+                title: String(localized: "sidebar.today"),
+                systemImage: "sun.max",
+                tint: .orange
+            )
+        case .upcoming:
+            sidebarButton(
+                .upcoming,
+                title: String(localized: "sidebar.upcoming"),
+                systemImage: "calendar",
+                tint: .teal
+            )
+        case .inbox:
+            sidebarButton(
+                .inbox,
+                title: String(localized: "sidebar.inbox"),
+                systemImage: "tray"
+            )
+        default:
+            EmptyView()
+        }
+    }
+
+    /// TickTick separates sidebar groups with a hairline, not with extra spacing.
+    private var sectionDivider: some View {
+        Divider()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+    }
+
     private func sectionHeader(
         _ title: String,
         addAction: (() -> Void)? = nil,
@@ -837,7 +843,7 @@ struct SidebarView: View {
 
     /// Follows the visual order top-to-bottom, including the terminal group.
     private var selectionOrder: [SidebarSelection] {
-        var items: [SidebarSelection] = [.all, .today, .tomorrow, .upcoming, .inbox, .summary, .notes]
+        var items: [SidebarSelection] = [.today, .upcoming, .inbox]
         // Follow the visual order: folder contents first, then top-level lists.
         for group in model.groups {
             items.append(
@@ -847,6 +853,7 @@ struct SidebarView: View {
             )
         }
         items.append(contentsOf: ungroupedLists.map { .project($0.id) })
+        items.append(.notes)
         items.append(.archivedProjects)
         items.append(contentsOf: model.filters.map { .filter($0.id) })
         items.append(contentsOf: model.tags.map { .tag($0.id) })

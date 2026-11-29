@@ -120,33 +120,12 @@ struct BoardView: View {
     }
 
     private var columns: [BoardColumn] {
-        var result: [BoardColumn] = []
-
-        // Tasks that were never assigned to a column still have to be reachable.
-        let unsectioned = projectTasks.filter { $0.sectionID == nil }
-        if !unsectioned.isEmpty {
-            result.append(
-                BoardColumn(
-                    id: "unsectioned",
-                    title: String(localized: "board.noSection"),
-                    sectionID: nil,
-                    tasks: unsectioned
-                )
-            )
-        }
-
-        for section in model.sections(for: projectID) {
-            result.append(
-                BoardColumn(
-                    id: section.id.uuidString,
-                    title: section.name,
-                    sectionID: section.id,
-                    tasks: projectTasks.filter { $0.sectionID == section.id }
-                )
-            )
-        }
-
-        return result
+        BoardColumnBuilder.columns(
+            tasks: projectTasks,
+            sections: model.sections(for: projectID),
+            projectName: projectName,
+            noSectionTitle: String(localized: "board.noSection")
+        )
     }
 
     var body: some View {
@@ -168,6 +147,9 @@ struct BoardView: View {
         // TickTick opens a floating card over the board instead of an inspector
         // column; the surface is full-bleed (SY-9).
         .floatingTaskDetail(floatingDetailTask)
+        // The selection that opened the inspector in list view must not follow the
+        // user into the board and pin a card over the canvas.
+        .onAppear { model.selectedTaskID = nil }
         .navigationSubtitle(Text(subtitle))
         .sheet(isPresented: $addingColumn) {
             ColumnNameSheet(
@@ -301,7 +283,7 @@ struct BoardView: View {
 
 // MARK: - Column model
 
-private struct BoardColumn: Identifiable {
+struct BoardColumn: Identifiable, Equatable {
     let id: String
     let title: String
     let sectionID: UUID?
@@ -689,5 +671,53 @@ private struct ColumnDragSource: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+// MARK: - Column building
+
+/// Pure column layout for the board, so the "which columns exist" rule can be
+/// asserted without hosting a view.
+enum BoardColumnBuilder {
+    /// A list with no sections is a single column named after the list — that is what
+    /// TickTick shows. Only a list that *has* sections needs an "ungrouped" bucket for
+    /// the tasks that never got one. Veyra used to label the first column 未分组 even
+    /// for a one-column board, which read as a bug.
+    static func columns(
+        tasks: [TaskItem],
+        sections: [SectionItem],
+        projectName: String,
+        noSectionTitle: String
+    ) -> [BoardColumn] {
+        var result: [BoardColumn] = []
+        let unsectioned = tasks.filter { $0.sectionID == nil }
+
+        if sections.isEmpty {
+            if !unsectioned.isEmpty {
+                result.append(
+                    BoardColumn(id: "unsectioned", title: projectName, sectionID: nil, tasks: unsectioned)
+                )
+            }
+            return result
+        }
+
+        if !unsectioned.isEmpty {
+            result.append(
+                BoardColumn(id: "unsectioned", title: noSectionTitle, sectionID: nil, tasks: unsectioned)
+            )
+        }
+
+        for section in sections {
+            result.append(
+                BoardColumn(
+                    id: section.id.uuidString,
+                    title: section.name,
+                    sectionID: section.id,
+                    tasks: tasks.filter { $0.sectionID == section.id }
+                )
+            )
+        }
+
+        return result
     }
 }

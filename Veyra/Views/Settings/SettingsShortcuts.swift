@@ -141,6 +141,12 @@ struct ShortcutEntry: Identifiable, Hashable, Sendable {
     let domain: ShortcutDomain
     let titleKey: String
     let defaultCombo: String
+
+    /// The two Carbon hotkeys. They participate in the normal conflict graph, but
+    /// get a "System-wide" badge in Settings → Shortcuts.
+    var isGlobalHotkey: Bool {
+        id == "global.quickAdd" || id == "global.toggleMainWindow"
+    }
 }
 
 enum ShortcutCatalog {
@@ -150,6 +156,8 @@ enum ShortcutCatalog {
         .init(id: "global.toggleSidebar", domain: .global, titleKey: "shortcut.global.toggleSidebar", defaultCombo: "cmd+shift+s"),
         .init(id: "global.toggleCalendar", domain: .global, titleKey: "shortcut.global.toggleCalendar", defaultCombo: "cmd+shift+c"),
         .init(id: "global.search", domain: .global, titleKey: "shortcut.global.search", defaultCombo: "cmd+f"),
+        .init(id: "global.quickAdd", domain: .global, titleKey: "shortcut.global.quickAdd", defaultCombo: "cmd+shift+n"),
+        .init(id: "global.toggleMainWindow", domain: .global, titleKey: "shortcut.global.toggleMainWindow", defaultCombo: "opt+cmd+v"),
 
         .init(id: "task.newTask", domain: .task, titleKey: "shortcut.task.newTask", defaultCombo: "cmd+n"),
         .init(id: "task.deleteTask", domain: .task, titleKey: "shortcut.task.deleteTask", defaultCombo: "cmd+delete"),
@@ -162,7 +170,7 @@ enum ShortcutCatalog {
         .init(id: "navigation.calendarPrevious", domain: .navigation, titleKey: "shortcut.navigation.calendarPrevious", defaultCombo: "cmd+leftArrow"),
         .init(id: "navigation.calendarNext", domain: .navigation, titleKey: "shortcut.navigation.calendarNext", defaultCombo: "cmd+rightArrow"),
         .init(id: "navigation.calendarToday", domain: .navigation, titleKey: "shortcut.navigation.calendarToday", defaultCombo: "cmd+t"),
-        .init(id: "navigation.calendarNewTask", domain: .navigation, titleKey: "shortcut.navigation.calendarNewTask", defaultCombo: "cmd+shift+n"),
+        .init(id: "navigation.calendarNewTask", domain: .navigation, titleKey: "shortcut.navigation.calendarNewTask", defaultCombo: "opt+cmd+n"),
 
         .init(id: "view.print", domain: .view, titleKey: "shortcut.view.print", defaultCombo: "cmd+p"),
 
@@ -218,6 +226,10 @@ enum ShortcutStore {
     }
 
     /// Resolved storage string -> entry ids that currently use it.
+    ///
+    /// The two Carbon hotkeys are included on purpose: after the calendar's
+    /// new-task command moved to ⌘⌥N, ⌘⇧N is owned by global quick add, and any
+    /// override that collides with it must be flagged like any other conflict.
     static func usage() -> [String: [String]] {
         var result: [String: [String]] = [:]
         for entry in ShortcutCatalog.entries {

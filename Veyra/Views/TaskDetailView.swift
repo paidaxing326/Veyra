@@ -13,6 +13,7 @@ struct TaskDetailView: View {
     @State private var showingConversionError = false
     @State private var showingTagPicker = false
     @State private var showingExportSheet = false
+    @State private var showingShareSheet = false
     @State private var pendingDuplicateImports: [URL] = []
     @State private var attachmentErrorText: String?
     /// Bumped by the "Add Subtask" menu item; the field takes focus on the next
@@ -530,6 +531,10 @@ struct TaskDetailView: View {
             TaskExportSheet(task: task, checklist: subtasks)
                 .environmentObject(model)
         }
+        .sheet(isPresented: $showingShareSheet) {
+            TaskShareSheet(task: task, checklist: subtasks)
+                .environmentObject(model)
+        }
         .alert(
             String(localized: "error.general"),
             isPresented: $showingConversionError,
@@ -762,6 +767,20 @@ struct TaskDetailView: View {
             .disabled(!entry.isEnabled)
             .accessibilityLabel(
                 Text(VeyraL10n.text("detail.menu.copyLink", en: "Copy Link", zh: "复制链接"))
+            )
+
+        case .share:
+            Button {
+                showingShareSheet = true
+            } label: {
+                Label(
+                    VeyraL10n.text("detail.menu.share", en: "Share…", zh: "分享…"),
+                    systemImage: "square.and.arrow.up"
+                )
+            }
+            .disabled(!entry.isEnabled)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("detail.menu.share", en: "Share…", zh: "分享…"))
             )
 
         case .manageTemplates:

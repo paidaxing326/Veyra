@@ -64,43 +64,38 @@ final class ShareServiceTests: XCTestCase {
 
     // MARK: Image
 
-    func testImageIs1200PointsWideAndAtLeast630Tall() throws {
+    func testImageMatchesThe540x675Spec() throws {
         let image = try XCTUnwrap(
             TaskShareService.image(for: task, checklist: checklist, scale: 1)
         )
 
-        XCTAssertEqual(image.size.width, 1200, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(image.size.height, 630)
+        XCTAssertEqual(image.size.width, 540, accuracy: 0.5)
+        XCTAssertEqual(image.size.height, 675, accuracy: 1, "a task that fits stays 675pt tall")
     }
 
-    func testImageGrowsWithTheContent() throws {
-        model.addTask(title: "Short")
-        let shortTask = try XCTUnwrap(model.tasks.first { $0.title == "Short" })
-
-        model.addTask(
-            title: String(repeating: "A very long title ", count: 20),
-            notes: String(repeating: "A line of notes. ", count: 60)
+    func testImageGrowsInsteadOfClippingLongContent() throws {
+        let longTask = TaskItem(
+            title: String(repeating: "A very long title ", count: 7),
+            notes: String(repeating: "A line of notes. ", count: 30)
         )
-        let longTask = try XCTUnwrap(model.tasks.first { $0.title.hasPrefix("A very long title") })
-        for index in 0..<8 {
-            model.addChecklistItem(to: longTask, title: "Step \(index)")
+        let items = (0..<8).map { index in
+            ChecklistItem(
+                title: String(repeating: "step \(index) ", count: 60),
+                sortOrder: index,
+                taskID: longTask.id
+            )
         }
 
         let short = try XCTUnwrap(
-            TaskShareService.image(for: shortTask, checklist: [], width: 1200, scale: 1)
+            TaskShareService.image(for: task, checklist: [], scale: 1)
         )
         let tall = try XCTUnwrap(
-            TaskShareService.image(
-                for: longTask,
-                checklist: model.subtasks(of: longTask),
-                width: 1200,
-                scale: 1
-            )
+            TaskShareService.image(for: longTask, checklist: items, scale: 1)
         )
 
-        XCTAssertEqual(short.size.height, 630, accuracy: 1, "an empty task stays a 630pt tile")
-        XCTAssertGreaterThan(tall.size.height, short.size.height, "content adds height")
-        XCTAssertEqual(tall.size.width, 1200, accuracy: 0.5)
+        XCTAssertEqual(short.size.height, 675, accuracy: 1)
+        XCTAssertGreaterThan(tall.size.height, 675, "content that does not fit adds height")
+        XCTAssertEqual(tall.size.width, 540, accuracy: 0.5)
     }
 
     func testPNGDataIsNotEmptyAndDecodesBackToAnImage() throws {
@@ -112,15 +107,15 @@ final class ShareServiceTests: XCTestCase {
         XCTAssertEqual(data.prefix(8), Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
 
         let image = try XCTUnwrap(NSImage(data: data))
-        XCTAssertEqual(image.size.width, 1200, accuracy: 0.5)
+        XCTAssertEqual(image.size.width, 540, accuracy: 0.5)
     }
 
     func testDefaultScaleProducesARetinaImage() throws {
         let image = try XCTUnwrap(TaskShareService.image(for: task, checklist: checklist))
         let representation = try XCTUnwrap(image.representations.first)
 
-        XCTAssertEqual(representation.pixelsWide, 2400, "2x pixels for a 1200pt card")
-        XCTAssertEqual(image.size.width, 1200, accuracy: 0.5)
+        XCTAssertEqual(representation.pixelsWide, 1080, "2x pixels for a 540pt card")
+        XCTAssertEqual(image.size.width, 540, accuracy: 0.5)
     }
 
     // MARK: File names
@@ -174,5 +169,32 @@ final class ShareServiceTests: XCTestCase {
         model.selectedTaskID = nil
 
         XCTAssertFalse(model.shareSelectedTask(as: .text))
+    }
+
+    // MARK: Detail menu entry
+
+    func testDetailMenuSharesAPersistedTask() throws {
+        let entry = TaskDetailMenuModel.entries(for: task, model: model)
+            .first { $0.kind == .share }
+
+        XCTAssertEqual(entry?.isEnabled, true)
+    }
+
+    func testDetailMenuShareIsDisabledBeforeTheTaskIsSaved() {
+        let draft = TaskItem(title: "Draft")
+
+        let entry = TaskDetailMenuModel.entries(for: draft, model: model)
+            .first { $0.kind == .share }
+
+        XCTAssertEqual(entry?.isEnabled, false)
+    }
+
+    func testDetailMenuShareIsDisabledForATrashedTask() throws {
+        model.softDeleteTask(task)
+
+        let entry = TaskDetailMenuModel.entries(for: task, model: model)
+            .first { $0.kind == .share }
+
+        XCTAssertEqual(entry?.isEnabled, false)
     }
 }

@@ -298,6 +298,7 @@
 		84FB0675E557E944B0EAD07D /* FilterEditorAdvancedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterEditorAdvancedTests.swift; sourceTree = "<group>"; };
 		85C22E7804E66D4629300612 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		86331DBF3CD3D7CD53CF1F64 /* RecurrenceSeriesAcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecurrenceSeriesAcceptanceTests.swift; sourceTree = "<group>"; };
+		88B2E5FE6668275D1A0BEB14 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8935C996E61B71CF29C09913 /* TaskDetailMenuModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailMenuModelTests.swift; sourceTree = "<group>"; };
 		8A5D8F7DDF666F51E47C5EDA /* M16LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M16LocalizationTests.swift; sourceTree = "<group>"; };
 		8B36675AC0477529B6B67999 /* TaskSort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSort.swift; sourceTree = "<group>"; };
@@ -553,6 +554,7 @@
 		60390A384346484DF051917E /* Veyra */ = {
 			isa = PBXGroup;
 			children = (
+				88B2E5FE6668275D1A0BEB14 /* Info.plist */,
 				4834F2E42146EF9254DF3E36 /* Veyra.entitlements */,
 				6BF00F2164F1077234E4467A /* App */,
 				013EFF16D3C6BA3AB7CAEA88 /* DesignSystem */,
@@ -1126,10 +1128,7 @@
 				CODE_SIGN_ENTITLEMENTS = Veyra/Veyra.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Veyra;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Veyra";
+				INFOPLIST_FILE = Veyra/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1162,10 +1161,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Veyra/Veyra.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Veyra;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Veyra";
+				INFOPLIST_FILE = Veyra/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

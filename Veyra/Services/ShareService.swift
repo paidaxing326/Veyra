@@ -38,10 +38,11 @@ enum TaskShareKind: String, CaseIterable, Identifiable {
 /// Fixed geometry for the shared card, kept outside the `@MainActor` service so a
 /// `View` default argument can read it.
 enum TaskShareMetrics {
-    /// Width in points. The renderer doubles it for Retina output.
-    static let imageWidth: CGFloat = 1200
-    /// The card never gets shorter than an Open-Graph tile (1200×630).
-    static let minimumImageHeight: CGFloat = 630
+    /// PM spec: 540×675 pt, i.e. 1080×1350 px at 2x.
+    static let imageWidth: CGFloat = 540
+    /// The card is 675 pt tall unless the content needs more, so a shared image is
+    /// always the same shape regardless of how long the task is.
+    static let imageHeight: CGFloat = 675
 }
 
 // MARK: - Service
@@ -66,9 +67,9 @@ enum TaskShareService {
 
     /// The task rendered as a light-background card.
     ///
-    /// The card is laid out at `width` points; its height follows the content but is
-    /// never below `TaskShareMetrics.minimumImageHeight`, so a one-line task and a task
-    /// with a checklist both look like a card rather than a banner.
+    /// The card is laid out at `width` points and is at least
+    /// `TaskShareMetrics.imageHeight` tall, so every shared image has the same shape;
+    /// content that does not fit makes it taller instead of being clipped.
     static func image(
         for task: TaskItem,
         checklist: [ChecklistItem],

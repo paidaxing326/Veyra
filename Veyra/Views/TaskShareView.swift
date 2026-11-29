@@ -15,7 +15,7 @@ struct TaskShareCard: View {
     let checklist: [ChecklistItem]
     var width: CGFloat = TaskShareMetrics.imageWidth
 
-    private var scale: CGFloat { width / 1200 }
+    private var scale: CGFloat { width / TaskShareMetrics.imageWidth }
 
     private let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
     private let muted = Color(red: 0.45, green: 0.47, blue: 0.54)
@@ -30,11 +30,11 @@ struct TaskShareCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20 * scale) {
+        VStack(alignment: .leading, spacing: 14 * scale) {
             header
 
             Text(displayTitle)
-                .font(.system(size: 44 * scale, weight: .bold))
+                .font(.system(size: 28 * scale, weight: .bold))
                 .foregroundStyle(ink)
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -45,12 +45,9 @@ struct TaskShareCard: View {
 
             checklistBlock
         }
-        .padding(56 * scale)
+        .padding(36 * scale)
         .frame(width: width, alignment: .topLeading)
-        // The minimum height is in *points of the card*, so it scales with the width:
-        // the 1200pt share image stays an Open-Graph tile while the 460pt preview in the
-        // sheet stays a preview instead of a 630pt wall.
-        .frame(minHeight: TaskShareMetrics.minimumImageHeight * scale, alignment: .topLeading)
+        .frame(minHeight: TaskShareMetrics.imageHeight * scale, alignment: .topLeading)
         .background(background)
     }
 
@@ -65,24 +62,24 @@ struct TaskShareCard: View {
                 endPoint: .bottomTrailing
             )
 
-            RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+            RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
                 .fill(paper)
-                .padding(24 * scale)
-                .shadow(color: Color.black.opacity(0.10), radius: 18 * scale, y: 8 * scale)
+                .padding(16 * scale)
+                .shadow(color: Color.black.opacity(0.10), radius: 12 * scale, y: 6 * scale)
         }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Veyra")
-                .font(.system(size: 17 * scale, weight: .semibold))
-                .tracking(2.2 * scale)
+                .font(.system(size: 11 * scale, weight: .semibold))
+                .tracking(1.8 * scale)
                 .foregroundStyle(muted)
 
             Spacer()
 
             Text(Date.now.formatted(date: .abbreviated, time: .omitted))
-                .font(.system(size: 15 * scale, weight: .medium))
+                .font(.system(size: 10 * scale, weight: .medium))
                 .foregroundStyle(muted)
         }
     }
@@ -128,14 +125,14 @@ struct TaskShareCard: View {
     private var meta: some View {
         let items = chips
         if !items.isEmpty {
-            HStack(spacing: 10 * scale) {
+            HStack(spacing: 6 * scale) {
                 ForEach(items) { chip in
                     Text(chip.title)
-                        .font(.system(size: 16 * scale, weight: .medium))
+                        .font(.system(size: 10.5 * scale, weight: .medium))
                         .foregroundStyle(chip.color)
                         .lineLimit(1)
-                        .padding(.horizontal, 14 * scale)
-                        .padding(.vertical, 7 * scale)
+                        .padding(.horizontal, 9 * scale)
+                        .padding(.vertical, 4.5 * scale)
                         .background(
                             Capsule().fill(chip.color.opacity(0.12))
                         )
@@ -151,10 +148,10 @@ struct TaskShareCard: View {
         let notes = task.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !notes.isEmpty {
             Text(notes)
-                .font(.system(size: 20 * scale))
+                .font(.system(size: 12.5 * scale))
                 .foregroundStyle(muted)
-                .lineSpacing(5 * scale)
-                .lineLimit(6)
+                .lineSpacing(3 * scale)
+                .lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -169,14 +166,14 @@ struct TaskShareCard: View {
     private var checklistBlock: some View {
         let items = visibleChecklist
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 9 * scale) {
+            VStack(alignment: .leading, spacing: 6 * scale) {
                 ForEach(items, id: \.id) { item in
-                    HStack(alignment: .firstTextBaseline, spacing: 9 * scale) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6 * scale) {
                         Text(item.isCompleted ? "☑" : "☐")
-                            .font(.system(size: 17 * scale, weight: .medium))
+                            .font(.system(size: 11 * scale, weight: .medium))
                             .foregroundStyle(item.isCompleted ? muted : accent)
                         Text(item.title)
-                            .font(.system(size: 18 * scale))
+                            .font(.system(size: 11.5 * scale))
                             .foregroundStyle(item.isCompleted ? muted : ink)
                             .strikethrough(item.isCompleted, color: muted)
                     }
@@ -193,11 +190,11 @@ struct TaskShareCard: View {
                             checklist.count - items.count
                         )
                     )
-                    .font(.system(size: 15 * scale, weight: .medium))
+                    .font(.system(size: 10.5 * scale, weight: .medium))
                     .foregroundStyle(muted)
                 }
             }
-            .padding(.top, 2 * scale)
+            .padding(.top, 1 * scale)
         }
     }
 }
@@ -215,7 +212,9 @@ struct TaskShareSheet: View {
     @State private var format: TaskExportFormat = .markdown
     @State private var errorText: String?
 
-    private let previewWidth: CGFloat = 460
+    /// The preview is the real 540×675 card scaled down, so what the user sees is
+    /// exactly what gets shared (a second layout at a smaller width would re-wrap).
+    private let previewScale: CGFloat = 0.35
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -268,17 +267,23 @@ struct TaskShareSheet: View {
     }
 
     private var preview: some View {
-        ScrollView {
-            TaskShareCard(task: task, checklist: checklist, width: previewWidth)
-        }
-        .frame(height: 252)
-        .background(
-            RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        )
-        .accessibilityLabel(
-            Text(VeyraL10n.text("share.image.preview", en: "Image preview", zh: "图片预览"))
-        )
+        TaskShareCard(task: task, checklist: checklist)
+            .scaleEffect(previewScale)
+            // Centre the scaled card in a container of exactly its scaled size; the
+            // scale anchor is the card's centre, so any other alignment slides it out.
+            .frame(
+                width: TaskShareMetrics.imageWidth * previewScale,
+                height: TaskShareMetrics.imageHeight * previewScale
+            )
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: VeyraRadius.control, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(
+                Text(VeyraL10n.text("share.image.preview", en: "Image preview", zh: "图片预览"))
+            )
     }
 
     @ViewBuilder

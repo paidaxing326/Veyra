@@ -31,6 +31,8 @@ enum TaskDetailMenuKind: String, Equatable {
     case convertToNote
     case duplicate
     case copyLink
+    /// IMP-11: share the task as text or as a rendered image.
+    case share
     case manageTemplates
     case moveTo
     case exportAsText
@@ -88,6 +90,10 @@ enum TaskDetailMenuModel {
             TaskDetailMenuEntry(
                 kind: .copyLink,
                 isEnabled: TaskDetailActions.linkURL(for: task) != nil
+            ),
+            TaskDetailMenuEntry(
+                kind: .share,
+                isEnabled: task.modelContext != nil && !task.isTrashed
             ),
             TaskDetailMenuEntry(kind: .manageTemplates, isEnabled: true),
             TaskDetailMenuEntry(kind: .moveTo, isEnabled: true)

@@ -22,6 +22,7 @@ final class M16SharePrintLocalizationTests: XCTestCase {
         "share.error.unavailable",
         // Print task list (IMP-05/06)
         "print.list.title",
+        "print.list.action",
         "print.list.options.title",
         "print.list.options.subtitle.format",
         "print.list.mode",
@@ -36,7 +37,9 @@ final class M16SharePrintLocalizationTests: XCTestCase {
         "url.error.notVeyra",
         "url.error.unsupported",
         "url.error.missingTitle",
-        "url.error.invalidTaskID"
+        "url.error.invalidTaskID",
+        "detail.menu.share",
+        "print.task"
     ]
 
     /// Legitimately identical in both languages.

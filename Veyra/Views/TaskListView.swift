@@ -69,14 +69,14 @@ struct TaskListView: View {
                     showingPrintOptions = true
                 } label: {
                     Label(
-                        VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"),
+                        VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"),
                         systemImage: "printer"
                     )
                 }
-                .help(VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"))
+                .help(VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"))
                 .disabled(displayedTasks.isEmpty)
                 .accessibilityLabel(
-                    Text(VeyraL10n.text("print.list.title", en: "Print Task List", zh: "打印任务列表"))
+                    Text(VeyraL10n.text("print.list.action", en: "Print Task List…", zh: "打印任务列表…"))
                 )
             }
 

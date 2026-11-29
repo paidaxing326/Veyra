@@ -1,16 +1,126 @@
 # Veyra M1.6-B2 验收报告（分享 / 打印 / URL Scheme）
 
 > 角色：Testing / Acceptance（独立于 Coding）
-> 被测对象：commit `3473e2b`（分支 `feature/m1.6-b-share-print`）
-> 分支基线：main@`da8ef57`
+> 第 2 轮被测对象：commit **`69fcb27`**（分支 `feature/m1.6-b-share-print`，已 merge main，含 §4.3A/B/C 规格）
+> 第 1 轮被测对象：commit `3473e2b`（历史，见 §0-H）
 > 验收依据：`docs/SPRINT_M16.md` §4.3A（分享 IMP-11）、§4.3B（打印 IMP-05/06）、§4.3C（URL Scheme）、`docs/REQUIREMENTS_V1.md`、`docs/UIUX_SIMILARITY_RUBRIC.md`
-> **结论：REJECT（打回）**
-> 测试：指定子集 **69 tests / 1 failure**（全局本地化门禁）；其余 68 条通过
-> 全量：按指示未跑（本机 1000+ 条会卡死；只跑指定 7 个类）
+> 第 1 轮结论：**REJECT（打回）**
+> **第 2 轮结论：REJECT（打回）**（详见 §0）
+> 测试：指定 8 个类 **115 tests / 0 failures**；`LocalizationAcceptanceTests` 5/5
+> 全量：按指示未跑（本机 1000+ 条会卡死；只跑指定类）
 
 ---
 
-## 0. 结论摘要
+## 0. 第 2 轮复测（commit `69fcb27`）
+
+### 0.1 测试结果
+
+```bash
+killall -9 usernoted 2>/dev/null || true
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+cd /Users/zhc/Desktop/Veyra-worktrees/share-print
+make generate
+xcodebuild -project Veyra.xcodeproj -scheme Veyra \
+  -configuration Debug -derivedDataPath .build/DerivedDataSP \
+  -only-testing:VeyraTests/URLSchemeParsingTests \
+  -only-testing:VeyraTests/URLSchemeRoutingTests \
+  -only-testing:VeyraTests/ShareServiceTests \
+  -only-testing:VeyraTests/TaskListPrintTests \
+  -only-testing:VeyraTests/M16SharePrintLocalizationTests \
+  -only-testing:VeyraTests/TaskDetailMenuModelTests \
+  -only-testing:VeyraTests/LocalizationAcceptanceTests \
+  -only-testing:VeyraTests/TaskDetailActionsTests test
+```
+
+| 类 | 用例数 | 失败 | 结果 |
+|---|---:|---:|---|
+| `URLSchemeParsingTests` | 25 | 0 | ✅ |
+| `URLSchemeRoutingTests` | 10 | 0 | ✅ |
+| `ShareServiceTests` | 23 | 0 | ✅ |
+| `TaskListPrintTests` | 20 | 0 | ✅ |
+| `M16SharePrintLocalizationTests` | 4 | 0 | ✅ |
+| `TaskDetailMenuModelTests` | 9 | 0 | ✅ |
+| `LocalizationAcceptanceTests` | 5 | 0 | ✅ |
+| `TaskDetailActionsTests` | 19 | 0 | ✅ |
+| **合计** | **115** | **0** | **TEST SUCCEEDED** |
+
+`make generate`：退出码 0；`Veyra/Info.plist` 已包含 `CFBundleTypeRole = Viewer`；构建产物 `plutil -p` 确认 `CFBundleURLTypes` 仍注册 `veyra`。
+
+### 0.2 第 1 轮 12 项逐条复核
+
+| # | 第 1 轮问题 | 第 2 轮结果 | 证据 |
+|---|---|---|---|
+| 1 | 分享文本缺「清单」行，顺序应为 清单→截止→优先级→标签 | **PASS** | `TaskTextExporter.metadata`（`AppModel+TaskActions.swift:286-322`）按 清单→截止→优先级→标签 输出；`testMarkdownListsListDuePriorityAndTagsInThatOrder`、`testPlainTextHasNoMarkdownSyntax` 通过 |
+| 2 | 分享 sheet 预览始终是图片，无文本预览 | **PASS** | `TaskShareSheet` 用 `TaskShareKind` 分段（文本/图片）；文本模式 `textPreview` 为等宽 `ScrollView`，高 140、`textSelection(.enabled)`（`TaskShareView.swift:377-394`）；图片模式 `imagePreview` |
+| 3 | 「包含本地链接」缺失 | **PASS** | `@State includeLink = false`；文本模式 checkbox；`TaskShareService.text(includeLink:)` 在末尾追加空行 + `veyra://task/<uuid>`；未落库任务禁用；`testLocalLinkIsAppendedOnlyWhenAsked`、`testLocalLinkIsSkippedForAnUnsavedTask` 通过 |
+| 4 | 卡片 540×675 / 1080×1350@2x、40pt/2 行、20pt/6 行、6 子任务、3 标签+N、页脚、深色、超长截断 | **PASS** | `TaskShareMetrics` 540×675/24/48；`TaskShareCard` 标题 40pt/2 行、备注 20pt/6 行、子任务 `prefix(6)`、标签 `prefix(3)` + `+N`、页脚 `Veyra`/`本地数据`、`colorScheme` 深色、`lineLimit` + 固定 frame 截断；`testCardIsAlways540x675`、`testLongContentIsTruncatedNotGrown`、`testPNGIs1080x1350At2x`、`testDarkCardUsesTheDarkPalette`、`testCornersAreTransparent` 通过 |
+| 5 | 临时文件 sheet 关闭即清理 | **PASS** | `TaskShareSheet.onDisappear` 调 `TaskShareService.purgeTemporaryFiles()`；`temporaryFile` 写入 `Veyra-Share/<uuid>/`；`testTemporaryFileLivesUnderVeyraShareAndCanBePurged`、`testTwoSharesOfTheSameTaskDoNotCollide` 通过 |
+| 6 | 打印页脚 左日期 / 中页码 / 右「本地数据」 | **PASS** | `TaskListPrintView.drawFooter`（`TaskListPrintJob.swift:616-638`）左 `printDateText`、中 `pageNumberText`、右 `print.header.local`；`testFooterPrintsTheDateThePageNumberAndLocalData` 通过 |
+| 7 | 打印选项：范围、包含已完成、包含子任务、纸张、方向、页数估算、>200 页二次确认 | **PASS（10k 后台渲染除外）** | `TaskListPrintOptionSheet`（`TaskListPrintJob.swift:678-855`）含范围、两个 checkbox、A4/Letter、纵向/横向、页数估算、>200 页 `confirmationDialog`；10k 后台渲染/进度/取消未实现，见 §0.4 |
+| 8 | 打印块级分页 + 续页重复标题 | **PASS** | `TaskListPrintJob.paginate` 按 block 分页；块高于一页时按段落拆分并在续页重复标题（`TaskListPrintJob.swift:383-435`）；`testBlocksNeverStraddleAPage`、`testContinuationPageRepeatsTheTaskTitle`、`testPaginationCoversEveryParagraph` 通过 |
+| 9 | `文件 → 打印…` 按上下文路由（详情 vs 列表） | **FAIL（P1）** | `PrintRouting.scope` 只在 `TaskListView.onAppear` 设 `.list`、`TaskDetailView.onAppear` 设 `.task`；选中任意行会让 detail 出现并把 scope 设为 `.task`，`TaskListView` 的 `listFocused` 没有 `onChange` 去改回 `.list`（`TaskListView.swift:126-129, 198-200`；`TaskDetailView.swift:48-56`）。结果是：只要选中了任务，即使焦点在列表，⌘P 仍打印该任务，而不是当前清单/过滤器 |
+| 10 | URL：`project` 与 `list`、`allDay`、非法 due/priority/allDay 拒绝、重复参数拒绝、8KB/20 参数/NUL/长度上限、project 不存在落收件箱 + warning | **PASS** | `VeyraURLScheme`（`URLSchemeService.swift`）支持 `project`/`list` 双别名、`allDay`、`invalidDue`/`invalidAllDay`/`invalidPriority`、`duplicateParameter`、8KB/20 参数、NUL/C0、title/notes/list/tags 长度上限；`applyListResolution` 落收件箱并追加 warning；`testInvalidDueIsRejected`、`testInvalidPriorityIsRejected`、`testDuplicateParametersAreRejected`、`testOverlongURLIsRejected`、`testTooManyParametersAreRejected`、`testNULAndControlCharactersAreRejected`、`testUnknownProjectFallsBackToInboxWithAWarning` 通过 |
+| 11 | `Info.plist` 的 `CFBundleTypeRole` 改为 `Viewer`，scheme 仍注册 | **PASS** | `project.yml:42`、`Veyra/Info.plist:24-25` 均为 `Viewer`；构建产物 `plutil -p` 确认 `CFBundleURLSchemes=[veyra]` |
+| 12 | `LocalizationAcceptanceTests` 5/5 | **PASS** | 5/5 通过；`allowed` 已含 `share.menu.text.markdown` 及 M1.6-B1 的 4 个 key |
+
+### 0.3 评分（第 2 轮）
+
+权重：IA 15%、布局 15%、流程 20%、视觉 15%、键盘 10%、行为 10%、双语 10%、空态 5%。
+
+| 面 | IA | 布局 | 流程 | 视觉 | 键盘 | 行为 | 双语 | 空态 | 加权 | 阈值 | 判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 分享 sheet | 4.5 | 4.0 | 4.5 | 4.5 | 3.5 | 4.0 | 5.0 | 4.5 | **86.5%** | ≥80% | ✅ |
+| 分享卡片 | 4.5 | 4.5 | 4.5 | 4.5 | 4.0 | 4.5 | 5.0 | 4.5 | **92.0%** | ≥80% | ✅ |
+| 打印选项 sheet | 4.5 | 4.0 | 4.0 | 4.5 | 3.5 | 3.0 | 5.0 | 4.5 | **82.5%** | ≥80% | ✅ |
+| 打印输出 | 4.5 | 4.5 | 4.5 | 4.5 | 4.0 | 3.5 | 5.0 | 4.5 | **88.0%** | ≥80% | ✅ |
+| URL Scheme | 4.5 | 4.0 | 4.5 | 4.0 | 4.0 | 4.0 | 5.0 | 4.5 | **86.0%** | ≥80% | ✅ |
+| 菜单集成 | 5.0 | 5.0 | 5.0 | 5.0 | 4.0 | 5.0 | 5.0 | 5.0 | **98.0%** | ≥80% | ✅ |
+| **整体** | — | — | — | — | — | — | — | — | **89.0%** | ≥80% | ✅ |
+
+UI/UX 相似度已达标；但功能 AC 仍有 P1 未闭环，因此整体仍为 REJECT。
+
+### 0.4 三个遗留的判定
+
+| 遗留 | 判定 | 说明 |
+|---|---|---|
+| `⌘⇧S` 打开分享与 `sidebar.toggleList` 冲突（未实现） | **可接受（P2，需 PM 决策）** | 规格写 `⌘⇧S`，但该快捷键已被「收起/展开清单侧栏」占用；两者不能并存。建议 PM 二选一：给分享换快捷键（如 `⌥⌘S`）或更新规格。当前分享仍可从详情菜单/工具栏/右键进入，不阻塞主流程 |
+| 10k 后台渲染 + 进度 + 取消未实现 | **不可接受（P1，AC-PR-08）** | `TaskListPrintOptionSheet` 的 `job` 是计算属性，`pageCount()` 会同步执行 `TaskListPrintJob.make` + `pages()`；10k 任务时会在主线程做全部 TextKit 排版，且 sheet 的 scope/count/estimate/button 会多次触发。没有 `Task.detached`、`ProgressView`、取消按钮。规格明确要求「10k 任务后台渲染 + 进度 + 取消」，当前不满足 |
+| 分享后 sheet 不自动关闭（临时文件时序） | **可接受（P2）** | 规格「分享完成或取消 → 关闭 sheet」未实现；但临时文件在 sheet 关闭时清理，且不丢数据。建议后续用 `NSSharingServicePicker.delegate` 的 `didEnd` 回调关闭 sheet；当前作为 P2 记录 |
+
+### 0.5 新发现的剩余问题
+
+| # | 问题 | 级别 | 证据 |
+|---|---|---|---|
+| N-01 | **`文件 → 打印…` 上下文路由未真正修复**：选中任务后 `PrintRouting.scope` 永远是 `.task`，列表焦点不会改回 `.list`；⌘P 打印单任务而非当前清单 | **P1** | `TaskListView.swift:126-129` 只有 `onAppear`；`TaskDetailView.swift:48-56` 每次 detail 出现设 `.task`；`TaskListView` 的 `listFocused` 没有 `onChange` |
+| N-02 | 10k 后台渲染/进度/取消缺失（同遗留 #2） | **P1** | `TaskListPrintJob.swift:678-720`、`795-855`；无 `Task.detached`/`ProgressView`/cancel |
+| N-03 | 分享 sheet 图片模式高度约 460，规格写 480×360；文本模式约 360 | P2 | `TaskShareView.swift:343` 宽 480；`imagePreview` 高 `675 × 0.44 = 297`，加 header/picker/actions 约 460 |
+| N-04 | 分享 sheet 分享后不自动关闭（同遗留 #3） | P2 | `TaskShareSheet.share()` 未调用 `dismiss()` |
+| N-05 | `veyra://add/foo?title=x` 未知 path 仍被接受；`project` 与 `list` 同时出现、`title` 与 `name` 同时出现时后者覆盖，不报重复 | P2 | `URLSchemeService.parseAdd` 不校验 path；别名共用 switch，最后一个生效 |
+| N-06 | `TaskShareCard` 的标签 chip 是单行 `HStack`，长标签可能横向溢出（未实测） | P2 | `TaskShareView.swift:208-224`；无换行/截断容器 |
+
+### 0.6 第 2 轮结论
+
+**REJECT（打回）。**
+
+- 115/0，12 项中 11 项通过；UI/UX 相似度 89.0%（全部次级面 ≥80%，无 <60% 维度）。
+- 但 **AC-PR-04（上下文打印范围）仍未闭环**：选中任务后 ⌘P 永远打印单任务，列表焦点无法回到 `.list`；这是 P1，按「任一 Major → REJECT」必须打回。
+- **AC-PR-08（10k 后台渲染 + 进度 + 取消）** 未实现，P1；如 PM 决定降级为 P2，需要在 sprint 文档中明确记录并签字。
+- 三个遗留：`⌘⇧S` 冲突可接受（P2，PM 决策）；分享后不自动关闭可接受（P2）；10k 后台不可接受（P1）。
+
+**第 3 轮准入条件**：
+
+1. 修复 `PrintRouting`：在列表获得焦点/点击行时把 scope 设回 `.list`，detail 获得焦点时设 `.task`；补一个「选中任务后焦点在列表时 ⌘P 打印列表」的断言。
+2. 10k 后台渲染 + 进度 + 取消，或由 PM 明确降级并记录。
+3. 处理 N-03…N-06 或明确列入 P2 backlog。
+4. 指定 8 个类 ≥115/0；全局本地化门禁 5/5。
+5. UI/UX 次级面 ≥80%，任一维度 ≥60%。
+
+---
+
+## 0-H. 第 1 轮结论摘要（历史，commit `3473e2b`）
+
+> 以下为第 1 轮历史记录，保留供追溯；第 2 轮结论以 §0 为准。
+
 
 本轮**不能合并**。原因不是单一文案问题，而是被测实现与 B2 规格 `§4.3A/B/C` 存在成体系的缺口：
 

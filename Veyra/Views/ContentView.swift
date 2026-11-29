@@ -45,25 +45,27 @@ struct ContentView: View {
         NavigationSplitView {
             HStack(spacing: 0) {
                 SidebarRailView(showingTrash: $showingTrash)
-                if !listCollapsed {
+                if chrome.showsSidebar {
                     Divider()
                     SidebarView(showingTrash: $showingTrash)
                 }
             }
             .navigationSplitViewColumnWidth(
-                min: sidebarMetrics.min,
-                ideal: sidebarMetrics.ideal,
-                max: sidebarMetrics.max
+                min: chrome.showsSidebar ? sidebarMetrics.min : SidebarRailView.width,
+                ideal: chrome.showsSidebar ? sidebarMetrics.ideal : SidebarRailView.width,
+                max: chrome.showsSidebar ? sidebarMetrics.max : SidebarRailView.width
             )
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
-                    } label: {
-                        Label("sidebar.toggleList", systemImage: "sidebar.leading")
+                if chrome.showsSidebar || listCollapsed {
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.18)) { listCollapsed.toggle() }
+                        } label: {
+                            Label("sidebar.toggleList", systemImage: "sidebar.leading")
+                        }
+                        .help("sidebar.toggleList.help")
+                        .accessibilityLabel(Text("sidebar.toggleList"))
                     }
-                    .help("sidebar.toggleList.help")
-                    .accessibilityLabel(Text("sidebar.toggleList"))
                 }
             }
         } detail: {
@@ -73,7 +75,7 @@ struct ContentView: View {
                 // TickTick keeps a fourth column reserved for the inspector, even when
                 // nothing is selected. The divider stays visible so the layout reads as
                 // rail / sidebar / list / detail instead of collapsing to three panes.
-                if showInspector {
+                if chrome.showsInspector {
                     Divider()
                     if let task = model.selectedTask {
                         TaskDetailView(task: task)
@@ -97,32 +99,6 @@ struct ContentView: View {
                         .pickerStyle(.segmented)
                         .frame(width: 140)
                         .accessibilityLabel(Text("toolbar.viewMode"))
-                    }
-
-                    if !isModuleSurface && model.currentFilter.supportsShowCompleted {
-                        Button {
-                            model.showCompleted.toggle()
-                        } label: {
-                            if model.showCompleted {
-                                Label("toolbar.hideCompleted", systemImage: "checkmark.circle.fill")
-                            } else {
-                                Label("toolbar.showCompleted", systemImage: "checkmark.circle")
-                            }
-                        }
-                        .help("toolbar.showCompleted.help")
-                    }
-
-                    if !isModuleSurface {
-                        Button {
-                            model.showingCalendar.toggle()
-                        } label: {
-                            if model.showingCalendar {
-                                Label("toolbar.list", systemImage: "list.bullet")
-                            } else {
-                                Label("toolbar.calendar", systemImage: "calendar")
-                            }
-                        }
-                        .help("toolbar.calendar.help")
                     }
 
                     if !isContentModule {
@@ -311,13 +287,16 @@ struct ContentView: View {
         listCollapsed ? .collapsed : .expanded
     }
 
-    private var showInspector: Bool {
-        if showingTrash || model.showingCalendar { return false }
-        // The matrix keeps the list+detail split: selecting a card opens its detail
-        // pane, exactly like a task list. Summary / habit / focus / countdown are
-        // full-width surfaces and never show the inspector.
-        if model.selection == .matrix { return true }
-        return !isModuleSurface
+    /// Which panels this surface gets. The matrix / board / module pages are
+    /// full-bleed; only list-like surfaces keep the tree and the inspector.
+    private var chrome: ChromeComposition {
+        ChromeComposition.resolve(
+            selection: model.selection,
+            showingTrash: showingTrash,
+            showingCalendar: model.showingCalendar,
+            boardVisible: listMode == .board,
+            listCollapsed: listCollapsed
+        )
     }
 
     /// A board is a per-list view; it makes no sense for Today, a filter or a tag.

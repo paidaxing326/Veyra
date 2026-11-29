@@ -80,7 +80,7 @@ private struct CountdownListView: View {
             .padding(20)
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(Text(CountdownL10n.title))
+        .navigationTitle("")
         .sheet(item: $editorTarget) { target in
             CountdownEditorView(store: store, countdown: target.countdown)
         }

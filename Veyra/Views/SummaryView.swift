@@ -29,7 +29,7 @@ struct SummaryView: View {
             .padding(20)
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle("sidebar.summary")
+        .navigationTitle("")
         .sheet(isPresented: $showingWeeklyReview) {
             WeeklyReviewView()
                 .environmentObject(model)

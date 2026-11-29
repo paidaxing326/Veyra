@@ -193,7 +193,7 @@ private struct TemplatesListView: View {
             .padding(20)
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(Text(TemplateL10n.title))
+        .navigationTitle("")
         .sheet(item: $editorTarget) { target in
             TemplateEditorView(store: store, model: model, template: target.template)
         }

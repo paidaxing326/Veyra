@@ -231,7 +231,7 @@ private struct NotesSplitView: View {
             }
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(Text(ContentL10n.notesTitle))
+        .navigationTitle("")
         .onAppear {
             // Opening the notes screen with nothing selected would waste the whole
             // right-hand pane, so land on the top note like Apple Notes does.

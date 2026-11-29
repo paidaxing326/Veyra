@@ -2,6 +2,14 @@ import SwiftUI
 
 // MARK: - Shared module chrome
 
+/// One title layer per surface: module pages own the heading in-content and clear
+/// the navigation title, so the toolbar never repeats it (Rubric v2, G3).
+enum ModulePageMetrics {
+    static let titleSize: CGFloat = 20
+    static let subtitleSize: CGFloat = 11
+    static let headerSpacing: CGFloat = 12
+}
+
 /// Title + optional subtitle + trailing actions, on the same 20pt page inset the
 /// three module screens share (DESIGN §4.1).
 struct ModulePageHeader<Trailing: View>: View {
@@ -11,13 +19,13 @@ struct ModulePageHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: ModulePageMetrics.titleSize, weight: .semibold))
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.system(size: ModulePageMetrics.subtitleSize))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -164,7 +172,7 @@ private struct HabitListView: View {
             .padding(20)
         }
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(Text(HabitL10n.title))
+        .navigationTitle("")
         .sheet(item: $editorTarget) { target in
             HabitEditorView(store: store, habit: target.habit)
         }

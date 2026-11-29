@@ -57,7 +57,7 @@ struct ArchivedProjectsView: View {
                 .background(VeyraTheme.windowBackground)
             }
         }
-        .navigationTitle("sidebar.archivedLists")
+        .navigationTitle("")
     }
 }
 

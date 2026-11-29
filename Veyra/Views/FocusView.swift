@@ -395,7 +395,7 @@ private struct FocusContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(VeyraTheme.windowBackground)
-        .navigationTitle(Text(FocusL10n.title))
+        .navigationTitle("")
         .onAppear {
             timer.attach(store)
             noteDraft = timer.note

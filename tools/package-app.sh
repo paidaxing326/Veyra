@@ -30,6 +30,12 @@ rm -f "$OUT_DIR/$NAME.dmg" "$OUT_DIR/$NAME.zip"
 hdiutil create -volname "Veyra" -srcfolder "$APP" -ov -format UDZO "$OUT_DIR/$NAME.dmg" >/dev/null
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT_DIR/$NAME.zip"
 
+# Only the newest build stays in the output folder. Everything the user needs to
+# install is this pair; older DMGs just pile up on the Desktop and get installed by
+# mistake.
+echo "==> Pruning older builds"
+find "$OUT_DIR" -maxdepth 1 -type f \( -name 'Veyra-*.dmg' -o -name 'Veyra-*.zip' \) ! -name "$NAME.*" -delete
+
 cat <<INFO
 
 ==> Done

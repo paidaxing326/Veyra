@@ -21,4 +21,4 @@ Static, clean-room analysis of **TickTick for macOS 8.2.50 (build 926)**, used a
 1. PM: turn each row into a Veyra backlog item with status `Done / Partial / Missing / Cut`.
 2. Engineering: read the `Data model hints` column and `docs/reverse-engineering/schema.md` before touching the SwiftData model.
 3. Testing: use the `UI/UX notes` column as the behaviour contract; every High-confidence row should have a test.
-4. Design: use `TICKTICK_SCREEN_INVENTORY.md` §2 as the screen list, then re-design per `docs/DESIGN.md`.
+4. Design: use `TICKTICK_SCREEN_INVENTORY.md` §2 as the screen list, then re-design per `docs/design/DESIGN.md`.

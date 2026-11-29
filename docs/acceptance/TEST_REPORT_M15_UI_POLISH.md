@@ -589,7 +589,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ## 9. UI/UX 相似度
 
-评分口径同 `docs/UIUX_SIMILARITY_RUBRIC.md`；逐维度明细见 `docs/UIUX_COMPARISON_M15_UI_POLISH.md` §4。
+评分口径同 `docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`；逐维度明细见 `docs/acceptance/UIUX_COMPARISON_M15_UI_POLISH.md` §4。
 
 | 面 | 类别 | 阈值 | 本轮 | 判定 |
 |---|---|---:|---:|---|

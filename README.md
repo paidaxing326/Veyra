@@ -1,57 +1,212 @@
+<div align="center">
+
 # Veyra
 
-Veyra is a local-first macOS task manager built with Swift and SwiftUI. It is a clean-room reimagining of the workflow people love in TickTick, with no accounts, no cloud sync, and no AI.
+**A local-first task manager for macOS.**
+No accounts. No cloud sync. No AI. Just your data, on your machine.
 
-## Status
+[![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-blue)](https://developer.apple.com/macos/)
+[![Swift](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)](https://swift.org)
+[![UI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-purple)](https://developer.apple.com/xcode/swiftui/)
+[![Persistence](https://img.shields.io/badge/persistence-SwiftData-green)](https://developer.apple.com/documentation/swiftdata)
+[![Tests](https://img.shields.io/badge/tests-1%2C220%20passing-brightgreen)](docs/acceptance/README.md)
+[![Languages](https://img.shields.io/badge/i18n-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-success)](Veyra/Resources/Localizable.xcstrings)
 
-**M0 complete; M1.2 design + system capabilities complete.**
+[Overview](#overview) · [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Quality](#quality--testing) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Clean room](#clean-room--license)
 
-- macOS 14+ SwiftUI + AppKit app with SwiftData persistence.
-- Task / project / tag / subtask models.
-- Recurrence engine with interval, weekday/month-day, count/until, and TickTick-style `repeatFrom` 0/1/2.
-- Completed list, Show Completed, local reminders, recurring subtask copy, series metadata.
-- Bilingual English + Simplified Chinese via String Catalog.
-- Custom design system, app icon, empty states, keyboard shortcuts, month calendar, quick add, settings.
-- **107 tests passing** (79 original/acceptance + 28 M1.2 tests).
-- REA-based reverse-engineering notes in `docs/REVERSE_ENGINEERING.md`.
+</div>
 
-The MVP is built by a three-role agent team:
+---
 
-- **PM / product** — scope, PRD, acceptance criteria, documentation.
-- **Coding** — Swift implementation on feature branches.
-- **Testing / acceptance** — builds, tests, and rejects changes that do not meet the PRD.
+## Overview
 
-## Requirements
+Veyra is a native macOS task manager built with **Swift**, **SwiftUI** and **AppKit**, persisted with **SwiftData**. It is a clean-room reimagining of the workflow people love in TickTick — the four-pane layout, the list / board / calendar views, the recurrence engine, the habits and focus sessions — rebuilt from scratch for a machine that never needs a network connection.
 
-- macOS 14.0+
-- Xcode 26+
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (a local copy is kept in `.tools/`, which is git-ignored)
+| Principle | What it means in practice |
+|---|---|
+| **Local-first** | Every byte of user data lives in `~/Library/Application Support/Veyra`. Export, back up and restore on your own terms. |
+| **Clean-room** | Behavior, layout and file-format compatibility only. No third-party code, icons, strings or assets. |
+| **Bilingual** | English and Simplified Chinese ship together through a single String Catalog — no hardcoded strings. |
+| **Native** | SwiftUI + AppKit, system fonts, SF Symbols, standard menus and keyboard shortcuts. |
+| **Reversible** | Every destructive path has an undo, a snapshot, or both. |
+
+---
+
+## Features
+
+### Tasks
+- Tasks, subtasks (checklists), notes, tags, priorities, due dates, start dates, all-day flags.
+- Full **recurrence engine**: daily / weekly / monthly / yearly, intervals, weekday and month-day rules, *"the Nth weekday of the month"*, count / until, `repeatFrom` 0-1-2, exceptions, series metadata.
+- Soft delete with a Trash, restore, permanent delete, 30-day auto-clean.
+- Undo / redo across create, edit, complete, move, delete and batch operations.
+
+### Organization
+- Lists, folders, sections (list grouping = board columns), tags, saved filters.
+- Filter engine with recursive `all / any / not` AST, 10 fields × 13 matchers, nested groups, live preview.
+- Search across titles, notes, tags and checklists.
+
+### Views
+- **List** and **Kanban board** with drag-and-drop.
+- **Calendar**: year, month, week, multi-week, 3-day, day and agenda; drag to reschedule; current-time indicator.
+- **Matrix** (Eisenhower quadrants) with multiple profiles.
+- **Summary** and weekly review.
+
+### Modules
+- **Habits** — check-ins, skips, streaks, heatmaps, reminders, gallery.
+- **Focus** — pomodoro, countdown, stopwatch, breaks, menu-bar timer, linked tasks.
+- **Countdown** — recurring countdowns with icons and notes.
+- **Notes** — Markdown editor with preview, tags, pinning, trash.
+- **Templates** — save tasks as templates, apply with field-level control.
+- **Attachments** — copy into the app container, preview, Quick Look, Finder reveal.
+
+### Data
+- **Backup / restore** to a single versioned `.veyra` JSON file with SHA-256 integrity, dry-run, three conflict strategies (replace / merge / skip duplicates) and an automatic pre-restore snapshot.
+- **Export** to Markdown, CSV (16-column contract, UTF-8 BOM), iCal (VEVENT + VTODO + RRULE) and plain text — with a 20-line preview and Finder reveal.
+- **Import** CSV and iCal with encoding detection, field mapping, conflict resolution and row-level error reports.
+- **Share** a task as text or a rendered image card; **print** a task or a whole list with proper pagination.
+
+### Shell
+- Four-pane layout: module rail · list tree · content · inspector, with the inspector column reserved even when empty.
+- Collapsible list tree that **keeps the module rail on screen**.
+- Rail hover with dark tooltips; top-aligned primary modules and bottom-aligned trash/settings.
+- Nine-page Settings window (General, Appearance, Notifications, Shortcuts, Calendar, Focus, Habit, Data, About) with instant save.
+- URL scheme: `veyra://add?title=…` and `veyra://task/<uuid>`.
+- Full keyboard shortcuts, English + 简体中文, light and dark appearance.
+
+---
 
 ## Getting started
 
+### Requirements
+
+| Tool | Version |
+|---|---|
+| macOS | 14.0+ |
+| Xcode | 26+ |
+| Swift | 6.0 |
+| [XcodeGen](https://github.com/yonaskolb/XcodeGen) | bundled in `.tools/` (git-ignored) |
+
+### Build & run
+
 ```bash
-make generate
+make generate     # regenerate Veyra.xcodeproj from project.yml
 open Veyra.xcodeproj
 ```
 
-or:
+or from the command line:
 
 ```bash
-make build
-make test
+make build         # generate + xcodebuild build
+make test          # generate + xcodebuild test
 ```
+
+### Test a single area
+
+```bash
+# Always kill a stale app instance first — a running Veyra blocks the test host.
+pkill -9 -f "Veyra.app/Contents/MacOS/Veyra"
+
+xcodebuild -project Veyra.xcodeproj -scheme Veyra -configuration Debug \
+  -derivedDataPath .build/DerivedData \
+  -only-testing:VeyraTests/ImportRoundTripTests test
+```
+
+> On this machine the full suite can stall after ~1,000 tests in one process (a `usernoted` / notification-center interaction). The workaround and the diagnosis live in [`docs/engineering/AGENT_WORKFLOW.md`](docs/engineering/AGENT_WORKFLOW.md) §15.
+
+---
+
+## Architecture
+
+```
+Veyra/
+├── App/                 # @main, scenes, commands, URL routing
+├── DesignSystem/        # colors, typography, radii, spacing, components
+├── Domain/              # models, recurrence, filtering, sorting
+├── Persistence/         # SwiftData container, stores, undo, backup/import
+├── Services/            # reminders, export, import, share, URL scheme
+├── Views/               # rail, sidebar, list, board, calendar, settings…
+└── Resources/           # String Catalog, assets, entitlements
+```
+
+| Layer | Responsibility |
+|---|---|
+| **Views** | SwiftUI composition; no business rules beyond presentation state. |
+| **Services** | Pure, testable logic: export/import, sharing, printing, URL parsing. |
+| **Persistence** | SwiftData models, `AppModel` façade, undo stack, transactions. |
+| **Domain** | Recurrence expansion, filter AST, sorting — independent of SwiftUI. |
+
+Key design decisions are recorded as ADRs in [`docs/product/DECISIONS.md`](docs/product/DECISIONS.md).
+
+---
+
+## Quality & testing
+
+- **1,220 tests, 0 failures** across unit, integration and acceptance suites.
+- Every feature branch follows a strict **PM → Coding → Testing** loop: Coding opens a PR, Testing verifies independently against the PRD *and* the TickTick reference, and rejects on any Blocker/Major.
+- UI/UX parity is scored per surface with a fixed rubric: **core ≥ 85 %**, **secondary ≥ 80 %**, any dimension < 60 % or any Blocker/Major is an automatic reject.
+- Current scores: sidebar/rail **87.5 %**, task list **88.5 %**, task detail **88.0 %**, calendar **85.5 %**, board **89.0 %**, settings/import/export **83–85 %**.
+
+| Gate | Tooling |
+|---|---|
+| Unit & integration | `XCTest` (`VeyraTests/`) |
+| UI geometry & pixels | `ImageRenderer` offscreen rendering + pixel sampling + `NSLog` frames |
+| Menus & toolbars | lldb reads of `NSToolbar.items`, AX menu dumps |
+| Localization | `LocalizationAcceptanceTests` — every key in `en` + `zh-Hans` |
+
+Full reports: [`docs/acceptance/README.md`](docs/acceptance/README.md).
+
+---
 
 ## Documentation
 
-- [`docs/PRD.md`](docs/PRD.md) — product requirements and MVP scope
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — technical design
-- [`docs/TESTING.md`](docs/TESTING.md) — test strategy and acceptance gates
-- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — current acceptance verdict
-- [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) — REA-based analysis notes
-- [`docs/AGENT_WORKFLOW.md`](docs/AGENT_WORKFLOW.md) — PM / Coding / Testing workflow
-- [`docs/NEXT_STEPS.md`](docs/NEXT_STEPS.md) — prioritized backlog
-- [`docs/DESIGN.md`](docs/DESIGN.md) — design system and screen specs
+All documentation lives under [`docs/`](docs/README.md) and is organised by audience:
 
-## License
+| Path | Contents |
+|---|---|
+| [`docs/product/`](docs/product/) | Vision, PRD, requirements, gap analysis, roadmap, decision records |
+| [`docs/design/`](docs/design/) | Design system, architecture, module technical designs, RE notes |
+| [`docs/engineering/`](docs/engineering/) | Agent workflow, test strategy, clean-room audit |
+| [`docs/sprints/`](docs/sprints/) | Sprint briefs with exit criteria |
+| [`docs/acceptance/`](docs/acceptance/) | Per-round test reports and TickTick UI/UX comparisons |
+| [`docs/research/`](docs/research/) | TickTick feature inventories, UI audit, data model, completeness reviews |
+| [`docs/reverse-engineering/`](docs/reverse-engineering/) | REA static-analysis artifacts (raw JSON is git-ignored) |
 
-To be decided. This repository currently contains original clean-room code and must not copy code, assets, or strings from TickTick.
+---
+
+## Roadmap
+
+| Milestone | Scope | Status |
+|---|---|---|
+| M1.0 – M1.2 | Data foundation, task lifecycle, design system, reminders, recurrence | ✅ Merged |
+| M1.3 | Filters, board, calendar parity, matrix, summary, habits, focus, countdown | ✅ Merged |
+| M1.4 | Notes, templates, attachments, folders, sections | ✅ Merged |
+| M1.5 | UI polish: four-pane composition, rail hover & alignment, collapsible tree | ✅ Merged |
+| M1.6-A | JSON backup/restore, four export formats | ✅ Merged |
+| M1.6-B1 | CSV / iCal import | ✅ Merged |
+| M1.6-C | Task detail action menu parity | ✅ Merged |
+| M1.6-B2 | Share, print list, URL scheme | 🔜 In review |
+| M1.7-A | Nine-page Settings window | 🔜 In review |
+| M1.7-B | Accessibility, onboarding, performance polish | ⏳ Planned |
+| V1.0 RC | Signing, notarization, user guide | ⏳ Planned |
+
+See [`docs/product/V1_ROADMAP.md`](docs/product/V1_ROADMAP.md) and [`docs/product/NEXT_STEPS.md`](docs/product/NEXT_STEPS.md).
+
+---
+
+## Contributing
+
+Veyra is built by a three-role agent team, and the same separation applies to human contributors:
+
+1. **PM** — scope, PRD, acceptance criteria, documentation.
+2. **Coding** — implementation on a feature branch; opens a PR.
+3. **Testing** — independent verification against the PRD, the UI/UX rubric and the TickTick reference; the only role allowed to mark a change as accepted.
+
+Read [`docs/engineering/AGENT_WORKFLOW.md`](docs/engineering/AGENT_WORKFLOW.md) before opening a PR.
+
+---
+
+## Clean room & license
+
+Veyra is an **independent, clean-room implementation**. It does not contain, and must never contain, code, icons, strings or assets taken from TickTick. Reverse-engineering notes in this repository describe data models and behavior only; raw analysis artifacts are excluded from version control. The audit checklist is in [`docs/engineering/CLEAN_ROOM_AUDIT.md`](docs/engineering/CLEAN_ROOM_AUDIT.md).
+
+**License:** to be decided. Until it is finalized, no permission is granted to redistribute this software.

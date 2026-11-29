@@ -28,7 +28,7 @@ Comparison is **behavioral and structural**, not pixel-copying:
 - Compare information hierarchy, grouping, density, interaction flow, feedback, keyboard paths.
 - Do **not** copy TickTick icons, illustrations, fonts, UI strings, colors, or code.
 - Use read-only TickTick walkthrough; do not modify user data.
-- Document differences and severity in `docs/UIUX_COMPARISON_M13B.md`.
+- Document differences and severity in `docs/acceptance/UIUX_COMPARISON_M13B.md`.
 
 ## Workstream C — Filter Editor & Won't Do UI
 
@@ -154,8 +154,8 @@ Testing must:
 1. Run build/tests.
 2. Add acceptance tests under `VeyraTests/Acceptance/M13B/`.
 3. **Compare Veyra UI/UX against the locally installed TickTick app**, using read-only walkthrough and screenshots.
-4. Write `docs/TEST_REPORT_M13B.md` with PASS/REJECT.
-5. Write `docs/UIUX_COMPARISON_M13B.md` with screen-by-screen differences and severity.
+4. Write `docs/acceptance/TEST_REPORT_M13B.md` with PASS/REJECT.
+5. Write `docs/acceptance/UIUX_COMPARISON_M13B.md` with screen-by-screen differences and severity.
 6. If any P0 requirement or UI/UX acceptance criterion is not met, verdict must be REJECT with exact repro.
 
 ## Hard UI/UX acceptance gate (added after user review)
@@ -190,7 +190,7 @@ For each surface, Testing must:
    - hover/selection/context menu behavior
    - empty/error states
    - keyboard path
-5. Record differences in `docs/UIUX_COMPARISON_M13B.md` with severity:
+5. Record differences in `docs/acceptance/UIUX_COMPARISON_M13B.md` with severity:
    - **Blocker** — cannot use the feature / wrong flow
    - **Major** — materially different experience
    - **Minor** — cosmetic, can be P2

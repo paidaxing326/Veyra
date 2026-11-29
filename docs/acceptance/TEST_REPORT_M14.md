@@ -165,7 +165,7 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
 
 ## 4. UI/UX 相似度（强制门禁）
 
-完整逐面对比见 `docs/UIUX_COMPARISON_M14.md`。
+完整逐面对比见 `docs/acceptance/UIUX_COMPARISON_M14.md`。
 
 | 面 | 类别 | 阈值 | 实测 | 判定 |
 |---|---|---:|---:|---|

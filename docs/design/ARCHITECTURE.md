@@ -5,7 +5,7 @@
 | 文档版本 | 0.1.0 |
 | 日期 | 2026-11-28 |
 | 状态 | M1 执行版 |
-| 代码基线 | commit `e08cc13`；M0 22 个测试通过；M1 验收套件 79 个（新增 57），当前 11 个失败，见 `docs/TEST_REPORT.md` |
+| 代码基线 | commit `e08cc13`；M0 22 个测试通过；M1 验收套件 79 个（新增 57），当前 11 个失败，见 `docs/acceptance/TEST_REPORT.md` |
 | 平台 | macOS 14.0+，Swift 6，Xcode 26+ |
 | 构建 | XcodeGen + `project.yml` + `Makefile` |
 
@@ -81,7 +81,7 @@ Domain
 | 无 UI 测试目标 | `project.yml` | 验收靠手工 | M1.2 新增 `VeyraUITests` |
 | `filteredTasks` 用 `Dictionary(uniqueKeysWithValues:)` | `AppModel.filteredTasks` | 重复 id 会崩溃 | 改为 `Dictionary(_:uniquingKeysWith:)` 或去重 |
 | `deleteProject` 不更新 `modifiedAt` | `AppModel.deleteProject` | 修改时间失真 | 更新受影响任务的 `modifiedAt` |
-| 验收套件已暴露 5 个 P0 缺陷 | `docs/TEST_REPORT.md` | 完成不推进、repeatFrom、DST、排序 | M1.1 逐条修复 |
+| 验收套件已暴露 5 个 P0 缺陷 | `docs/acceptance/TEST_REPORT.md` | 完成不推进、repeatFrom、DST、排序 | M1.1 逐条修复 |
 
 ---
 
@@ -1490,7 +1490,7 @@ find Veyra/Resources -type f | sort
 # 检查 Package.resolved / project.yml 的第三方依赖与许可证
 ```
 
-- 结果记录在 `docs/CLEAN_ROOM_AUDIT.md`（建议新增）。
+- 结果记录在 `docs/engineering/CLEAN_ROOM_AUDIT.md`（建议新增）。
 - 任何不确定的相似性，默认删除/重写。
 
 > **诚实说明**：本文档中的“clean-room”指不复制代码/资产/字符串，只参考行为与公开语义。严格法律意义上的 clean-room 需要隔离团队、独立实现和法律审查；Veyra 目前是“行为参考型重实现”，公开发布前应咨询律师。

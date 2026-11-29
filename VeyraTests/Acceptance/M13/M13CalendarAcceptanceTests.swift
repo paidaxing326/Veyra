@@ -4,7 +4,7 @@ import XCTest
 /// M1.3-A B1 acceptance at the unit-testable layer.
 ///
 /// Rendering, the time grid, the current-time line and double-click creation are
-/// verified in the manual UI audit (see docs/TEST_REPORT_M13.md) because they are
+/// verified in the manual UI audit (see docs/acceptance/TEST_REPORT_M13.md) because they are
 /// SwiftUI view state and are not reachable from a unit test without ViewInspector.
 final class M13CalendarAcceptanceTests: XCTestCase {
 

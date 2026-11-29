@@ -735,7 +735,7 @@
 | 官网（全球） | https://ticktick.com | 产品定位 |
 | 官网（中国） | https://dida365.com | 产品定位 |
 | 本机 Info.plist | file:///Applications/TickTick.app/Contents/Info.plist | URL scheme、Services、Intents、AppleScript |
-| REA 静态分析 | docs/REVERSE_ENGINEERING.md | 模块、表、符号、插件 |
+| REA 静态分析 | docs/design/REVERSE_ENGINEERING.md | 模块、表、符号、插件 |
 
 ### 7.1 关键帮助文章
 

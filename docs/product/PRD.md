@@ -6,7 +6,7 @@
 | 日期 | 2026-11-28 |
 | 状态 | V1.0 对齐版（M1.2 已完成，进入 M1.3） |
 | Owner | PM |
-| 代码基线 | M1.2 / 107 tests passing（截至 2026-11-28；早期验收轮次为 79，见 `docs/TEST_REPORT.md`）；V1.0 路线见 `docs/V1_ROADMAP.md` |
+| 代码基线 | M1.2 / 107 tests passing（截至 2026-11-28；早期验收轮次为 79，见 `docs/acceptance/TEST_REPORT.md`）；V1.0 路线见 `docs/product/V1_ROADMAP.md` |
 | 适用范围 | macOS 14+，单机单用户，Swift/SwiftUI；V1.0 = 本地优先功能对齐 |
 
 > 本 PRD 以现有 scaffold 为起点，不假设任何尚未实现的能力。所有“现状”描述均对应当前仓库代码；所有“目标”描述都是 M1/M2/V1.0 的验收依据。带 `[A?]` 的条目是假设，需在对应里程碑前确认。
@@ -28,7 +28,7 @@ Veyra 是一个**本地优先、键盘优先、打开即用**的 macOS 任务管
 - **数据可逆**：JSON 备份/恢复，后续 CSV/iCal 导出；不锁定用户数据。
 - **原生体验**：SwiftUI + AppKit，支持深色模式、键盘操作、系统通知。
 - **双语一等公民**：英文与简体中文同时首发；UI 无硬编码文案，日期/数字随语言格式化。
-- **好看且好用**：有明确的设计系统（`docs/DESIGN.md`），不是"能跑就行"。
+- **好看且好用**：有明确的设计系统（`docs/design/DESIGN.md`），不是"能跑就行"。
 
 ### 1.3 产品原则
 
@@ -41,7 +41,7 @@ Veyra 是一个**本地优先、键盘优先、打开即用**的 macOS 任务管
 
 ### 1.4 V1.0 对齐原则（核心开发原则）
 
-> 完整版见 `docs/V1_PRINCIPLE.md`。本节是 PRD 内的执行摘要。
+> 完整版见 `docs/product/V1_PRINCIPLE.md`。本节是 PRD 内的执行摘要。
 
 **V1.0 的定义**：在 macOS 本地优先的范围内，尽可能穷尽滴答清单（TickTick macOS 8.2.50）的功能设计与使用体验，做到功能对齐、流程对齐、信息架构对齐。
 
@@ -134,7 +134,7 @@ Veyra 是一个**本地优先、键盘优先、打开即用**的 macOS 任务管
 
 ### 4.0 V1.0 范围与功能对齐目标
 
-V1.0 的范围以 `docs/GAP_ANALYSIS.md` / `docs/GAP_ANALYSIS_FULL.md` 的 **640 项 TickTick 功能（596 静态 + 44 公开源补充）**为分母：
+V1.0 的范围以 `docs/product/GAP_ANALYSIS.md` / `docs/product/GAP_ANALYSIS_FULL.md` 的 **640 项 TickTick 功能（596 静态 + 44 公开源补充）**为分母：
 
 | 类别 | 数量 | V1.0 处理 |
 |---|---:|---|
@@ -180,7 +180,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 11. 键盘快捷键与基础可访问性。
 12. 数据持久化、崩溃安全、schema 迁移。
 13. **双语**：英文与简体中文同时可用，含语言设置、中文排版、本地化日期格式。
-14. **视觉设计系统**：颜色/字体/间距/圆角/动效令牌与组件库（`docs/DESIGN.md`）。
+14. **视觉设计系统**：颜色/字体/间距/圆角/动效令牌与组件库（`docs/design/DESIGN.md`）。
 15. **已完成视图**：独立 `Completed` 智能清单 + `Show Completed` 开关。
 16. **系列标识**：`seriesID` / `occurrenceIndex`，重复实例可追溯、可展示"第 N 次"。
 
@@ -257,8 +257,8 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 | P0-14 | 键盘与可访问性 | partial | 只有 `⌘N`、`⇧⌘C`；缺 identifiers、Space/⌘⌫/⌘1–5/⌘⇧H/⌥⌘S/⌘⇧I |
 | P0-15 | 数据持久化与可靠性 | partial | SwiftData 可用；容器失败 `fatalError`；无迁移计划 |
 | P0-16 | 发布与 clean-room 门槛 | partial | MIT `LICENSE` 已加；缺审计清单、签名/公证方案 |
-| **P0-17** | **视觉设计系统** | **missing** | **无令牌、无组件库、无空状态、无深色规则；见 `docs/DESIGN.md`** |
-| **P0-18** | **双语与本地化** | **missing** | **无 String Catalog、无语言设置、UI 全英文硬编码；见 `docs/DESIGN.md` §9** |
+| **P0-17** | **视觉设计系统** | **missing** | **无令牌、无组件库、无空状态、无深色规则；见 `docs/design/DESIGN.md`** |
+| **P0-18** | **双语与本地化** | **missing** | **无 String Catalog、无语言设置、UI 全英文硬编码；见 `docs/design/DESIGN.md` §9** |
 
 ### 5.2 P1（M2）
 
@@ -318,7 +318,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 8. 保存失败时显示 `errorMessage`，应用不崩溃。
 9. 快速添加窗口支持 `Esc` 取消、`⌘Enter` 保存。
 
-**现状缺口**：`QuickAddView` 没有 `onSubmit`、没有全天/标签/重复、没有 `Esc`/`⌘Enter`、没有错误处理；`Form` 外观不符合 `docs/DESIGN.md` §4.6。
+**现状缺口**：`QuickAddView` 没有 `onSubmit`、没有全天/标签/重复、没有 `Esc`/`⌘Enter`、没有错误处理；`Form` 外观不符合 `docs/design/DESIGN.md` §4.6。
 
 ### P0-02 任务详情与编辑
 
@@ -444,7 +444,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 12. **内联校验**：`until` 早于锚点显示内联红字；`count`/`interval` 为 0 自动钳到 1；星期全不选回落到锚点星期并给出提示。
 13. **系列信息**：有 `seriesID` 时显示 `occurrence 3 of 12` / `第 3 次，共 12 次`；`count` 为空时只显示次数。
 
-**现状缺口**：UI 只暴露频率/间隔/repeatFrom；weekday/monthDay/count/until 无入口；无摘要、无校验、无系列信息；视觉不符合 `docs/DESIGN.md` §4.4。
+**现状缺口**：UI 只暴露频率/间隔/repeatFrom；weekday/monthDay/count/until 无入口；无摘要、无校验、无系列信息；视觉不符合 `docs/design/DESIGN.md` §4.4。
 
 ### P0-09 智能列表与已完成
 
@@ -593,9 +593,9 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 **AC**：
 
 1. 颜色、字体、间距、圆角、阴影、动效时长全部来自 `VeyraTheme` 令牌；`Veyra/` 下不得出现硬编码 hex（`VeyraColor` 定义处除外）。
-2. 侧边栏 / 列表 / 详情 / 日历 / Quick Add / 设置的外观符合 `docs/DESIGN.md` §4 的规格（行高、间距、层级、组件）。
+2. 侧边栏 / 列表 / 详情 / 日历 / Quick Add / 设置的外观符合 `docs/design/DESIGN.md` §4 的规格（行高、间距、层级、组件）。
 3. 列表在静止状态无卡片底色；hover 与选中态符合 §4.2；选中行标题加粗为 `.medium`。
-4. 深色模式符合 `docs/DESIGN.md` §7 的 12 条规则；切换外观无需重启，全部界面正确重绘。
+4. 深色模式符合 `docs/design/DESIGN.md` §7 的 12 条规则；切换外观无需重启，全部界面正确重绘。
 5. Reduce Motion / Reduce Transparency / Increase Contrast 三项系统设置下仍可完成主流程。
 6. 9 个空状态全部实现，文案与 §4.9 一致（含中文）。
 7. 组件清单（§5）全部落地并被对应页面复用，不重复实现。
@@ -603,7 +603,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 9. 文字对比度满足 A11Y-15 ~ A11Y-19（正文 ≥ 4.5:1）。
 10. 在 1180×720 默认窗口与 900×560 最小窗口下均无截断、溢出、重叠。
 11. 10,000 条任务下列表滚动 60fps；日历切月 < 100ms（按月索引，不在 cell 内过滤全量）。
-12. 无 TickTick 资产 / 颜色值 / 字符串 / 商标（`docs/DESIGN.md` §11）。
+12. 无 TickTick 资产 / 颜色值 / 字符串 / 商标（`docs/design/DESIGN.md` §11）。
 
 **现状缺口**：完全没有设计系统；页面各写一套颜色与间距；无空状态；深色模式未验证。
 
@@ -628,7 +628,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 
 **现状缺口**：无 String Catalog；所有 UI 字符串硬编码英文；无语言设置；无中文排版验证。
 
-**术语表**：见 `docs/DESIGN.md` §9.8（统一用"清单"表示 Project，用"已完成"表示 Completed）。
+**术语表**：见 `docs/design/DESIGN.md` §9.8（统一用"清单"表示 Project，用"已完成"表示 Completed）。
 
 ---
 
@@ -655,7 +655,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 - 删除后 `onDisappear` 可能访问已删除对象。
 - 无通知、无备份、无 UI 测试、无迁移。
 - 无 accessibility identifiers。
-- 验收套件已暴露 5 个 P0 缺陷（BUG-01~04、06）和 3 个 P1 缺陷；逐条见 `docs/TEST_REPORT.md`。
+- 验收套件已暴露 5 个 P0 缺陷（BUG-01~04、06）和 3 个 P1 缺陷；逐条见 `docs/acceptance/TEST_REPORT.md`。
 
 **M0 退出标准**：已满足（build + 22 tests + 文档）。
 
@@ -702,7 +702,7 @@ MVP 的定义是：**一个真实用户可以连续 7 天只靠 Veyra 管理任�
 - **深色模式验收通过；无纯黑背景/纯白文字。**
 - PM、Testing 签署 M1 验收。
 
-### M1.3–M1.7 与 V1.0（对齐 `docs/V1_ROADMAP.md`）
+### M1.3–M1.7 与 V1.0（对齐 `docs/product/V1_ROADMAP.md`）
 
 M1.2 之后，V1.0 按以下里程碑推进；每个里程碑都是可发布的垂直切片。
 
@@ -715,7 +715,7 @@ M1.2 之后，V1.0 按以下里程碑推进；每个里程碑都是可发布的�
 | M1.7 | 导入导出 + 设置 + 打磨 | JSON/CSV/iCal/Markdown、九个设置页、双语、无障碍、性能 | 全量回归；双语/深色/键盘/VoiceOver 通过 |
 | V1.0 | 发布候选 | RC 验收、签名、公证 | 无 P0/P1 缺陷；DoD 全绿 |
 
-**V1.0 完成定义**：P0 98 + P1 279 全部闭环；80 项 Cut 无残留；183 项 P2 进入 V1.x。详见 `docs/REQUIREMENTS_V1.md` §7 与 `docs/V1_ROADMAP.md` §6。
+**V1.0 完成定义**：P0 98 + P1 279 全部闭环；80 项 Cut 无残留；183 项 P2 进入 V1.x。详见 `docs/product/REQUIREMENTS_V1.md` §7 与 `docs/product/V1_ROADMAP.md` §6。
 
 ### M2 — Post-V1.0 Polish（V1.1）
 
@@ -837,7 +837,7 @@ M1.2 之后，V1.0 按以下里程碑推进；每个里程碑都是可发布的�
 1. **P0 冻结**：M1.1 开始后，新增 P0 需求必须走变更请求，由 PM 评估、Testing 评估测试影响。
 2. **变更请求**：在 GitHub Issue 中使用 `change request` 模板，包含故事 ID、原因、影响、替代方案。
 3. **降级**：无法在 M1 完成的 P0，优先降级为 P1，而不是牺牲质量。
-4. **决策记录**：所有范围/架构决策写入 `docs/DECISIONS.md`（建议新增），PRD 同步更新。
+4. **决策记录**：所有范围/架构决策写入 `docs/product/DECISIONS.md`（建议新增），PRD 同步更新。
 5. **版本**：PRD 语义化版本；M1 冻结后只接受缺陷修复和文案调整。
 
 ---
@@ -861,7 +861,7 @@ M1.2 之后，V1.0 按以下里程碑推进；每个里程碑都是可发布的�
 | Clean-room | 不复制代码/资产/字符串，仅参考行为与公开语义 |
 | Dogfood | 团队成员用真实数据日常使用 |
 | String Catalog | Xcode 15+ 的 `.xcstrings` 本地化文件，支持复数与翻译状态 |
-| Design Token | 颜色/字号/间距/圆角/时长的具名常量，见 `docs/DESIGN.md` §2 |
+| Design Token | 颜色/字号/间距/圆角/时长的具名常量，见 `docs/design/DESIGN.md` §2 |
 | Show Completed | 在非 Completed 列表末尾追加"已完成"分组的开关（`⌘⇧H`） |
 | Reduce Motion | 系统"减少动态效果"辅助功能设置，动效需降级为 crossfade |
 

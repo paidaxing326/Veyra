@@ -119,10 +119,10 @@ All with stable UUID IDs, timestamps, and soft-delete where relevant.
 
 Testing starts only after the coding PR is committed. Testing must verify against:
 
-- `docs/GAP_ANALYSIS.md`
-- `docs/REQUIREMENTS_V1.md`
-- `docs/UX_FLOWS.md`
-- `docs/DESIGN.md`
-- `docs/PRD.md`
+- `docs/product/GAP_ANALYSIS.md`
+- `docs/product/REQUIREMENTS_V1.md`
+- `docs/product/UX_FLOWS.md`
+- `docs/design/DESIGN.md`
+- `docs/product/PRD.md`
 
 Testing may reject the PR with exact repro; coding fixes and resubmits until Testing passes.

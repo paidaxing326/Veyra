@@ -523,4 +523,4 @@
 2. **闭环率**：P0/P1 中 `❌ Missing` 归零；`🟡 Partial` 归零（要么 Done，要么降级为 P2 并记录理由）。
 3. **回归**：每次 milestone 结束跑全量测试 + 双语截图回归 + 深色模式回归。
 4. **Clean-room**：随机抽查 20 个实现，确认无 TickTick 字符串/资产/类名。
-5. **发布门槛**：见 `docs/REQUIREMENTS_V1.md` §7 Definition of Done。
+5. **发布门槛**：见 `docs/product/REQUIREMENTS_V1.md` §7 Definition of Done。

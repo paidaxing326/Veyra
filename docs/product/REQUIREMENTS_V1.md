@@ -6,7 +6,7 @@
 | 日期 | 2026-11-28 |
 | Owner | PM |
 | 适用范围 | Veyra V1.0（macOS 14+，本地优先，单机单用户） |
-| 上游依据 | `docs/V1_PRINCIPLE.md`、`docs/GAP_ANALYSIS.md`、`docs/GAP_ANALYSIS_FULL.md` |
+| 上游依据 | `docs/product/V1_PRINCIPLE.md`、`docs/product/GAP_ANALYSIS.md`、`docs/product/GAP_ANALYSIS_FULL.md` |
 | 下游消费者 | Coding（实现）、Testing（验收）、Design（视觉） |
 | 需求总量 | P0 98 项 / P1 279 项 / P2 183 项 / Cut 80 项（对齐 640 项 = 596 静态 + 44 公开源） |
 
@@ -521,7 +521,7 @@
 - **边界**：count 从系列第 1 次起算；until 当天的实例保留；按完成日期时以完成时间为新锚点并保留原时间。
 - **验收标准**：
   - [ ] AC-1 三种结束条件行为正确。
-  - [ ] AC-2 三种锚点语义与 `docs/ARCHITECTURE.md` 一致。
+  - [ ] AC-2 三种锚点语义与 `docs/design/ARCHITECTURE.md` 一致。
   - [ ] AC-3 剩余次数/截止日期显示准确。
 - **测试点**：count=1、until 当天、完成日锚点、跨月。
 - **依赖**：`REQ-REC-004`。

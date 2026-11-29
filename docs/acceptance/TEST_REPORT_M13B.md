@@ -10,7 +10,7 @@
 | 基线测试 | 第 1 轮 409/0 → 第 2 轮 **507 tests, 0 failures** |
 | 本轮新增验收 | 第 1 轮 44 tests + 第 2 轮 Coding 回归用例 |
 | 全量测试 | 第 2 轮 **507 tests, 0 failures** |
-| UI/UX 门禁 | 第 1 轮 Major × 5 → 第 2 轮 **Minor only → PASS**（见 `docs/UIUX_COMPARISON_M13B.md`） |
+| UI/UX 门禁 | 第 1 轮 Major × 5 → 第 2 轮 **Minor only → PASS**（见 `docs/acceptance/UIUX_COMPARISON_M13B.md`） |
 
 ---
 
@@ -233,7 +233,7 @@ UI 使用 `pickerCases`，所以 7 种模式可见；但 `allCases` 语义不一
 
 ## 6. UI/UX 对比摘要（硬门禁）
 
-完整报告：[`docs/UIUX_COMPARISON_M13B.md`](UIUX_COMPARISON_M13B.md)
+完整报告：[`docs/acceptance/UIUX_COMPARISON_M13B.md`](UIUX_COMPARISON_M13B.md)
 
 | 严重度 | 数量 | 项目 |
 |---|---:|---|
@@ -353,7 +353,7 @@ Executed 507 tests, with 0 failures (0 unexpected) in 8.621 seconds
 
 ### 11.4 UI/UX 第 2 轮对比摘要
 
-完整报告：[`docs/UIUX_COMPARISON_M13B.md`](UIUX_COMPARISON_M13B.md) §5。
+完整报告：[`docs/acceptance/UIUX_COMPARISON_M13B.md`](UIUX_COMPARISON_M13B.md) §5。
 
 | 严重度 | 数量 | 说明 |
 |---|---:|---|

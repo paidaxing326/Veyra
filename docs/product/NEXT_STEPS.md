@@ -65,7 +65,7 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 
 ## 2. 进行中：M1.6-B — 导入 / 分享 / 打印 / URL Scheme
 
-> 规格见 **`docs/SPRINT_M16.md`**（唯一依据，v1.2）。
+> 规格见 **`docs/sprints/SPRINT_M16.md`**（唯一依据，v1.2）。
 > M1.6-B 拆为 **B1 导入** 与 **B2 分享/打印/URL**，可并行。
 
 ### 2.1 范围
@@ -88,7 +88,7 @@ Veyra 已经是一个**可日常使用的本地优先 Mac 任务管理器**：�
 
 ### 2.3 当前状态（M1.6-B）
 
-- [x] `docs/SPRINT_M16.md` 已补齐 B1/B2 规格（§4.3、§4.3A/B/C）。
+- [x] `docs/sprints/SPRINT_M16.md` 已补齐 B1/B2 规格（§4.3、§4.3A/B/C）。
 - [ ] B1 Coding：进行中。
 - [ ] B2 Coding：进行中（URL handler → 分享 → 列表打印）。
 - [ ] Testing：B1/B2 提交 PR 后分别验收。
@@ -174,10 +174,10 @@ xcodebuild -project Veyra.xcodeproj -scheme Veyra \
   -configuration Debug -derivedDataPath .build/DerivedData test
 ```
 
-- 测试报告：`docs/TEST_REPORT_M16.md`、`docs/TEST_REPORT_M15_UI_POLISH.md`。
-- UI/UX 对比：`docs/UIUX_COMPARISON_M16.md`、`docs/UIUX_COMPARISON_M15_UI_POLISH.md`。
-- 相似度 Rubric：`docs/UIUX_SIMILARITY_RUBRIC.md`。
-- M1.6 规格：`docs/SPRINT_M16.md`。
+- 测试报告：`docs/acceptance/README.md`、`docs/acceptance/TEST_REPORT_M15_UI_POLISH.md`。
+- UI/UX 对比：`docs/acceptance/README.md`、`docs/acceptance/UIUX_COMPARISON_M15_UI_POLISH.md`。
+- 相似度 Rubric：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`。
+- M1.6 规格：`docs/sprints/SPRINT_M16.md`。
 
 ---
 

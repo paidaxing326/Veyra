@@ -6,7 +6,7 @@
 | 日期 | 2026-11-28 |
 | 状态 | M1.2 执行版 |
 | 代码基线 | commit `3c505b3` |
-| 当前测试 | 79 个用例全部通过（第 2 轮复测 PASS），见 `docs/TEST_REPORT.md` 第 12 节 |
+| 当前测试 | 79 个用例全部通过（第 2 轮复测 PASS），见 `docs/acceptance/TEST_REPORT.md` 第 12 节 |
 | 新增门禁 | §3.10 视觉与体验验收、§3.11 双语验收（M1.2 起生效） |
 
 > 本文档是 **Coding → Testing 交接** 的唯一判定依据。Testing 不接受“我本地试过了”作为通过理由；只接受可复现的证据。
@@ -55,7 +55,7 @@
 - 第 1 轮的 9 个缺陷（BUG-01~09）全部关闭；`Recurrence` / `TaskSort` / `scheduleNextOccurrence` 已修复。
 - **M1.1 已验收通过**；残留 P0 转入 M1.2：子任务复制（P0-03 AC3）、`seriesID`/`occurrenceIndex`（AC9）、Completed 列表（P0-09 AC5）。
 - **M1.2 新增 P0**：P0-17 视觉设计系统、P0-18 双语与本地化（此前完全没有测试）。
-- 详细证据见 `docs/TEST_REPORT.md` 第 12 节。
+- 详细证据见 `docs/acceptance/TEST_REPORT.md` 第 12 节。
 
 ### 2.3 已知缺口
 
@@ -479,7 +479,7 @@ app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-res
 
 > 这是 M1 最关键的测试资产。每个用例都要有稳定 ID，失败时报告 ID。
 >
-> **状态列说明**：下表“现状”是 M0 基线；M1 验收套件已经覆盖的用例及失败项，以 `docs/TEST_REPORT.md` 第 5 节和本文 2.2 为准。不要把“缺测试”和“测试失败”混为一谈。
+> **状态列说明**：下表“现状”是 M0 基线；M1 验收套件已经覆盖的用例及失败项，以 `docs/acceptance/TEST_REPORT.md` 第 5 节和本文 2.2 为准。不要把“缺测试”和“测试失败”混为一谈。
 
 ### 4.1 频率与间隔
 
@@ -695,7 +695,7 @@ PASS / PASS WITH NOTES / REJECT
 - 截图/录屏
 ```
 
-报告写入 `docs/test-reports/YYYY-MM-DD-<branch>.md`。
+报告写入 `docs/acceptance/YYYY-MM-DD-<branch>.md`。
 
 ### 5.5 拒绝与重测流程
 
@@ -755,7 +755,7 @@ Testing 判定 REJECT
 - [ ] 性能达标。
 - [ ] Clean-room 通过。
 - [ ] 可访问性基础通过。
-- [ ] 测试报告已写入 `docs/test-reports/`。
+- [ ] 测试报告已写入 `docs/acceptance/`。
 - [ ] PR 标签 `testing-passed`。
 
 ### 6.3 PM 的 DoD（合并/发布）

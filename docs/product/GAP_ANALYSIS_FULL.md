@@ -4,7 +4,7 @@
 >
 > **数据源**：`docs/research/ticktick_static_features.csv`（596 行）+ `docs/research/MISSING_FEATURES.csv`（45 行 / 44 个唯一功能；TT-342 与 TT-296 重复，只建一个 backlog 项）。功能名、UI/UX 提示、数据模型提示、置信度来自研究阶段；`Gap / 依赖 / 工作量 / 优先级` 是 PM 判定。
 >
-> **Clean-room**：本文件只记录行为与能力，不包含 TickTick 的代码、图标、文案或资产。实现必须自研（见 `docs/V1_PRINCIPLE.md`）。
+> **Clean-room**：本文件只记录行为与能力，不包含 TickTick 的代码、图标、文案或资产。实现必须自研（见 `docs/product/V1_PRINCIPLE.md`）。
 
 ## 图例
 

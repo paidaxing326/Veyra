@@ -3,7 +3,7 @@ import XCTest
 
 /// M1.4-K — bilingual coverage for the folder / board / navigation surface.
 ///
-/// `docs/TESTING.md` L-01 makes full `en` + `zh-Hans` String Catalog coverage a P0
+/// `docs/engineering/TESTING.md` L-01 makes full `en` + `zh-Hans` String Catalog coverage a P0
 /// gate: a key that only resolves through the `VeyraL10n` fallback is still a
 /// regression, because the catalog is what the app ships.
 final class M14OrganizationLocalizationTests: XCTestCase {

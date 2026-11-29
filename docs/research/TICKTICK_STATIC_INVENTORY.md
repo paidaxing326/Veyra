@@ -1,6 +1,6 @@
 # TickTick macOS 8.2.50 — Static Feature Inventory
 
-> **Purpose.** Exhaustive, evidence-first inventory of the *local-first* feature surface of TickTick for macOS 8.2.50 (build 926), derived **only** from the installed app bundle. This is the input to the Veyra V1.0 parity plan (see `docs/V1_PRINCIPLE.md`).
+> **Purpose.** Exhaustive, evidence-first inventory of the *local-first* feature surface of TickTick for macOS 8.2.50 (build 926), derived **only** from the installed app bundle. This is the input to the Veyra V1.0 parity plan (see `docs/product/V1_PRINCIPLE.md`).
 >
 > **Clean-room rule.** This document records behaviour, structure and short UI labels as evidence. It does **not** copy code, icons, images, fonts, or long help text. Veyra must re-implement and re-design, not clone assets.
 

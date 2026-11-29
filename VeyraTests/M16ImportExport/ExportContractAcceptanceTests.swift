@@ -1,7 +1,7 @@
 import XCTest
 @testable import Veyra
 
-/// Independent acceptance probes against `docs/SPRINT_M16.md` §4.2.3/§4.2.4/§4.2.5/
+/// Independent acceptance probes against `docs/sprints/SPRINT_M16.md` §4.2.3/§4.2.4/§4.2.5/
 /// §4.2.6 and AC-BK-10. These are real assertions now; the report's print-only
 /// probes have been promoted.
 @MainActor

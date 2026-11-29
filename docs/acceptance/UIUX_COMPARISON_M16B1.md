@@ -1,6 +1,6 @@
 # Veyra M1.6-B1 × TickTick UI/UX 对比（CSV / iCal 导入）
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 第 1 轮：commit `5b5d23f`；第 2 轮：commit `29cb9a1`（`feature/m1.6-b-import`）× 本机 `/Applications/TickTick.app`（8.2.50）
 > 第 1 轮结论：**REJECT**
 > **第 2 轮结论：PASS（允许合并）**。全局本地化门禁已转绿；导入向导结构、映射、预览、进度、报告均对齐。

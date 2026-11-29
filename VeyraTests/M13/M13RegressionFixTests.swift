@@ -3,7 +3,7 @@ import UserNotifications
 import XCTest
 @testable import Veyra
 
-/// Regression tests for the M1.3-A rejection report (`docs/TEST_REPORT_M13.md`).
+/// Regression tests for the M1.3-A rejection report (`docs/acceptance/TEST_REPORT_M13.md`).
 ///
 /// Each test maps to a P0 in that report and exercises the same user-facing path the
 /// acceptance suite uses, so a future refactor cannot quietly reintroduce the defect.

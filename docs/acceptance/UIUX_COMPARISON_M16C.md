@@ -1,6 +1,6 @@
 # Veyra M1.6-C × TickTick UI/UX 对比（任务详情操作菜单）
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 第 1 轮：commit `41e99c7`；第 2 轮：commit `5137e37`（`feature/m1.6-task-detail-parity`）× 本机 `/Applications/TickTick.app`（8.2.50）
 > 第 1 轮结论：**REJECT**
 > **第 2 轮结论：PASS（允许合并）**。复制链接、菜单顺序、本地化门禁、工程文件幂等、打印分页均已对齐。
@@ -62,7 +62,7 @@
 | 等级 | 含义 | 本次覆盖 |
 |---|---|---|
 | **A** | 两侧实机截图同尺寸同语言 | 无（screencapture / CUA 不可用） |
-| **B** | TickTick 侧沿用 `docs/UIUX_COMPARISON_M14.md` / `docs/research/TICKTICK_UI_AUDIT.md` 的只读走查；Veyra 侧为代码审计 + 单测 | 任务详情 `…` 菜单、标签选择器、导出 sheet、附件右键菜单、重命名 sheet |
+| **B** | TickTick 侧沿用 `docs/acceptance/UIUX_COMPARISON_M14.md` / `docs/research/TICKTICK_UI_AUDIT.md` 的只读走查；Veyra 侧为代码审计 + 单测 | 任务详情 `…` 菜单、标签选择器、导出 sheet、附件右键菜单、重命名 sheet |
 | **C** | 两侧均无实机证据 | 深色模式、VoiceOver、打印分页 |
 
 ---

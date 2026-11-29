@@ -1,6 +1,6 @@
 # Veyra M1.6-A × TickTick UI/UX 对比（导入导出与备份）
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 第 1 轮：commit `40a16b0`；第 2 轮：commit `9a7fb12`（`feature/m1.6-import-export`）× 本机 `/Applications/TickTick.app`（8.2.50）
 > 第 1 轮结论：**REJECT**
 > **第 2 轮结论：PASS（允许合并）**。格式契约、导出范围/选项、进度/取消、Finder 删除提示、merge 语义均已对齐。

@@ -10,7 +10,7 @@ Continue V1.0 execution with three parallel workstreams:
 
 ## Hard UI/UX acceptance gate
 
-Testing must compare Veyra against `/Applications/TickTick.app` and use `docs/UIUX_SIMILARITY_RUBRIC.md`:
+Testing must compare Veyra against `/Applications/TickTick.app` and use `docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`:
 
 - Core surfaces ≥ 85%.
 - Secondary surfaces ≥ 80%.
@@ -123,6 +123,6 @@ Testing must:
 1. Run build/tests.
 2. Add acceptance tests under `VeyraTests/Acceptance/M14/`.
 3. Compare Veyra against `/Applications/TickTick.app`, read-only, same window size/language.
-4. Score every core/secondary surface using `docs/UIUX_SIMILARITY_RUBRIC.md`.
-5. Write `docs/TEST_REPORT_M14.md` and `docs/UIUX_COMPARISON_M14.md`.
+4. Score every core/secondary surface using `docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`.
+5. Write `docs/acceptance/TEST_REPORT_M14.md` and `docs/acceptance/UIUX_COMPARISON_M14.md`.
 6. Any core <85%, secondary <80%, dimension <60%, or Blocker/Major → REJECT.

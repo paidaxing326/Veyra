@@ -1,6 +1,6 @@
 # Veyra M1.3-C × TickTick UI/UX 相似度对比
 
-> 验收依据：`docs/UIUX_SIMILARITY_RUBRIC.md`（强制）
+> 验收依据：`docs/acceptance/UIUX_SIMILARITY_RUBRIC.md`（强制）
 > 对比对象：本机 `/Applications/TickTick.app`（8.2.50，中文，1200×780）× Veyra（commit `2e73acd`，中文，1200×780）
 > 结论：**REJECT（打回）**。核心面「任务列表」83.5% < 85%，且存在 1 项 Major；次级面「专注」67.5% < 80%，且「布局与密度」仅 50% < 60%。另有 2 项 P0 代码级缺陷。
 
@@ -212,7 +212,7 @@
 | calendar | `calendar.mode.month`、`calendar.mode.week`、`calendar.mode.threeDay`、`calendar.mode.day`、`calendar.mode.agenda`、`calendar.allDay`、`calendar.addCell`、`calendar.addCell.hint`、`calendar.newTask`、`calendar.newTask.title`、`calendar.agenda.empty` |
 | habit | `habit.reminder.body` |
 
-违反 `docs/TESTING.md` L-01（P0，en/zh-Hans 覆盖率 100%）与 `docs/DESIGN.md` L1。
+违反 `docs/engineering/TESTING.md` L-01（P0，en/zh-Hans 覆盖率 100%）与 `docs/design/DESIGN.md` L1。
 
 ### Minor（P2）
 

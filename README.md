@@ -9,7 +9,7 @@ No accounts. No cloud sync. No AI. Just your data, on your machine.
 [![Swift](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)](https://swift.org)
 [![UI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-purple)](https://developer.apple.com/xcode/swiftui/)
 [![Persistence](https://img.shields.io/badge/persistence-SwiftData-green)](https://developer.apple.com/documentation/swiftdata)
-[![Tests](https://img.shields.io/badge/tests-1%2C312%20passing-brightgreen)](docs/acceptance/README.md)
+[![Tests](https://img.shields.io/badge/tests-1%2C363%20passing-brightgreen)](docs/acceptance/README.md)
 [![Languages](https://img.shields.io/badge/i18n-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-success)](Veyra/Resources/Localizable.xcstrings)
 
 [Overview](#overview) · [Features](#features) · [Getting started](#getting-started) · [Architecture](#architecture) · [Quality](#quality--testing) · [Documentation](#documentation) · [Roadmap](#roadmap) · [Clean room](#clean-room--license)
@@ -141,7 +141,7 @@ Key design decisions are recorded as ADRs in [`docs/product/DECISIONS.md`](docs/
 
 ## Quality & testing
 
-- **1,312 tests, 0 failures** across unit, integration and acceptance suites.
+- **1,363 tests, 0 failures** across unit, integration and acceptance suites.
 - Every feature branch follows a strict **PM → Coding → Testing** loop: Coding opens a PR, Testing verifies independently against the PRD *and* the TickTick reference, and rejects on any Blocker/Major.
 - UI/UX parity is scored per surface with a fixed rubric: **core ≥ 85 %**, **secondary ≥ 80 %**, any dimension < 60 % or any Blocker/Major is an automatic reject.
 - Current scores: sidebar/rail **87.5 %**, task list **88.5 %**, task detail **88.0 %**, calendar **85.5 %**, board **89.0 %**, settings/import/export **83–85 %**.
@@ -185,7 +185,7 @@ All documentation lives under [`docs/`](docs/README.md) and is organised by audi
 | M1.6-B1 | CSV / iCal import | ✅ Merged |
 | M1.6-C | Task detail action menu parity | ✅ Merged |
 | M1.6-B2 | Share, print list, URL scheme | 🔜 In review |
-| M1.7-A | Nine-page Settings window | 🔜 In review |
+| M1.7-A | Nine-page Settings window | ✅ Merged |
 | M1.7-B | Accessibility, onboarding, performance polish | ⏳ Planned |
 | V1.0 RC | Signing, notarization, user guide | ⏳ Planned |
 
